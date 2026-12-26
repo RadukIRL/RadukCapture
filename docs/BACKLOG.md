@@ -525,8 +525,11 @@ sessions, and even gives you a gallery", then "Add it to the roadmap".
 
 | Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
 |---|---|---|---|---|---|---|---|---|
-| — | Candidate | **Premium**: an optional service from the owner that hosts viewing sessions and a gallery for other RadukCapture users, layered on the self-hosted setup | **Candidate, far future**; the owner, 2026-12-26 | — | 2.23 and the live view phases (self-hosting first, with one machine and with two) | — | — | L |
+| — | Candidate | **Premium**: an optional service from the owner that hosts viewing sessions and a gallery for other RadukCapture users, layered on the self-hosted setup | **Candidate, far future**; the owner, 2026-12-26 | **Lowest on the roadmap** | 2.23 and the live view phases (self-hosting first, with one machine and with two) | **People outside actually using RadukCapture** | — | L |
 
+- **Lowest priority, gated by real users.** The owner, the same minute:
+  "Lowest priority gated by people actually using my software". Nothing
+  here is planned until people other than the owner use RadukCapture.
 - **Order.** Self-hosting comes first: one machine holding both roles, and
   two machines (live view spec 4.7). Premium comes after, as an optional
   relay and gallery on top, so a free user never depends on the owner's

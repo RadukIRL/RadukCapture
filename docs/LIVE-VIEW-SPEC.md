@@ -454,7 +454,9 @@ described above. One-machine mode can be tested on StarMachine now, and it
 is the easier setup for outside testers (the owner, 2026-12-26). It is also
 what a far-future Premium service would build on: an optional relay and
 gallery from the owner for other users, layered on self-hosting so free
-users never depend on his servers (backlog, "Premium hosting").
+users never depend on his servers, and the lowest priority on the roadmap,
+gated on people outside actually using RadukCapture (backlog, "Premium
+hosting").
 
 **Years out: small and Linux machines** *(the owner's long-term vision; no
 design yet)*:
