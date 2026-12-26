@@ -58,6 +58,21 @@ public:
     // DecimateFrame could not use.
     bool SubmitRaw(const uint8_t* data, int w, int h, int bitDepth, bool bayer);
 
+    // The renderer's finished picture (2026-12-26, see FromRgba in
+    // PreviewFrame.h): RGBA, w x h. Same contract as SubmitRaw: one copy
+    // and a swap for the caller, the thread scales it and encodes. The
+    // renderer presents every frame, so callers ask RgbaDue() first,
+    // which is one atomic read: false until kRgbaIntervalMs has passed
+    // since the last picture taken. Refuses a frame it cannot use.
+    bool SubmitRgba(const uint8_t* rgba, int w, int h);
+    bool RgbaDue() const;
+    // True while finished pictures are arriving (one in the last 2 s).
+    // The render loop's raw path stands down then, so the browser gets
+    // one picture, the finished one, and the raw one only as a fallback
+    // (a renderer that is not presenting, an RGB24 camera mode).
+    bool PresentedFlowing() const;
+    static constexpr int64_t kRgbaIntervalMs = 500;   // twice a second, as before
+
     // Counters for the session summary and the test.
     uint64_t Encoded()  const { return m_encoded.load(); }
     uint64_t Replaced() const { return m_replaced.load(); }
@@ -77,6 +92,11 @@ private:
     int                     m_rawW = 0, m_rawH = 0, m_rawDepth = 8;
     bool                    m_rawBayer = false;
     bool                    m_pendingIsRaw = false;
+    // A finished RGBA picture waiting to be scaled, when m_pendingIsRgba.
+    std::vector<uint8_t>    m_rgba;
+    int                     m_rgbaW = 0, m_rgbaH = 0;
+    bool                    m_pendingIsRgba = false;
+    std::atomic<int64_t>    m_lastRgbaMs{-1000000};   // steady clock, ms
     bool                    m_have = false;
     bool                    m_stop = false;
     std::atomic<uint64_t>   m_encoded{0};

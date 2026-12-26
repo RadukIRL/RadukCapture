@@ -186,4 +186,48 @@ inline bool DecimateFrame(const uint8_t* data, int w, int h, int bitDepth,
     return true;
 }
 
+// ── The finished picture (2026-12-26) ───────────────────────
+//
+// The browser's picture used to be made here from one raw sensor frame:
+// a debayer with no white balance, no gamma, no live stack and no RGB
+// align, levelled by the 99.9th percentile. The owner found it "very
+// poor" beside the app window. The app window's picture is the
+// renderer's FINISHED image (PreviewRenderer's present sink: calibration,
+// debayer, display FX, the stretch, the stack, RGB align, and no
+// overlays), so the browser now gets that one instead whenever the
+// renderer is presenting. DecimateFrame stays as the fallback.
+//
+// RGBA in, as the renderer hands it over; BGR out, no wider than
+// maxWidth. Above the limit each output pixel is the mean of a
+// step x step block, as DecimateFrame does for a big frame. No levelling:
+// the picture is already exactly as the owner set it.
+inline bool FromRgba(const uint8_t* rgba, int w, int h, PreviewImage& out,
+                     int maxWidth = kPreviewMaxWidth)
+{
+    out = PreviewImage{};
+    if (!rgba || w < 2 || h < 2 || maxWidth < 1) return false;
+    const int step = (w + maxWidth - 1) / maxWidth;   // >= 1
+    const int ow = w / step, oh = h / step;
+    if (ow < 1 || oh < 1) return false;
+    out.width = ow;
+    out.height = oh;
+    out.levelFrom = 255;
+    out.bgr.resize((size_t)ow * oh * 3);
+    const uint32_t nc = (uint32_t)step * (uint32_t)step;
+    for (int oy = 0; oy < oh; ++oy) {
+        for (int ox = 0; ox < ow; ++ox) {
+            uint32_t sr = 0, sg = 0, sb = 0;   // 255 * step^2 fits for any real step
+            for (int cy = 0; cy < step; ++cy) {
+                const uint8_t* p = rgba + (((size_t)(oy * step + cy) * w) + (size_t)ox * step) * 4;
+                for (int cx = 0; cx < step; ++cx, p += 4) { sr += p[0]; sg += p[1]; sb += p[2]; }
+            }
+            uint8_t* o = &out.bgr[((size_t)oy * ow + ox) * 3];
+            o[0] = (uint8_t)((sb + nc / 2) / nc);
+            o[1] = (uint8_t)((sg + nc / 2) / nc);
+            o[2] = (uint8_t)((sr + nc / 2) / nc);
+        }
+    }
+    return true;
+}
+
 } // namespace raduk::net

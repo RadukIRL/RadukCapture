@@ -5658,9 +5658,17 @@ static int RunApp(bool useEmulator) {
     // Phase 89: hand the finished RGBA to the share view as well. An
     // empty std::function until the window is up, and the view itself
     // drops most of the frames it is offered.
+    //
+    // 2026-12-26: and to the browser preview (Browser mode, and Leoben's
+    // RadukCaptureLive relay), so a browser sees the picture this window
+    // shows -- stretch, stack, RGB align -- not a second, rawer one made
+    // from the sensor frame. RgbaDue() first: one atomic read per frame,
+    // and the subscriber count (a lock) only twice a second.
     preview.SetPresentSink(
         [&](const uint8_t* rgba, int fw, int fh) {
             shareView.Present(rgba, fw, fh);
+            if (previewStreamer.RgbaDue() && wsServer.PreviewSubscriberCount() > 0)
+                previewStreamer.SubmitRgba(rgba, fw, fh);
         });
 
     // ── Wire handlers ──────────────────────────────────────────
@@ -14969,7 +14977,11 @@ static int RunApp(bool useEmulator) {
         // B3: dashboard preview. The timer is checked first so the
         // subscriber count (a lock) is asked twice a second, not per pass.
         // RGB24 frames are skipped: DecimateFrame reads one sample a pixel.
+        // 2026-12-26: only as the fallback. While the renderer is handing
+        // the finished picture over (the present sink, above), that is the
+        // one the browser gets.
         if (frame && frame->data && frame->imgType != raduk::core::ImageType::Rgb24 &&
+            !previewStreamer.PresentedFlowing() &&
             std::chrono::steady_clock::now() - lastPreview >= kPreviewInterval) {
             lastPreview = std::chrono::steady_clock::now();
             if (wsServer.PreviewSubscriberCount() > 0) {
