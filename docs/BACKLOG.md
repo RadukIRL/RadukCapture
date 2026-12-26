@@ -555,6 +555,17 @@ sessions, and even gives you a gallery", then "Add it to the roadmap".
   agreement is needed for him, as the licensor, to offer a paid service. If
   a tester ever sends a patch, it is declined or the change is written
   fresh, never merged as sent *(proposed)*.
+- **Only the owner sells it.** The owner, 2026-12-26: "I don't want anyone
+  else to be able to sell this service using my software". The PolyForm
+  Noncommercial licence stays, and it is what does this: it permits only
+  noncommercial purposes (its "Noncommercial Purposes" section), so no one
+  else may sell a hosted service built on RadukCapture's code. The relay
+  and the site live in this repository under the same licence when they
+  are built. What the licence does not cover *(inferred; not legal
+  advice)*: someone running a free, noncommercial service on it, which the
+  licence permits; a rewrite that copies none of the code; and the
+  RadukCapture name, which the licence text does not address and which
+  only trademark law would protect.
 - **Open before it is planned:**
   - **PRD D3.** "Adoption is not a goal." A service offered to other users
     is the first item that serves users other than the owner, so D3 would
