@@ -85,6 +85,8 @@
 #include "net/WebSocketServer.h"
 #include "net/APEXTelemetry.h"
 #include "net/PreviewStreamer.h"
+#include "net/LivePublisher.h"
+#include "net/LiveRelayTransport.h"
 #include "net/LeobenClient.h"     // weather and sky from Leoben, on the home network
 #include "net/FlightClient.h"     // phase 204.0: aircraft near the site, direct (never Leoben)
 #include "core/SiteWeather.h"     // phase 165.2: the weather fetched here, or Leoben's
@@ -5664,10 +5666,68 @@ static int RunApp(bool useEmulator) {
     // shows -- stretch, stack, RGB align -- not a second, rawer one made
     // from the sensor frame. RgbaDue() first: one atomic read per frame,
     // and the subscriber count (a lock) only twice a second.
+    //
+    // The live view (LV1, docs/LIVE-VIEW-SPEC.md): the same finished JPEG
+    // also goes to the relay on Google Cloud, through the streamer's tap,
+    // while the owner has it on (Ctrl+Shift+L). Off at every start. It
+    // stops itself the moment the camera or the disk drops a frame (the
+    // guard in the render loop, below). Declared here so the sink below
+    // can ask whether it is on; liveTapOff clears the tap and stops the
+    // thread before either object goes away.
+    raduk::net::LivePublisher      livePublisher;
+    raduk::net::LiveRelayTransport liveTransport;
+    long long                      liveDropBase = 0;
+    previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
+    struct LiveTapOff {
+        raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
+        ~LiveTapOff() { ps.SetTap({}); lp.Stop(); tr.Close(); }
+    } liveTapOff{previewStreamer, livePublisher, liveTransport};
+    auto liveDropsNow = [&]() -> long long {
+        return (long long)capture.Stats().droppedFrames.load() + (long long)capturer.FramesDropped();
+    };
+    auto liveStop = [&](const char* why) {
+        if (!livePublisher.Active()) return;
+        livePublisher.Stop();
+        liveTransport.Close();
+        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, last viewers %d\n", why,
+            (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
+            (unsigned long long)livePublisher.Failed(), livePublisher.Viewers());
+    };
+    window.SetLiveViewHandler([&]() {
+        if (livePublisher.Active()) {
+            liveStop("turned off");
+            notifBar.NotifyInfo(L"Live view off: nothing is being shared.");
+            return;
+        }
+        if (useEmulator) {
+            notifBar.NotifyWarn(L"Live view: not in the emulator. It shares only the hardware build's picture.");
+            return;
+        }
+        const std::string url = RigConfig::Get().livePublishUrl;
+        if (url.empty()) {
+            notifBar.NotifyWarn(L"Live view: set LivePublishUrl in rig.ini first (cloud/live-relay/README.md).");
+            return;
+        }
+        std::string why;
+        if (!liveTransport.Open(std::wstring(url.begin(), url.end()), raduk::net::ReadLiveToken(), why)) {
+            Log("[LIVE] cannot start: %s\n", why.c_str());
+            notifBar.NotifyWarn(L"Live view: " + std::wstring(why.begin(), why.end()));
+            return;
+        }
+        liveDropBase = liveDropsNow();
+        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
+            return liveTransport.Post(j, v);
+        });
+        Log("[LIVE] on: one picture a second to the relay; Ctrl+Shift+L turns it off\n");
+        notifBar.NotifyInfo(L"Live view on: sharing this picture once a second. "
+                            L"Ctrl+Shift+L turns it off; a dropped frame turns it off too.");
+    });
+
     preview.SetPresentSink(
         [&](const uint8_t* rgba, int fw, int fh) {
             shareView.Present(rgba, fw, fh);
-            if (previewStreamer.RgbaDue() && wsServer.PreviewSubscriberCount() > 0)
+            if (previewStreamer.RgbaDue() &&
+                (livePublisher.Active() || wsServer.PreviewSubscriberCount() > 0))
                 previewStreamer.SubmitRgba(rgba, fw, fh);
         });
 
@@ -14984,13 +15044,27 @@ static int RunApp(bool useEmulator) {
             !previewStreamer.PresentedFlowing() &&
             std::chrono::steady_clock::now() - lastPreview >= kPreviewInterval) {
             lastPreview = std::chrono::steady_clock::now();
-            if (wsServer.PreviewSubscriberCount() > 0) {
+            if (livePublisher.Active() || wsServer.PreviewSubscriberCount() > 0) {
                 // The sharper feed (2026-12-12): one copy here; the
                 // streamer's own thread decimates, encodes and sends.
                 const bool bayer = raduk::core::IsBayerRaw(frame->imgType);
                 previewStreamer.SubmitRaw(frame->data, (int)frame->width,
                                           (int)frame->height, frame->bitDepth, bayer);
             }
+        }
+
+        // Live view guard (2026-12-26): capture comes first. One frame
+        // dropped by the camera or the disk while sharing stops sharing.
+        // The base follows the count down too: a new recording starts its
+        // own count at 0, and its first drop must still be seen.
+        if (livePublisher.Active()) {
+            const long long drops = liveDropsNow();
+            if (drops > liveDropBase) {
+                liveStop("a frame was dropped");
+                notifBar.NotifyWarn(L"Live view turned off: a frame was dropped. Capture comes first. "
+                                    L"Ctrl+Shift+L turns it back on.");
+            }
+            liveDropBase = drops;
         }
 
         // ── COLLIMATE (phase 187.1) ───────────────────────────

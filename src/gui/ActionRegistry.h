@@ -74,6 +74,7 @@ inline const std::vector<Action>& All() {
         {"weather",     "Weather window",           "cloud wind dew seeing forecast refresh", "Shift+W", 'W', true, false, 0, false},
         {"report",      "Report a problem or a test result", "troubleshoot bug issue feedback send help confirm test", "Ctrl+Shift+R", 'R', true, true, 0, false},
         {"darks",       "Run tonight's darks (press twice: plan, then run)", "dark frames calibration end of night cap", "Ctrl+Shift+D", 'D', true, true, 0, false},
+        {"liveview",    "Live view on or off: share this picture online", "live view share online cloud stream relay viewers broadcast public", "Ctrl+Shift+L", 'L', true, true, 0, false},
         {"retro",       "Keep the last seconds (retro-record: save what already happened)", "retro record buffer ram flash impact transit moment 186", "Ctrl+Shift+K", 'K', true, true, 0, false},
         {"throughput",  "Throughput test, camera capped (press twice: plan, then run)", "usb speed fps drops qualification benchmark 146", "Ctrl+Shift+T", 'T', true, true, 0, false},
         {"skyrun",      "Sky run window",           "unattended test night checklist park start stop", "Shift+R", 'R', true, false, 0, false},

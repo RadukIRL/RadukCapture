@@ -1,0 +1,15 @@
+{
+  "name": "radukcapture-live-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "View-only relay for RadukCapture's live view: one stream in from StarMachine, copies out to viewers (docs/LIVE-VIEW-SPEC.md, LV1a)",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/relay.test.js"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

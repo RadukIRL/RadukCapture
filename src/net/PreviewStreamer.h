@@ -49,6 +49,15 @@ public:
     void Start(Sink sink);
     void Stop();
 
+    // A second consumer of every finished JPEG (2026-12-26: the live view
+    // publisher), called on this thread right after the sink. May be set
+    // or cleared at any time; clearing waits for a call in progress, so
+    // whatever the tap points at may be destroyed once SetTap({}) returns.
+    void SetTap(Sink tap) {
+        std::lock_guard<std::mutex> lk(m_tapMutex);
+        m_tap = std::move(tap);
+    }
+
     // Replaces whatever is waiting. Never blocks for longer than a swap.
     void Submit(PreviewImage&& img);
 
@@ -83,6 +92,8 @@ private:
     void Run();
 
     Sink                    m_sink;
+    std::mutex              m_tapMutex;
+    Sink                    m_tap;
     std::thread             m_thread;
     std::mutex              m_mutex;
     std::condition_variable m_cv;

@@ -551,6 +551,8 @@ bool Window::HandleKeyDown(WPARAM wParam, LPARAM lParam) {
             if (firstPress && m_onAdvisoryToggle) m_onAdvisoryToggle();
             return true;
         case 'L':   // Levels -- Phase 37 display stretch on/off
+            // Ctrl+Shift+L: the live view on or off (2026-12-26).
+            if (ModCtrl() && shift) { if (firstPress && m_onLiveView) m_onLiveView(); return true; }
             // Shift+L: the stretch chosen from the target (phase 140.3).
             if (shift) { if (firstPress && m_onAutoStretchToggle) m_onAutoStretchToggle(); }
             else if (firstPress && m_onStretchToggle) m_onStretchToggle();
