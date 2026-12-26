@@ -434,8 +434,8 @@ rehearsal improve a public night; they do not make it honest.
   (Firebase Hosting, site ID `radukcapture`, deployed from Cloud Shell on
   2026-12-26). Its source is committed to this repository as 2.19's first
   step, as the owner agreed, so the site has one source from then on. The
-  site stays on Firebase Hosting in both the one-computer and the
-  two-computer setup (live view spec 4.7); neither machine serves it.
+  site stays on Firebase Hosting however the imaging and hosting roles fall
+  (live view spec 4.7); no home machine serves it.
 
 ### Web telemetry views (Candidate, after the current architecture work)
 
@@ -474,28 +474,23 @@ and 1.11, so the web code lands in its own files rather than in `RunApp`.
   section 8).
 - **An imaging-mode switch** pauses non-essential web traffic while
   recording.
-- **One computer or two** (the owner, 2026-12-26, relayed from the main
-  channel: "the workflow needs to at a later date have the option for the
-  "two computer" setup (imaging and hosting machines) and the one computer
-  setup where a more robust machine; such as a multicore laptop with
-  multiple hard drives, can handle all of it"). Two-computer mode is the
-  design above: StarMachine images, Elminster hosts. One-computer mode puts
-  both on one robust machine and keeps the isolation another way: the
-  hosting runs as a separate process at lower priority, capture and
-  `telemetry.db` sit on different drives, and the imaging-mode switch
-  stays. The live view spec's section 4.7 sets out the same two modes for
-  its publisher.
-- **Two machines first, chosen in Preferences** (the owner, 2026-12-26,
-  relayed from the main channel: "Today we push with the two machine setup
+- **Two roles, imaging and hosting and processing** (the owner,
+  2026-12-26, relayed from the main channel: "Concept is imaging machine.
+  Hosting/peocessing machine. A single machine can play one or both roles.
+  This will help so later we can build a Linux imaging machine that uses
+  RadukCapture native", after "Today we push with the two machine setup
   because im the only user. I want preferences set so that we can
-  eventually change things and pick if we are running a one or two machine
-  setup. This will be important for far future items like having this run
-  on a mini computer"). This item is built for StarMachine and Elminster.
-  A PREFS setting, *One machine* or *Two machines* with the hosting
-  machine's LAN name, tells it where hosting runs, so no host is
-  hard-coded. Running on a mini computer is a far-future target: most
-  likely a low-resource, possibly headless profile with hosting offloaded
-  *(inferred; not designed)*.
+  eventually change things"). Any machine can hold either role or both. A
+  ROLES setting in PREFS picks this machine's roles and names the machine
+  holding the other, so no host is hard-coded. Built for StarMachine
+  imaging and Elminster hosting first. One machine holding both keeps the
+  isolation another way: the hosting runs as a separate process at lower
+  priority, capture and `telemetry.db` sit on different drives, and the
+  imaging-mode switch stays. A mini computer and a native Linux imaging
+  machine are far-future targets; the Linux one depends on Windows code
+  staying behind the layer boundaries (1.9, and the 1.10 and 1.11 split)
+  and would amend the PRD's NF-7. The live view spec's section 4.7 has the
+  detail.
 
 **The risks it answers** *(the main channel's, as relayed)*: capture
 frames lost to database or disk contention (the in-memory buffer and the
@@ -510,11 +505,11 @@ the drop ledger with the web views open on Elminster show no unexplained
 drop against the same run with them closed; a test shows no `telemetry.db`
 query while recording; StarMachine opens no listening port for it; the
 imaging-mode switch stops the non-essential traffic within one update;
-no view shows a site coordinate. In one-computer mode, the same
-throughput test passes with the hosting process running on the imaging
-machine, and that process runs below the capture process's priority with
-`telemetry.db` on a different drive from the recordings. The hosting
-machine comes from the PREFS deployment setting; a test fails if any code
+no view shows a site coordinate. With both roles on one
+machine, the same throughput test passes with the hosting process running
+beside capture, and that process runs below the capture process's priority with
+`telemetry.db` on a different drive from the recordings. Where each
+role runs comes from the PREFS ROLES setting; a test fails if any code
 names a host itself.
 
 ---

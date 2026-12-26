@@ -402,50 +402,65 @@ records for `radukcapture.com` and `live` at Cloudflare are DNS only (not
 proxied) *(proposed)*, and if
 the domain carries CAA records they name both.
 
-### 4.7 One computer or two
+### 4.7 Two roles: imaging, and hosting and processing
 
-The owner, 2026-12-26 (relayed from the main channel): "the workflow needs
-to at a later date have the option for the "two computer" setup (imaging
-and hosting machines) and the one computer setup where a more robust
-machine; such as a multicore laptop with multiple hard drives, can handle
-all of it". The relay and the public page stay in Google Cloud in both
-modes; what changes is where the work on the owner's side runs. Both modes
-are later phases *(proposed)*; LV1 to LV4 run as this spec describes, with
-the publisher inside RadukCapture on StarMachine.
+The owner, 2026-12-26 (relayed from the main channel), in three steps: the
+workflow needs "the option for the "two computer" setup (imaging and
+hosting machines) and the one computer setup where a more robust machine
+[...] can handle all of it"; "Today we push with the two machine setup
+because im the only user. I want preferences set so that we can eventually
+change things"; and "Concept is imaging machine. Hosting/peocessing
+machine. A single machine can play one or both roles. This will help so
+later we can build a Linux imaging machine that uses RadukCapture native".
 
-| | Two-computer mode | One-computer mode |
+So the design names **two roles**, not a count of machines:
+
+| Role | Does | Today |
 |---|---|---|
-| Machines | An imaging machine (StarMachine) and a hosting machine on the LAN (Elminster) | One robust machine, such as a multicore laptop with several drives |
-| Live view publisher | Can move to the hosting machine: the imaging machine hands it frames on the LAN, and only the hosting machine talks to the relay | A separate process from RadukCapture, at lower priority |
-| Web telemetry (backlog 2.23) | Served by the hosting machine | Served by the same separate process |
-| Isolation from capture | A second machine | Process separation, lower priority, and separate drives |
+| **Imaging** | Runs the camera, mount and focuser; captures and records; writes `telemetry.db` | StarMachine |
+| **Hosting and processing** | Serves the web telemetry views and history (backlog 2.23), and later can carry the live view publisher and other processing | Elminster |
 
-**Keeping the isolation on one machine** *(proposed)*: the hosting work
-runs as its own process at below-normal priority, never as threads inside
-the capture process; capture writes and `telemetry.db` sit on different
-drives, so a history query never competes with a recording for one disk;
-and the imaging-mode throttle (backlog 2.23) stays on, pausing
-non-essential traffic while recording. A crash or a slow client in the
-hosting process then cannot touch capture, as a second machine guarantees
-in two-computer mode.
+Any machine can hold either role or both. The relay and the public page
+stay in Google Cloud whichever way the roles fall. LV1 to LV4 run as this
+spec describes, with the publisher inside RadukCapture on the imaging
+machine; moving it to the hosting role is a later step *(proposed)*.
 
-**Two computers first, and the choice in Preferences.** The owner,
-2026-12-26 (relayed from the main channel): "Today we push with the two
-machine setup because im the only user. I want preferences set so that we
-can eventually change things and pick if we are running a one or two
-machine setup. This will be important for far future items like having
-this run on a mini computer". So *(proposed)*:
+**Roles chosen in PREFS** *(proposed)*: a ROLES setting with two ticks,
+*Imaging* and *Hosting and processing*, and, when this machine holds only
+one, the LAN name of the machine that holds the other. Every later piece
+reads this setting to find where a role runs, and none hard-codes a host.
+It sits beside the LIVE VIEW section (7.7) and, like it, holds no secret.
+**Build for two machines first**: StarMachine imaging, Elminster hosting,
+as the owner said.
 
-- **Build for two computers now.** The first hosting work (web telemetry,
-  backlog 2.23) targets StarMachine imaging and Elminster hosting.
-- **A deployment setting in PREFS**: *One machine* or *Two machines*, with
-  the hosting machine's LAN name for the second. Every later piece reads
-  this setting to find where hosting runs, and none hard-codes a host. It
-  sits beside the LIVE VIEW section (7.7) and, like it, holds no secret.
-- **A mini computer, far future.** Running RadukCapture on a small machine
-  would most likely mean a low-resource profile, possibly headless, with
-  the hosting offloaded to another machine or the cloud *(inferred; no
-  design yet)*. The deployment setting is what that profile would build on.
+**One machine holding both roles keeps the isolation another way**
+*(proposed)*: the hosting work runs as its own process at below-normal
+priority, never as threads inside the capture process; capture writes and
+`telemetry.db` sit on different drives, so a history query never competes
+with a recording for one disk; and the imaging-mode throttle (backlog 2.23)
+stays on, pausing non-essential traffic while recording. A crash or a slow
+client in the hosting process then cannot touch capture, as a second
+machine guarantees.
+
+**Far future: small and Linux machines** *(the owner's targets; no design
+yet)*:
+
+- **A mini computer**: most likely a low-resource, possibly headless
+  imaging profile with the hosting and processing role on another machine
+  or in the cloud *(inferred)*.
+- **A Linux imaging machine running RadukCapture natively.** That depends
+  on Windows-specific code staying behind the layer boundaries the
+  architecture plan sets: windowing and Direct2D in `gui/`, sockets and
+  WinHTTP in `net/`, vendor SDKs inside the device backends (CE-11, "the hot
+  path names no vendor type"), and the layer check of backlog 1.9 (A0.4)
+  stopping new upward includes, with the 1.10 and 1.11 split moving
+  `RunApp`'s wiring into files that can be swapped
+  ([`ARCHITECTURE-PLAN.md`](ARCHITECTURE-PLAN.md) sections 3 and 4.1).
+  **It conflicts with the PRD as written**: NF-7 says "Windows-native C++
+  on Win32 and Direct2D; no new framework without the architecture plan's
+  say". A Linux build is therefore an owner's decision for when it is
+  planned, which would amend NF-7 and add a second windowing and device
+  layer; this spec only asks that nothing new makes it harder.
 
 ---
 

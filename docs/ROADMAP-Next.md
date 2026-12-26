@@ -137,7 +137,7 @@ decisions (LV-1 to LV-15); he answered five the same day (remote viewers in
 the PRD, a $15 a month spend cap, past nights as stills and GIFs with no
 video, `radukcapture.com` at Cloudflare as his landing page with the live
 view, gallery and software details as its sub pages, and the live view off
-until configured in Preferences, its token kept only on StarMachine). It also sets out a one-computer and a two-computer setup for later.
+until configured in Preferences, its token kept only on StarMachine). It also names two roles, imaging and hosting and processing, that one machine or two can hold.
 
 ---
 
