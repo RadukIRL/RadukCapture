@@ -311,6 +311,9 @@ a small Linux mini PC as the imaging machine, controlled from whatever client
 he picks (phone, iPad, Mac or PC). The live view spec splits the work into
 two roles that one machine or two can hold, **imaging** and **hosting and
 processing** ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md) 4.7; backlog 2.23).
+The owner puts the Linux machine years out; the nearer path is a more
+capable Windows PC replacing StarMachine and holding both roles, after
+today's two-machine setup.
 
 This plan builds neither a Linux port nor headless control. What it already
 does keeps both possible, and new work should not undo it:
@@ -324,8 +327,8 @@ does keeps both possible, and new work should not undo it:
 - **Stage 1's split** (backlog 1.10 and 1.11) turns `RunApp`'s wiring into
   files a second composition root could replace.
 
-NF-7 (Windows-native) is in tension with the north star; the PRD's OD-9
-decides how they meet, and its pick keeps NF-7 for today's build.
+NF-7 (Windows-native) is in tension with the north star but holds for the
+foreseeable future; the PRD's OD-9 records how they meet.
 
 ---
 

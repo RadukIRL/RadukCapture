@@ -486,8 +486,11 @@ and 1.11, so the web code lands in its own files rather than in `RunApp`.
   imaging and Elminster hosting first. One machine holding both keeps the
   isolation another way: the hosting runs as a separate process at lower
   priority, capture and `telemetry.db` sit on different drives, and the
-  imaging-mode switch stays. A mini computer and a native Linux imaging
-  machine are far-future targets; the Linux one depends on Windows code
+  imaging-mode switch stays. The nearer next step, after the two-machine
+  build, is one more capable Windows PC replacing StarMachine and holding
+  both roles (the owner: "It's more likely I'll have a more robust windows
+  PC replace Star machine that can handle all roles"). A mini computer and
+  a native Linux imaging machine are years out; the Linux one depends on Windows code
   staying behind the layer boundaries (1.9, and the 1.10 and 1.11 split)
   and would amend the PRD's NF-7. The live view spec's section 4.7 has the
   detail.

@@ -445,8 +445,15 @@ stays on, pausing non-essential traffic while recording. A crash or a slow
 client in the hosting process then cannot touch capture, as a second
 machine guarantees.
 
-**Far future: small and Linux machines** *(the owner's targets; no design
-yet)*:
+**Nearer: one Windows PC holding both roles.** The owner, 2026-12-26: "Yes,
+but that's all years in the future. It's more likely I'll have a more
+robust windows PC replace Star machine that can handle all roles". So after
+today's two-machine build, the next likely setup is one capable Windows
+machine holding imaging and hosting and processing, with the isolation
+described above.
+
+**Years out: small and Linux machines** *(the owner's long-term vision; no
+design yet)*:
 
 - **A mini computer**: most likely a low-resource, possibly headless
   imaging profile with the hosting and processing role on another machine
