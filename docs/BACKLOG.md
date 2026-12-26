@@ -435,6 +435,59 @@ rehearsal improve a public night; they do not make it honest.
   2026-12-26). Its source is committed to this repository as 2.19's first
   step, as the owner agreed, so the site has one source from then on.
 
+### Web telemetry views (Candidate, after the current architecture work)
+
+The owner, 2026-12-26 12:31 PM (relayed from the main channel): "For future
+phases let's add additional telemetry views to be available on the web. We
+will have to be careful to not negatively impact imaging or my home network
+so let me know what the risks are", and at 12:33 PM, after seeing the risks,
+"Add to the backlog". Proposed, not queued: it waits on backlog items 1.10
+and 1.11, so the web code lands in its own files rather than in `RunApp`.
+
+| Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
+|---|---|---|---|---|---|---|---|---|
+| 2.23 | Candidate | **Telemetry views on the web**: StarMachine pushes small summarized telemetry to Elminster, which hosts the web views and the history queries; LAN only, and remote viewing only through the live view's relay ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md)) | **Candidate**; the owner, 2026-12-26 | P2 *(proposed)* | 1.10 and 1.11; the live view's publish token (PO-27) | — | bench, emu, rig | M |
+
+**The design, as the main channel set it out with the owner:**
+
+- **StarMachine publishes, Elminster serves.** StarMachine pushes small,
+  summarized telemetry updates to Elminster on the LAN. Elminster hosts the
+  web views and answers history queries, so no browser ever talks to
+  StarMachine for them.
+- **Live views read memory, not the database.** The live numbers come from
+  an in-memory buffer. Nothing queries `telemetry.db` while a recording
+  runs, because a 4K capture already outran the S: cache on 2026-12-20.
+- **History reads never block the writer.** History comes from a read-only
+  WAL connection or from a copy of the database, never from a connection
+  that can take the writer's lock.
+- **Its own part of the split.** The web code sits in its own files from
+  the 1.10 and 1.11 split, so it can be throttled or switched off without
+  touching capture.
+- **Summarized and rate-capped.** Telemetry goes out summarized, at a capped
+  rate. The preview image is a separate stream and opt-in.
+- **LAN only, the live view's way.** It binds to the LAN only and
+  authenticates with a publish token kept like the live view's (PO-27). No
+  port forwarding. Any viewing from outside goes through the planned relay.
+- **No site coordinates**, ever, on any view, the live view's rule (its
+  section 8).
+- **An imaging-mode switch** pauses non-essential web traffic while
+  recording.
+
+**The risks it answers** *(the main channel's, as relayed)*: capture
+frames lost to database or disk contention (the in-memory buffer and the
+read-only history path); the home network loaded during gaming, video and
+work calls (summaries, rate caps, the preview opt-in, the imaging-mode
+switch); a new way in from the network (LAN only, the token, no port
+forwarding, the relay for remote access); and the site's position leaking
+(the live view's privacy rule).
+
+**Acceptance criteria (2.23)** *(proposed)*: 146.4's throughput test and
+the drop ledger with the web views open on Elminster show no unexplained
+drop against the same run with them closed; a test shows no `telemetry.db`
+query while recording; StarMachine opens no listening port for it; the
+imaging-mode switch stops the non-essential traffic within one update;
+no view shows a site coordinate.
+
 ---
 
 ## 7. Phase 3: science (release 3.7)
