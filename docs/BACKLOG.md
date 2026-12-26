@@ -433,7 +433,9 @@ rehearsal improve a public night; they do not make it honest.
   Starting point: a placeholder landing page is live at `radukcapture.com`
   (Firebase Hosting, site ID `radukcapture`, deployed from Cloud Shell on
   2026-12-26). Its source is committed to this repository as 2.19's first
-  step, as the owner agreed, so the site has one source from then on.
+  step, as the owner agreed, so the site has one source from then on. The
+  site stays on Firebase Hosting in both the one-computer and the
+  two-computer setup (live view spec 4.7); neither machine serves it.
 
 ### Web telemetry views (Candidate, after the current architecture work)
 
@@ -472,6 +474,17 @@ and 1.11, so the web code lands in its own files rather than in `RunApp`.
   section 8).
 - **An imaging-mode switch** pauses non-essential web traffic while
   recording.
+- **One computer or two** (the owner, 2026-12-26, relayed from the main
+  channel: "the workflow needs to at a later date have the option for the
+  "two computer" setup (imaging and hosting machines) and the one computer
+  setup where a more robust machine; such as a multicore laptop with
+  multiple hard drives, can handle all of it"). Two-computer mode is the
+  design above: StarMachine images, Elminster hosts. One-computer mode puts
+  both on one robust machine and keeps the isolation another way: the
+  hosting runs as a separate process at lower priority, capture and
+  `telemetry.db` sit on different drives, and the imaging-mode switch
+  stays. The live view spec's section 4.7 sets out the same two modes for
+  its publisher.
 
 **The risks it answers** *(the main channel's, as relayed)*: capture
 frames lost to database or disk contention (the in-memory buffer and the
@@ -486,7 +499,10 @@ the drop ledger with the web views open on Elminster show no unexplained
 drop against the same run with them closed; a test shows no `telemetry.db`
 query while recording; StarMachine opens no listening port for it; the
 imaging-mode switch stops the non-essential traffic within one update;
-no view shows a site coordinate.
+no view shows a site coordinate. In one-computer mode, the same
+throughput test passes with the hosting process running on the imaging
+machine, and that process runs below the capture process's priority with
+`telemetry.db` on a different drive from the recordings.
 
 ---
 

@@ -402,6 +402,33 @@ records for `radukcapture.com` and `live` at Cloudflare are DNS only (not
 proxied) *(proposed)*, and if
 the domain carries CAA records they name both.
 
+### 4.7 One computer or two
+
+The owner, 2026-12-26 (relayed from the main channel): "the workflow needs
+to at a later date have the option for the "two computer" setup (imaging
+and hosting machines) and the one computer setup where a more robust
+machine; such as a multicore laptop with multiple hard drives, can handle
+all of it". The relay and the public page stay in Google Cloud in both
+modes; what changes is where the work on the owner's side runs. Both modes
+are later phases *(proposed)*; LV1 to LV4 run as this spec describes, with
+the publisher inside RadukCapture on StarMachine.
+
+| | Two-computer mode | One-computer mode |
+|---|---|---|
+| Machines | An imaging machine (StarMachine) and a hosting machine on the LAN (Elminster) | One robust machine, such as a multicore laptop with several drives |
+| Live view publisher | Can move to the hosting machine: the imaging machine hands it frames on the LAN, and only the hosting machine talks to the relay | A separate process from RadukCapture, at lower priority |
+| Web telemetry (backlog 2.23) | Served by the hosting machine | Served by the same separate process |
+| Isolation from capture | A second machine | Process separation, lower priority, and separate drives |
+
+**Keeping the isolation on one machine** *(proposed)*: the hosting work
+runs as its own process at below-normal priority, never as threads inside
+the capture process; capture writes and `telemetry.db` sit on different
+drives, so a history query never competes with a recording for one disk;
+and the imaging-mode throttle (backlog 2.23) stays on, pausing
+non-essential traffic while recording. A crash or a slow client in the
+hosting process then cannot touch capture, as a second machine guarantees
+in two-computer mode.
+
 ---
 
 ## 5. Security and the owner's machines
@@ -654,9 +681,12 @@ Nothing about the live view runs, and nothing leaves StarMachine.
 
 **The LIVE VIEW section of PREFS** (the existing Settings window, rail
 button PREFS), laid out the way OBS lays out its stream settings *(proposed
-wording)*. It is a list of destinations, with one entry today, so later
-destinations (YouTube and Twitch, parked below) fit without
-redrawing the screen or changing how secrets are kept:
+wording)*. It is a list of destinations with one entry, the owner's own
+private relay. Public streaming services are not on the roadmap: the
+owner, 2026-12-26, "Take Twitch and YouTube off the roadmap for hosting.
+That's a waste of my time since someone can just stream there and deal
+with it. I would rather focus on my own private offering for hosting." The
+list shape costs nothing and leaves room for a second private relay:
 
 ```
  LIVE VIEW
@@ -710,20 +740,6 @@ gives the path, *checked 2026-12-26*), which reads as plain JSON
 - the publisher's own log lines, which name "the token" but never print it;
 - memory longer than needed: it is read from the store when SHARE turns
   on, held only by the publisher, and wiped when SHARE turns off.
-
-**YouTube and Twitch: parked.** The owner, 2026-12-26: "If it is easy to
-include then allow for live streaming options on youtube and twitch along
-with a private server. If that makes it more complicated then park the
-public streaming services for now". It is not easy, so it is parked
-([LV-16](#13-open-decisions)). Both services take a continuous video
-stream over RTMP or a similar protocol, encoded as H.264 or newer
-*(recalled; their current ingest requirements are read before this is
-planned)*. That is a second pipeline beside the publisher: a video encoder
-running all night at a steady bitrate, keyframes, and an upload of several
-megabits a second that viewers cannot lower, where the relay sends one
-small frame a second. The destination list, the masked key field and the
-per-destination credential above are the parts a later YouTube or Twitch
-destination would reuse; the encoder is the part it would add.
 
 **The emulator build never reads it.** The emulator build has no code path
 to the credential at all (refused at compile time, checked in CI), so an
@@ -882,7 +898,6 @@ their ranks slot into the backlog's existing phases. None is queued until the ow
 | **LV3** | Past nights: PUBLIC ticks on gallery stills, the GIF folder, and the page's past-nights strip | 2.21 | PO-9's gallery, which has no backlog rank yet | emu, rig |
 | **LV4** | Hardening: fuzzing (PO-26), a load test of 100 simulated viewers against a test relay, a night shared with a game and a work call running on the LAN | 2.22 | LV2 | bench, cloud, sky |
 | **LV5** | The landing page `radukcapture.com`, `/gallery` from the bucket's index, and `/software` (7.5) | — (outside the app); designed first as backlog 2.19 | 2.19, LV-14 | cloud |
-| **LV6** *(parked)* | YouTube and Twitch as further destinations in PREFS: a video encoder and RTMP-style upload beside the relay publisher (7.7, LV-16) | — | The owner's word to unpark it | bench, rig |
 
 **Why LV1 before phase 2.** The owner asked for this after 1.11, and the
 preview streamer already makes a live JPEG; LV1 puts the night online with
@@ -948,7 +963,7 @@ whatever of 1.12 to 1.14d is still open, unless the owner moves it up.
 ## 13. Open decisions
 
 Each with this document's pick, in the style of the PRD's section 15.
-Six were answered or parked on 2026-12-26 and are marked; the rest are open.
+Five were answered on 2026-12-26 and are marked; the rest are open.
 
 | # | Decision | Options | Pick |
 |---|---|---|---|
@@ -965,7 +980,6 @@ Six were answered or parked on 2026-12-26 and are marked; the rest are open.
 | LV-11 | Viewer request logs | (a) exclude the relay's request logs, keep its error log; (b) keep Google's default logging | **(a).** PX6: nothing about visitors kept |
 | LV-12 *(answered: (b))* | The public address | (a) the `run.app` address first; (b) a custom domain from the start | **Answered (b)**, 2026-12-26: "RAdukCapture would be the domain", "Use Cloudflare", and "Software details, Gallery, live, all are sub pages". `radukcapture.com/live`, with `live.radukcapture.com` redirecting to it; DNS at Cloudflare (4.6, 7.5) |
 | LV-14 | Where the site `radukcapture.com` is hosted | (a) one Firebase Hosting site in the `radukcapture` project for every page; (b) Cloudflare Pages for the static pages, Firebase Hosting for `/live`; (c) GitHub Pages from a repository | **(a).** "All are sub pages" fits one site best: one deploy tool, one certificate, one alert budget |
-| LV-16 *(answered: parked)* | YouTube and Twitch as destinations | (a) build them with the private relay; (b) park them, with PREFS shaped as a destination list so they can be added later | **Parked (b)**, 2026-12-26: the owner asked for them only "if it is easy", and they need a video encoder and a steady multi-megabit upload, a second pipeline (7.7) |
 | LV-15 | Where past nights are shown | (a) one index in the bucket, read by `/live` (the last few nights) and `/gallery` (all of them); (b) only on `/gallery`; (c) only on `/live` | **(a).** "Nothing live" still has something to show, the gallery has one home, and nothing is uploaded twice |
 | LV-13 | How `radukcapture.com/live` reaches the relay | (a) Firebase Hosting for the page, status and past nights, with the WebSocket straight to the `run.app` address; (b) Cloud Run domain mapping for everything; (c) a global load balancer | **(a).** Firebase Hosting's 60-second request limit rules it out for the socket, domain mapping is Preview, and a load balancer is a standing charge (4.6) |
 
