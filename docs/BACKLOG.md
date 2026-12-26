@@ -546,12 +546,16 @@ sessions, and even gives you a gallery", then "Add it to the roadmap".
   and payments; storage and bandwidth cost per user; uptime and support for
   other people's nights; and protecting other users' site coordinates and
   images with the same care as the owner's (live view spec section 8).
-- **Open items before it is planned:**
-  - **Licence.** The repository is under the PolyForm Noncommercial
-    License 1.0.0, and the README says code contributions are not
-    accepted. The owner, as the licensor, can offer a paid service himself.
-    If he ever takes outside contributions, he would need a contributor
-    agreement to keep that right *(inferred; not legal advice)*.
+- **Licence: settled.** The repository is under the PolyForm
+  Noncommercial License 1.0.0, and the README says code contributions are
+  not accepted. The owner, 2026-12-26: "I have no intention of accepting
+  outside code except other AI helpers like you. Any outside human help
+  will be testers". So code comes only from the owner and the AI helpers
+  working for him, outside people help only as testers, and no contributor
+  agreement is needed for him, as the licensor, to offer a paid service. If
+  a tester ever sends a patch, it is declined or the change is written
+  fresh, never merged as sent *(proposed)*.
+- **Open before it is planned:**
   - **PRD D3.** "Adoption is not a goal." A service offered to other users
     is the first item that serves users other than the owner, so D3 would
     need the owner's word when Premium is planned.
