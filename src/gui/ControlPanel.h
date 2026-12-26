@@ -42,7 +42,13 @@ static constexpr int PANEL_WIDTH  = 560;   // panel client width (wider for Shar
 class ControlPanel {
 public:
     ControlPanel() = default;
-    ~ControlPanel();
+    ~ControlPanel() { Destroy(); }
+    // Destroys the panel's window, as the destructor does. Inline, so the
+    // bench test that builds the shell (tests/app_shell.cpp) need not link
+    // ControlPanel.cpp and the camera behind it.
+    // RunApp calls Destroy() where its local used to die (raduk::DestroyHere,
+    // AppShell.h); a second call, from the destructor, does nothing.
+    void Destroy() { if (m_panelHwnd) { DestroyWindow(m_panelHwnd); m_panelHwnd = nullptr; } }
 
     // Creates the panel as a WS_CHILD of mainHwnd, docked flush right.
     bool Create(HWND mainHwnd,

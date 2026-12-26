@@ -23,8 +23,9 @@
 // A1.1c, the camera's format to the focuser's battery watch; A1.1d, the
 // mount's state to HOME's controller; A1.1e, HOME's drive thread to the
 // USB traffic manager; A1.1f, the WebSocket server to the preview
-// streamer; A1.1g, the recovery notice to the remote command queue. The
-// rest follow in RunApp's order;
+// streamer; A1.1g, the recovery notice to the remote command queue;
+// A1.1h, the control panel to the pointing model's advice. The rest
+// follow in RunApp's order;
 // lambdas, references and function statics stay in RunApp, since a
 // lambda's type has no name and a reference or static has no lifetime
 // for the shell to keep.
@@ -59,6 +60,15 @@
 #include "core/IMount.h"
 #include "core/MountHome.h"
 #include "core/MountPosFeed.h"
+#include "core/LocateSearch.h"
+#include "core/ChaseSolve.h"
+#include "core/ProbeCentre.h"
+#include "core/PointingOffset.h"
+#include "core/AltAzPointingModel.h"
+#include "core/TrackLearn.h"
+#include "core/UsbScanWin.h"
+#include "core/DewHeaterLink.h"
+#include "core/DewView.h"
 #include "core/PointingDrift.h"
 #include "core/RelockPolicy.h"
 #include "core/RoiFollower.h"
@@ -76,6 +86,11 @@
 #include "net/LeobenClient.h"
 #include "net/PreviewStreamer.h"
 #include "gui/Window.h"
+#include "gui/ControlPanel.h"
+#include "gui/ToolbarStrip.h"
+#include "gui/GoToPanel.h"
+#include "gui/SkyMapWindow.h"
+#include "gui/WorkspaceLayout.h"
 #include "core/WorkerSet.h"
 #include "profiles/ProfileManager.h"
 #include "sky/LunarFootprint.h"
@@ -180,6 +195,54 @@ struct MountPosReader {
 // A dashboard command, queued by the WebSocket thread and drained on the
 // window thread (WM_USER+1). Was a local struct in RunApp (A1.1g).
 struct RemoteCmd { std::string cmd; std::string arg; };
+
+// RunApp's unnamed structs for GoTo, LOCATE and CHASE, named here so the
+// shell can hold them (A1.1g). Fields and defaults unchanged.
+
+// Phase 176.0: the last GoTo, for the pointing record.
+struct LastGoTo { std::string name; double raH = 0, decDeg = 0; bool valid = false; };
+
+// Phase 176.5: the frame the owner had before LOCATE, given back after.
+struct LocateFrame {
+    bool saved = false; int w = 0, h = 0, cx = 0, cy = 0;
+    bool restoreOnLock = false;
+    core::LocateSearch::State lastState = core::LocateSearch::State::Idle;
+};
+
+// Phase 208.0: a running chase.
+struct ChaseRun {
+    bool on = false;              // the running LOCATE is a chase
+    bool baseMount = false;       // from the hand control's position near the loss (else round the GoTo's target)
+    double baseRa = 0, baseDec = 0;   // J2000, the hand control's frame
+    core::ChaseLoss loss;
+    core::ChaseTuning tune;
+    bool offered = false;         // the "press LOCATE to chase it" line, once per loss
+    double offeredFor = -1.0;
+    double altDeg = 45.0;         // the planet's altitude, from the last position read
+    double lastMountRead = -1e9;
+    bool   missRead = false;      // a position read on the first frame without the planet
+};
+
+// Phase 208.0: a found planet brought to the middle before PLANET LOCK.
+struct LocateCentre { bool on = false; double t0 = 0; bool moved = false; };
+
+// Phase 208.2: the probe moves that read the axes off the planet itself.
+struct LocateProbe {
+    bool on = false;          // a probe sequence is running
+    bool settling = false;    // a move went out; waiting for the mount
+    bool moved = false;       // the mount stopped slewing after it
+    int misses = 0;           // settled frames without the planet; three say it is gone
+    double t0 = 0;
+    double baseDx = 0, baseDy = 0;   // locate.Cur() at the find, deg
+    core::ProbeCentre p;
+};
+
+// 2026-12-23: the hand control's position at the LOCATE press.
+struct LocateHand { bool on = false; double ra = 0, dec = 0; };
+
+// Phase 176.2: a pointing model point queued by the solve worker. Was a
+// local struct in RunApp.
+struct AltAzPending { double raJ, decJ, mAlt, mAz; std::string src, target; };
 
 // 2026-11-24: the owner's limit while a recording runs to the derotation
 // window instead (core/RecordingCap.h); put back after. Was an unnamed
@@ -311,6 +374,48 @@ struct AppShell {
     Slot<MountPosReader>               mposReader;
     Slot<std::vector<RemoteCmd>>       remoteCmdQueue;
     Slot<std::mutex>                   remoteCmdMutex;
+
+    // ── A1.1h: the control panel to the pointing model's advice, in order ──
+    // Each window's HWND is destroyed in RunApp on its old line
+    // (DestroyHere), and the USB monitor and the dew heater link are
+    // stopped there (StopHere), the link first: its port lookup reads the
+    // monitor. RunApp's kMaps (pointers to the two maps) and its function
+    // statics stay in RunApp.
+    Slot<gui::ControlPanel>            controls;
+    Slot<core::usb::UsbMonitor>        usbMonitor;
+    Slot<bool>                         dewAbsent;
+    Slot<std::shared_ptr<core::dew::Sim>> dewSim;
+    Slot<std::string>                  dewPin;
+    Slot<core::dew::Names>             dewNames;
+    Slot<core::dew::Link>              dewLink;
+    Slot<gui::ToolbarStrip>            toolbar;
+    Slot<gui::GoToPanel>               gotoPanel;
+    Slot<bool>                         alignedAtStart;
+    Slot<gui::SkyMapWindow>            skyMap;
+    Slot<gui::SkyMapWindow>            skyMap2;
+    Slot<gui::WorkspaceLayout>         workspace;
+    Slot<std::string>                  kWorkspacePath;
+    Slot<bool>                         workspaceHadConfig;
+    Slot<LastGoTo>                     lastGoTo;
+    Slot<std::mutex>                   lockRefMx;
+    Slot<core::LockTargetRef>          lockRef;
+    Slot<core::LocateSearch>           locate;
+    Slot<LocateFrame>                  locateFrame;
+    Slot<core::ChaseRecorder>          chaseRec;
+    Slot<ChaseRun>                     chaseRun;
+    Slot<LocateCentre>                 locateCentre;
+    Slot<LocateProbe>                  locateProbe;
+    Slot<LocateHand>                   locateHand;
+    Slot<core::PointingOffsetKeeper>   ptOffset;
+    Slot<std::mutex>                   ptOffsetMx;
+    Slot<bool>                         altAzModelOn;
+    Slot<core::AltAzPointingModel>     altAzModel;
+    Slot<core::TrackLearner>           trackLearn;
+    Slot<std::mutex>                   altAzMx;
+    Slot<std::vector<AltAzPending>>    altAzQueue;
+    Slot<std::string>                  altAzPath;
+    Slot<std::function<void(bool)>>    altAzPushToMapsLocked;
+    Slot<std::string>                  altAzAdvice;
 };
 
 }  // namespace raduk

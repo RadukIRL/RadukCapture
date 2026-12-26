@@ -42,10 +42,6 @@ namespace raduk::gui {
 static constexpr int kTabFirstId = 3100;
 static constexpr int kTabCount = 5;   // CAMERA FOCUS MOUNT OUTPUT DEW (DEW 2026-12-23)
 
-ControlPanel::~ControlPanel() {
-    if (m_panelHwnd) { DestroyWindow(m_panelHwnd); m_panelHwnd = nullptr; }
-}
-
 // ── Panel WndProc ──────────────────────────────────────────────
 
 LRESULT CALLBACK ControlPanel::PanelWndProc(HWND hwnd, UINT msg,

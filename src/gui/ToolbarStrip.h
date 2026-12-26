@@ -80,7 +80,11 @@ public:
     int  PresetH(int i) const { return kResPresets[i].h > 0 ? kResPresets[i].h : m_fullH; }
 
     ToolbarStrip() = default;
-    ~ToolbarStrip() {
+    ~ToolbarStrip() { Destroy(); }
+    // The windows and fonts go, as the destructor did.
+    // RunApp calls Destroy() where its local used to die (raduk::DestroyHere,
+    // AppShell.h); a second call, from the destructor, does nothing.
+    void Destroy() {
         if (m_viewHwnd) { DestroyWindow(m_viewHwnd); m_viewHwnd = nullptr; }
         if (m_hwnd) { DestroyWindow(m_hwnd); m_hwnd = nullptr; }
         if (m_font) { DeleteObject(m_font);  m_font = nullptr; }

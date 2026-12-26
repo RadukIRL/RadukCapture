@@ -2400,7 +2400,8 @@ static int RunApp(bool useEmulator) {
     WireWebSocketCommands(shell);   // A1.2c, wiring/WireWebSocket.h
 
     // ── Control panel ──────────────────────────────────────────
-    ControlPanel controls;
+    ControlPanel& controls = shell.controls.emplace();
+    raduk::DestroyHere<ControlPanel> controlsDestroy{controls};   // its HWND goes where the local's did
     // The mount is the MountProxy, always: a mount connected later through
     // [HW] swaps the proxy's backend, so ESC and the panel's STOP reach it.
     // A null here (when the mount was not connected at startup) left them
@@ -2418,7 +2419,8 @@ static int RunApp(bool useEmulator) {
     // read, never written); telemetry rows are only written with a store,
     // which the emulator never opens.
     namespace usbt = raduk::core::usb;
-    usbt::UsbMonitor usbMonitor;
+    usbt::UsbMonitor& usbMonitor = shell.usbMonitor.emplace();
+    raduk::StopHere<usbt::UsbMonitor> usbMonitorStop{usbMonitor};
     usbMonitor.Start();
 
     // ── 2026-12-23: the DEW tab ───────────────────────────────
@@ -2428,14 +2430,14 @@ static int RunApp(bool useEmulator) {
     // scan above; no other COM port is opened. The emulator talks to the
     // stand-in in core/DewHeaterSim.h (RADUK_EMU_DEW=absent: none).
     namespace dewns = raduk::core::dew;
-    const bool dewAbsent = useEmulator && std::getenv("RADUK_EMU_DEW") &&
-                           std::string(std::getenv("RADUK_EMU_DEW")) == "absent";
-    auto dewSim = std::make_shared<dewns::Sim>(dewns::SimTransport::Now());
-    const std::string dewPin = RigConfig::Get().dewHeaterPort;
-    dewns::Names dewNames;
+    const bool& dewAbsent = shell.dewAbsent.emplace(useEmulator && std::getenv("RADUK_EMU_DEW") &&
+                           std::string(std::getenv("RADUK_EMU_DEW")) == "absent");
+    std::shared_ptr<dewns::Sim>& dewSim = shell.dewSim.emplace(std::make_shared<dewns::Sim>(dewns::SimTransport::Now()));
+    const std::string& dewPin = shell.dewPin.emplace(RigConfig::Get().dewHeaterPort);
+    dewns::Names& dewNames = shell.dewNames.emplace();
     dewNames.h[0] = RigConfig::Get().dewHeater1Name;
     dewNames.h[1] = RigConfig::Get().dewHeater2Name;
-    dewns::Link dewLink(
+    dewns::Link& dewLink = shell.dewLink.emplace(
         [useEmulator, dewSim]() -> std::unique_ptr<dewns::Transport> {
             if (useEmulator) return std::make_unique<dewns::SimTransport>(dewSim);
             return std::make_unique<dewns::SerialTransport>();
@@ -2451,6 +2453,7 @@ static int RunApp(bool useEmulator) {
             return ports;
         },
         useEmulator);
+    raduk::StopHere<dewns::Link> dewLinkStop{dewLink};   // before usbMonitor's: its port lookup reads the monitor
     controls.SetDewCommandCallback([&dewLink](const dewns::Command& c) {
         if (dewLink.Send(c)) Log("[DEW] asked: %s\n", dewns::Describe(c).c_str());
         else Log("[DEW] %s not sent: no controller connected\n", dewns::Describe(c).c_str());
@@ -2487,7 +2490,8 @@ static int RunApp(bool useEmulator) {
     }
 
     // ── Toolbar strip (Win32 native buttons above preview) ─────
-    raduk::gui::ToolbarStrip toolbar;
+    raduk::gui::ToolbarStrip& toolbar = shell.toolbar.emplace();
+    raduk::DestroyHere<raduk::gui::ToolbarStrip> toolbarDestroy{toolbar};
     toolbar.Create(window.Handle(), PANEL_WIDTH);
     toolbar.SnapToMainWindow();
     // Phase 120: the panel's Camera and Mount tabs hold buttons the
@@ -2498,7 +2502,8 @@ static int RunApp(bool useEmulator) {
         [&](int id) { toolbar.HandleCommand((WPARAM)id); });
 
     // ── GoTo Panel (Phase 6) ───────────────────────────────────
-    raduk::gui::GoToPanel gotoPanel;
+    raduk::gui::GoToPanel& gotoPanel = shell.gotoPanel.emplace();
+    raduk::DestroyHere<raduk::gui::GoToPanel> gotoPanelDestroy{gotoPanel};
     gotoPanel.SetMount(mount);
     // Phase 66: last resort. rig.ini, Windows Location and a GPS probe
     // have all been tried above, and the mount was asked on connect.
@@ -2538,7 +2543,7 @@ static int RunApp(bool useEmulator) {
     // carrying an alignment from an earlier setup. It is right only if
     // neither the mount nor the tube has moved since; at the scope tonight
     // it was stale and every GoTo went to the horizon.
-    const bool alignedAtStart = mount && mount->IsConnected() && mount->IsAligned();
+    const bool& alignedAtStart = shell.alignedAtStart.emplace(mount && mount->IsConnected() && mount->IsAligned());
     if (alignedAtStart)
         Log("[ALIGN] The mount was already aligned when the app started (Quick Align on the hand "
             "control before launch)\n");
@@ -2624,8 +2629,10 @@ static int RunApp(bool useEmulator) {
     // are fed and wired through kMaps below rather than by repeating
     // each line, because a pair of objects that must be kept in step by
     // hand is the shape of defect this file already has five of (D3).
-    raduk::gui::SkyMapWindow skyMap;    // the one on the wall
-    raduk::gui::SkyMapWindow skyMap2;   // the one to drive from
+    raduk::gui::SkyMapWindow& skyMap = shell.skyMap.emplace();     // the one on the wall
+    raduk::DestroyHere<raduk::gui::SkyMapWindow> skyMapDestroy{skyMap};
+    raduk::gui::SkyMapWindow& skyMap2 = shell.skyMap2.emplace();   // the one to drive from
+    raduk::DestroyHere<raduk::gui::SkyMapWindow> skyMap2Destroy{skyMap2};
     raduk::gui::SkyMapWindow* const kMaps[] = { &skyMap, &skyMap2 };
 
     {
@@ -2653,12 +2660,12 @@ static int RunApp(bool useEmulator) {
     // moves. Everything it does is clamped to the current desktop:
     // a window placed where no monitor is would be invisible but
     // focusable, which looks exactly like a broken feature.
-    raduk::gui::WorkspaceLayout workspace;
-    const std::string kWorkspacePath = "workspace.ini";
+    raduk::gui::WorkspaceLayout& workspace = shell.workspace.emplace();
+    const std::string& kWorkspacePath = shell.kWorkspacePath.emplace("workspace.ini");
     // 134.5: the dock and a group left in fullscreen. Its own file, beside
     // workspace.ini: WorkspaceLayout::Save rewrites that one whole.
     static const std::string kDockPath = "dock.ini";
-    bool workspaceHadConfig = false;
+    bool& workspaceHadConfig = shell.workspaceHadConfig.emplace(false);
     workspace.SetLogCallback([](const std::string& m) { Log("%s\n", m.c_str()); });
     workspace.Detect();
     workspaceHadConfig = workspace.Load(kWorkspacePath);
@@ -2687,59 +2694,37 @@ static int RunApp(bool useEmulator) {
     // One row per event in data\pointing_log.csv and a [POINT] log line:
     // the measurement behind "after an ALIGN, a slew back two hours later
     // misses by several degrees" (core/PointingRecord.h).
-    struct { std::string name; double raH = 0, decDeg = 0; bool valid = false; } lastGoTo;
+    raduk::LastGoTo& lastGoTo = shell.lastGoTo.emplace();   // (AppShell.h; was an unnamed struct)
     // 2026-12-23 (AltAzPointingModel.h LockTargetRef): the GoTo target's
     // offset from the hand control at the arrival, for the lock's rates.
-    std::mutex lockRefMx;
-    raduk::core::LockTargetRef lockRef;
+    std::mutex& lockRefMx = shell.lockRefMx.emplace();
+    raduk::core::LockTargetRef& lockRef = shell.lockRef.emplace();
     // Phase 176.5: LOCATE. The search itself is pure (core/LocateSearch.h);
     // the frame the owner had is kept here and given back when it ends.
-    raduk::core::LocateSearch locate;
-    struct { bool saved = false; int w = 0, h = 0, cx = 0, cy = 0;
-             bool restoreOnLock = false;
-             raduk::core::LocateSearch::State lastState = raduk::core::LocateSearch::State::Idle;
-    } locateFrame;
+    raduk::core::LocateSearch& locate = shell.locate.emplace();
+    raduk::LocateFrame& locateFrame = shell.locateFrame.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.0: CHASE. The last minute of frames while PLANET LOCK is on,
     // the lock's calibration and the hand control's position near them, so
     // LOCATE pressed after the planet left the frame searches where it went
     // (core/ChaseSolve.h). Main thread only.
-    raduk::core::ChaseRecorder chaseRec;
-    struct {
-        bool on = false;              // the running LOCATE is a chase
-        bool baseMount = false;       // from the hand control's position near the loss (else round the GoTo's target)
-        double baseRa = 0, baseDec = 0;   // J2000, the hand control's frame
-        raduk::core::ChaseLoss loss;
-        raduk::core::ChaseTuning tune;
-        bool offered = false;         // the "press LOCATE to chase it" line, once per loss
-        double offeredFor = -1.0;
-        double altDeg = 45.0;         // the planet's altitude, from the last position read
-        double lastMountRead = -1e9;
-        bool   missRead = false;      // a position read on the first frame without the planet
-    } chaseRun;
+    raduk::core::ChaseRecorder& chaseRec = shell.chaseRec.emplace();
+    raduk::ChaseRun& chaseRun = shell.chaseRun.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.0: a found planet off the middle of the frame is brought to
     // the middle by one GoTo before PLANET LOCK takes it (2026-12-11: found
     // 0.35 deg off at the edge, then calibration refused it there).
-    struct { bool on = false; double t0 = 0; bool moved = false; } locateCentre;
+    raduk::LocateCentre& locateCentre = shell.locateCentre.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.2: with no lock calibration this session, two small probe
     // moves (altitude, then azimuth) read the axes off the planet itself,
     // and a third move centres it before PLANET LOCK takes it.
-    struct {
-        bool on = false;          // a probe sequence is running
-        bool settling = false;    // a move went out; waiting for the mount
-        bool moved = false;       // the mount stopped slewing after it
-        int misses = 0;           // settled frames without the planet; three say it is gone
-        double t0 = 0;
-        double baseDx = 0, baseDy = 0;   // locate.Cur() at the find, deg
-        raduk::core::ProbeCentre p;
-    } locateProbe;
+    raduk::LocateProbe& locateProbe = shell.locateProbe.emplace();   // (AppShell.h; was an unnamed struct)
     // 2026-12-23 (the owner, 2026-12-21: LOCATE "should start from where the
     // hand control moves the scope after he aligns it through the finder, not
     // where the auto slew landed"): the hand control's position at the press,
     // J2000 in its own frame, the centre of a search that is not a chase.
-    struct { bool on = false; double ra = 0, dec = 0; } locateHand;
+    raduk::LocateHand& locateHand = shell.locateHand.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.1: the hand control against the sky, from centred locks.
-    raduk::core::PointingOffsetKeeper ptOffset;
-    std::mutex ptOffsetMx;
+    raduk::core::PointingOffsetKeeper& ptOffset = shell.ptOffset.emplace();
+    std::mutex& ptOffsetMx = shell.ptOffsetMx.emplace();
     auto rigF = [](const char* k, double d) {
         char b[32] = {};
         GetPrivateProfileStringA("Rig", k, "", b, sizeof b, raduk::core::RigConfig::PublicIniPath().c_str());
@@ -2801,9 +2786,9 @@ static int RunApp(bool useEmulator) {
     // the hand control: a sync changes the hand control's model under the
     // points already fitted. The hand control keeps its Quick Align as a
     // fixed frame and the app corrects every GoTo instead.
-    const bool altAzModelOn = GetPrivateProfileIntA("Rig", "AltAzModel", 1,
-                                  raduk::core::RigConfig::PublicIniPath().c_str()) != 0;
-    raduk::core::AltAzPointingModel altAzModel;
+    const bool& altAzModelOn = shell.altAzModelOn.emplace(GetPrivateProfileIntA("Rig", "AltAzModel", 1,
+                                  raduk::core::RigConfig::PublicIniPath().c_str()) != 0);
+    raduk::core::AltAzPointingModel& altAzModel = shell.altAzModel.emplace();
     {   // Phase 218.0: over this rms the model is held back (rig.ini, arcminutes).
         char b[32] = {};
         GetPrivateProfileStringA("Rig", "PointingModelMaxRmsArcmin", "", b, sizeof b,
@@ -2811,11 +2796,11 @@ static int RunApp(bool useEmulator) {
         const double v = b[0] ? atof(b) : raduk::core::AltAzPointingModel::kMaxRmsArcmin;
         altAzModel.SetMaxRmsArcmin(std::isfinite(v) ? v : raduk::core::AltAzPointingModel::kMaxRmsArcmin);
     }
-    raduk::core::TrackLearner trackLearn;   // 2026-12-06: points along a held lock
-    std::mutex altAzMx;   // the solve worker queues points
-    struct AltAzPending { double raJ, decJ, mAlt, mAz; std::string src, target; };
-    std::vector<AltAzPending> altAzQueue;
-    const std::string altAzPath = raduk::core::Paths::Data() + "\\pointing_model.csv";
+    raduk::core::TrackLearner& trackLearn = shell.trackLearn.emplace();   // 2026-12-06: points along a held lock
+    std::mutex& altAzMx = shell.altAzMx.emplace();   // the solve worker queues points
+    using AltAzPending = raduk::AltAzPending;   // the local type, named in AppShell.h, under its old name
+    std::vector<AltAzPending>& altAzQueue = shell.altAzQueue.emplace();
+    const std::string& altAzPath = shell.altAzPath.emplace(raduk::core::Paths::Data() + "\\pointing_model.csv");
     auto altAzTrueNow = [](double raJ, double decJ, double& alt, double& az) {
         double raD = 0, decD = 0;
         raduk::core::PrecessJ2000ToDate(raJ * 15.0, decJ, raduk::core::CurrentJulianDate(), raD, decD);
@@ -2873,8 +2858,8 @@ static int RunApp(bool useEmulator) {
     // 500 ms tick fits it (Log and the file are main-thread only).
     // Phase 176.4: assigned below, once the maps' hooks are in scope; the
     // advice waits for the notification bar (it does not exist yet here).
-    std::function<void(bool)> altAzPushToMapsLocked = [](bool) {};
-    std::string altAzAdvice;
+    std::function<void(bool)>& altAzPushToMapsLocked = shell.altAzPushToMapsLocked.emplace([](bool) {});
+    std::string& altAzAdvice = shell.altAzAdvice.emplace();
     auto altAzQueuePoint = [&](double raJ, double decJ, const char* src,
                                const std::string& target = std::string()) -> bool {
         if (!altAzModelOn || !mount || !mount->IsConnected()

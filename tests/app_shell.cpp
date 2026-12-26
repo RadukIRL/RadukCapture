@@ -28,6 +28,9 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "uxtheme.lib")
+// A1.1h: the control panel's destructor is inline, and the windows after
+// it are header-only, so nothing more is linked.
+#pragma comment(lib, "dwmapi.lib")
 
 #include <cstdio>
 #include <fstream>
@@ -251,6 +254,56 @@ int main() {
               && s.mposAlt.get().load() == -1.0f && s.remoteCmdQueue.get().empty()
               && s.summaryFramesRecorded.get() == 0u && s.recoveredNotice.get().empty(),
               "4. A1.1g's members built after them; the reader joined and the window destroyed twice without harm");
+        s.controls.emplace();
+        s.usbMonitor.emplace();
+        s.dewAbsent.emplace(false);
+        s.dewSim.emplace();
+        s.dewPin.emplace();
+        s.dewNames.emplace();
+        s.dewLink.emplace([]() -> std::unique_ptr<raduk::core::dew::Transport> { return nullptr; },
+                          []() { return std::vector<std::string>{}; }, true);
+        s.toolbar.emplace();
+        s.gotoPanel.emplace();
+        s.alignedAtStart.emplace(false);
+        s.skyMap.emplace();
+        s.skyMap2.emplace();
+        s.workspace.emplace();
+        s.kWorkspacePath.emplace("workspace.ini");
+        s.workspaceHadConfig.emplace(false);
+        s.lastGoTo.emplace();
+        s.lockRefMx.emplace();
+        s.lockRef.emplace();
+        s.locate.emplace();
+        s.locateFrame.emplace();
+        s.chaseRec.emplace();
+        s.chaseRun.emplace();
+        s.locateCentre.emplace();
+        s.locateProbe.emplace();
+        s.locateHand.emplace();
+        s.ptOffset.emplace();
+        s.ptOffsetMx.emplace();
+        s.altAzModelOn.emplace(true);
+        s.altAzModel.emplace();
+        s.trackLearn.emplace();
+        s.altAzMx.emplace();
+        s.altAzQueue.emplace();
+        s.altAzPath.emplace("pointing_model.csv");
+        s.altAzPushToMapsLocked.emplace([](bool) {});
+        s.altAzAdvice.emplace();
+        {   // RunApp's guards, in its order: the maps, the GoTo panel and the
+            // toolbar go, the dew link stops before the USB monitor, then the panel
+            raduk::DestroyHere<raduk::gui::ControlPanel> a{s.controls.get()};
+            raduk::StopHere<raduk::core::usb::UsbMonitor> b{s.usbMonitor.get()};
+            raduk::StopHere<raduk::core::dew::Link> c{s.dewLink.get()};
+            raduk::DestroyHere<raduk::gui::ToolbarStrip> d{s.toolbar.get()};
+            raduk::DestroyHere<raduk::gui::GoToPanel> e{s.gotoPanel.get()};
+            raduk::DestroyHere<raduk::gui::SkyMapWindow> f{s.skyMap.get()};
+            raduk::DestroyHere<raduk::gui::SkyMapWindow> g{s.skyMap2.get()};
+        }
+        Check(!s.lastGoTo.get().valid && !s.locateFrame.get().saved && s.chaseRun.get().altDeg == 45.0
+              && s.chaseRun.get().offeredFor == -1.0 && !s.locateProbe.get().on && s.altAzQueue.get().empty()
+              && s.altAzModelOn.get() && s.altAzPath.get() == "pointing_model.csv",
+              "4. A1.1h's members built after them, named structs keep their defaults; stopped and destroyed twice without harm");
         owner.reset();
         Check(true, "4. and destroyed");
     }
@@ -282,7 +335,13 @@ int main() {
                                 "summaryFramesDropped", "summaryElapsedSec", "summaryBytesWritten",
                                 "summaryRunCount", "summarySeeingAcc", "summarySeeingCount",
                                 "summaryWasRecording", "window", "mposFeed", "mposAlt", "mposAz", "mposReader",
-                                "remoteCmdQueue", "remoteCmdMutex" };
+                                "remoteCmdQueue", "remoteCmdMutex",
+                                "controls", "usbMonitor", "dewAbsent", "dewSim", "dewPin", "dewNames", "dewLink",
+                                "toolbar", "gotoPanel", "alignedAtStart", "skyMap", "skyMap2", "workspace",
+                                "kWorkspacePath", "workspaceHadConfig", "lastGoTo", "lockRefMx", "lockRef",
+                                "locate", "locateFrame", "chaseRec", "chaseRun", "locateCentre", "locateProbe",
+                                "locateHand", "ptOffset", "ptOffsetMx", "altAzModelOn", "altAzModel", "trackLearn",
+                                "altAzMx", "altAzQueue", "altAzPath", "altAzPushToMapsLocked", "altAzAdvice" };
         size_t mPos = run, hPos = 0;
         bool inOrder = true;
         std::string where;
