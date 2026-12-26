@@ -891,8 +891,8 @@ is that LV2 moves the publisher's source from the preview streamer to the
 bus, a small change in one file (LV-2). LV1a does not touch the app at all,
 so it can be built while stage 1 is still moving code.
 
-**Where it sits against the owner's current order** (backlog: 1.10, 1.11,
-1.12, 1.14, 1.14a to 1.14d): after 1.11, as the owner said, and after
+**Where it sits against the owner's current order** (backlog items 1.10
+and 1.11, then 1.12 and 1.14, then 1.14a to 1.14d): after 1.11, as the owner said, and after
 whatever of 1.12 to 1.14d is still open, unless the owner moves it up.
 
 ### 11.3 Acceptance criteria
