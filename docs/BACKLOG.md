@@ -530,6 +530,12 @@ sessions, and even gives you a gallery", then "Add it to the roadmap".
 - **Lowest priority, gated by real users.** The owner, the same minute:
   "Lowest priority gated by people actually using my software". Nothing
   here is planned until people other than the owner use RadukCapture.
+- **Domains.** The owner, 2026-12-26: "Right, so for now the prefernces
+  allow you to only configure via your own web domain. Future we will add
+  premium that will let you use my domain (and we willl have workflows
+  setup to automate all of it )". Until Premium, the hosting settings in
+  PREFS accept only the user's own domain and relay. Premium adds the
+  option to use the owner's domain, with automated setup.
 - **Order.** Self-hosting comes first: one machine holding both roles, and
   two machines (live view spec 4.7). Premium comes after, as an optional
   relay and gallery on top, so a free user never depends on the owner's

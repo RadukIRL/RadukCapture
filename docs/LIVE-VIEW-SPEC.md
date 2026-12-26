@@ -735,7 +735,11 @@ private relay. Public streaming services are not on the roadmap: the
 owner, 2026-12-26, "Take Twitch and YouTube off the roadmap for hosting.
 That's a waste of my time since someone can just stream there and deal
 with it. I would rather focus on my own private offering for hosting." The
-list shape costs nothing and leaves room for a second private relay:
+list shape costs nothing and leaves room for a second private relay. Each
+destination is the user's own domain and relay; using the owner's domain is
+a far-future Premium option with automated setup (the owner, 2026-12-26:
+"for now the prefernces allow you to only configure via your own web
+domain"; backlog, "Premium hosting"):
 
 ```
  LIVE VIEW
