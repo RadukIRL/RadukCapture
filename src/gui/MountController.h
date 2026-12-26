@@ -39,7 +39,11 @@ namespace raduk::gui {
 class MountController {
 public:
     MountController()  = default;
-    ~MountController() { if (m_hwnd) DestroyWindow(m_hwnd); }
+    ~MountController() { Destroy(); }
+    // The window goes, as the destructor did.
+    // RunApp calls it where its local used to die (raduk::DestroyHere,
+    // AppShell.h); a second call, from the destructor, does nothing.
+    void Destroy() { if (m_hwnd) { DestroyWindow(m_hwnd); m_hwnd = nullptr; } }
 
     MountController(const MountController&) = delete;
     MountController& operator=(const MountController&) = delete;

@@ -297,7 +297,11 @@ public:
     struct Notice { bool warn = false; std::string text; };
 
     DatabasesController(Io io, vlt::Settings settings) : m_io(std::move(io)) { m_s.settings = std::move(settings); }
-    ~DatabasesController() { Cancel("the app is closing"); Join(); }
+    ~DatabasesController() { Close(); }
+    // What the destructor does: cancel a running job and wait for it.
+    // RunApp calls it where its local used to die (raduk::EndHere,
+    // AppShell.h); a second call does nothing.
+    void Close() { Cancel("the app is closing"); Join(); }
     DatabasesController(const DatabasesController&) = delete;
     DatabasesController& operator=(const DatabasesController&) = delete;
 

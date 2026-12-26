@@ -24,8 +24,9 @@
 // mount's state to HOME's controller; A1.1e, HOME's drive thread to the
 // USB traffic manager; A1.1f, the WebSocket server to the preview
 // streamer; A1.1g, the recovery notice to the remote command queue;
-// A1.1h, the control panel to the pointing model's advice. The rest
-// follow in RunApp's order;
+// A1.1h, the control panel to the pointing model's advice; A1.1i, the
+// pending RUNS bound to the object panel. The rest follow in RunApp's
+// order;
 // lambdas, references and function statics stay in RunApp, since a
 // lambda's type has no name and a reference or static has no lifetime
 // for the shell to keep.
@@ -69,6 +70,16 @@
 #include "core/UsbScanWin.h"
 #include "core/DewHeaterLink.h"
 #include "core/DewView.h"
+#include "core/SeeingTally.h"
+#include "core/SeeingFeed.h"
+#include "core/SeeingRun.h"
+#include "core/FadeWatch.h"
+#include "core/AfReadiness.h"
+#include "core/ADCAlignment.h"
+#include "core/SkyConditions.h"
+#include "app/SerDeleteView.h"
+#include "app/DatabasesView.h"
+#include "profiles/TargetProfile.h"
 #include "core/PointingDrift.h"
 #include "core/RelockPolicy.h"
 #include "core/RoiFollower.h"
@@ -91,6 +102,20 @@
 #include "gui/GoToPanel.h"
 #include "gui/SkyMapWindow.h"
 #include "gui/WorkspaceLayout.h"
+#include "gui/ObjectInfoPanel.h"
+#include "gui/MountController.h"
+#include "gui/HelpWindow.h"
+#include "gui/AIChatPanel.h"
+#include "gui/HistogramWindow.h"
+#include "gui/SharpnessWindow.h"
+#include "gui/TemperatureWindow.h"
+#include "gui/StatusWindow.h"
+#include "gui/TelemetryDeck.h"
+#include "gui/LinesWindow.h"
+#include "gui/DatabasesWindow.h"
+#include "gui/ADCAlignWindow.h"
+#include "gui/ShareView.h"
+#include "gui/ObjectPanel.h"
 #include "core/WorkerSet.h"
 #include "profiles/ProfileManager.h"
 #include "sky/LunarFootprint.h"
@@ -182,6 +207,19 @@ struct DestroyHere {
     ~DestroyHere() { t.Destroy(); }
 };
 
+// The same for an object whose end is some other method: the status
+// window's drive scanner (Close), the databases controller's
+// running job (Close). The method may be called twice; the second, from
+// the destructor, does nothing.
+template <class T, void (T::*End)()>
+struct EndHere {
+    T& t;
+    explicit EndHere(T& endable) : t(endable) {}
+    EndHere(const EndHere&) = delete;
+    EndHere& operator=(const EndHere&) = delete;
+    ~EndHere() { (t.*End)(); }
+};
+
 // Phase 227.0: the thread that reads the mount's position every 2 s. Its
 // destructor joins as a backstop; RunApp joins it where the local stood
 // (JoinHere). Was a local struct in RunApp (A1.1g).
@@ -243,6 +281,42 @@ struct LocateHand { bool on = false; double ra = 0, dec = 0; };
 // Phase 176.2: a pointing model point queued by the solve worker. Was a
 // local struct in RunApp.
 struct AltAzPending { double raJ, decJ, mAlt, mAz; std::string src, target; };
+
+// A GOTO + RUNS bound waiting for its slew, applied to the next RUNS the
+// chain starts. Was a local struct in RunApp (A1.1i).
+struct PendingRunsBound {
+    bool armed = false;      // a GOTO + RUNS is waiting for its slew
+    bool applyNext = false;  // the next startRunsAs takes the bound
+    std::string target;
+    gui::GoToPanel::RunsBound b;
+};
+
+// Phase 85: the hooks ApplyProfile calls, so a profile's format reaches
+// the camera and its values the panel. Moved here from main.cpp (A1.1i) so
+// the shell can hold RunApp's; main.cpp names it with a using. Comments on
+// each hook are main.cpp's, unchanged.
+struct ProfileApplyHooks {
+    // Null leaves the capture format alone. Supplied only for an
+    // explicit target selection -- startup must stay at full frame.
+    std::function<void(int w, int h, int bits)> setFormat;
+    // Null leaves the panel showing whatever it showed before.
+    std::function<void(const profiles::TargetProfile&)>   syncUi;
+    // Phase 95. Null leaves star mode as it was. Told on every profile
+    // apply, because whether the star metrics mean anything depends
+    // entirely on what the scope is pointed at.
+    std::function<void(bool)>                   setStarMode;
+    // Phase 100. Null leaves the assistant's clamp where it was. Told
+    // on every profile apply, because a DSO rail and a planetary rail
+    // differ by four orders of magnitude and an assistant capped at a
+    // planetary ceiling cannot expose a deep-sky sub at all.
+    std::function<void(const profiles::TargetProfile&)>   setAERails;
+    // 2026-11-12. True while the centroid tracker holds the mount's axes
+    // (hand control tracking off, the app driving the rates): the
+    // profile's tracking mode and rate are then left alone, because
+    // writing them would switch the hand control's tracking back on
+    // underneath the guider. Null means never busy.
+    std::function<bool()>                       mountBusy;
+};
 
 // 2026-11-24: the owner's limit while a recording runs to the derotation
 // window instead (core/RecordingCap.h); put back after. Was an unnamed
@@ -416,6 +490,56 @@ struct AppShell {
     Slot<std::string>                  altAzPath;
     Slot<std::function<void(bool)>>    altAzPushToMapsLocked;
     Slot<std::string>                  altAzAdvice;
+
+    // ── A1.1i: the pending RUNS bound to the object panel, in order ──
+    // Each window whose destructor destroyed its HWND has it destroyed in
+    // RunApp on its old line (DestroyHere); the windows with no destructor
+    // (histogram, sharpness, temperature, the line windows, databases,
+    // ADC) never did, and still do not. The status window's drive scanner,
+    // the SER delete worker and the databases job end there too (EndHere,
+    // JoinHere). lastFadeAt (a time point) and the function statics stay in
+    // RunApp.
+    Slot<PendingRunsBound>             runsBound;
+    Slot<double>                       nightSlotEndJd;
+    Slot<gui::ObjectInfoPanel>         objectInfo;
+    Slot<ProfileApplyHooks>            profileHooks;
+    Slot<core::SeeingTally>            seeingTally;
+    Slot<core::SeeingFeed>             seeingFeed;
+    Slot<core::SeeingNow>              seeingNow;
+    Slot<uint64_t>                     seeingLastFrame;
+    Slot<std::string>                  seeingLastText;
+    Slot<double>                       seeingShakeSaidAt;
+    Slot<core::FadeWatch>              fadeWatch;
+    Slot<core::AfReadyOut>             afReady;
+    Slot<std::function<void()>>        restoreBeforeRecording;
+    Slot<std::function<void(const std::string&, bool)>> profileForTarget;
+    Slot<gui::MountController>         mountCtrl;
+    Slot<std::shared_ptr<std::atomic<int>>> jogGeneration;
+    Slot<std::shared_ptr<std::function<void()>>> invalidateWcs;
+    Slot<std::function<void(int)>>     warnFastJog;
+    Slot<gui::HelpWindow>              helpWindow;
+    Slot<gui::AIChatPanel>             aiChat;
+    Slot<gui::HistogramWindow>         histWindow;
+    Slot<gui::SharpnessWindow>         sharpWindow;
+    Slot<gui::TemperatureWindow>       tempWindow;
+    Slot<gui::StatusWindow>            statusWindow;
+    Slot<gui::TelemetryDeck>           deck;
+    Slot<gui::LinesWindow>             skyRunWindow;
+    Slot<gui::LinesWindow>             weatherWindow;
+    Slot<gui::LinesWindow>             serDeleteWindow;
+    Slot<app::SerDeleteController::Io> serDelIo;
+    Slot<app::SerDeleteController>     serDelete;
+    Slot<gui::DatabasesWindow>         dbWindow;
+    Slot<std::wstring>                 dbIni;
+    Slot<app::DatabasesController::Io> dbIo;
+    Slot<std::string>                  dbTelemetry;
+    Slot<app::DatabasesController>     dbVault;
+    Slot<gui::ADCAlignWindow>          adcAlignWindow;
+    Slot<core::ADCAlignment>           adcAlign;
+    Slot<bool>                         adcHaveFrame;
+    Slot<core::SkyTracker>             skyTracker;
+    Slot<gui::ShareView>               shareView;
+    Slot<gui::ObjectPanel>             objectPanel;
 };
 
 }  // namespace raduk

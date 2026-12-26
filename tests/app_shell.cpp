@@ -304,6 +304,63 @@ int main() {
               && s.chaseRun.get().offeredFor == -1.0 && !s.locateProbe.get().on && s.altAzQueue.get().empty()
               && s.altAzModelOn.get() && s.altAzPath.get() == "pointing_model.csv",
               "4. A1.1h's members built after them, named structs keep their defaults; stopped and destroyed twice without harm");
+        s.runsBound.emplace();
+        s.nightSlotEndJd.emplace(0.0);
+        s.objectInfo.emplace();
+        s.profileHooks.emplace();
+        s.seeingTally.emplace();
+        s.seeingFeed.emplace();
+        s.seeingNow.emplace();
+        s.seeingLastFrame.emplace(0ull);
+        s.seeingLastText.emplace();
+        s.seeingShakeSaidAt.emplace(-1e9);
+        s.fadeWatch.emplace();
+        s.afReady.emplace();
+        s.restoreBeforeRecording.emplace([]() {});
+        s.profileForTarget.emplace();
+        s.mountCtrl.emplace();
+        s.jogGeneration.emplace(std::make_shared<std::atomic<int>>(0));
+        s.invalidateWcs.emplace(std::make_shared<std::function<void()>>([] {}));
+        s.warnFastJog.emplace([](int) {});
+        s.helpWindow.emplace();
+        s.aiChat.emplace();
+        s.histWindow.emplace();
+        s.sharpWindow.emplace();
+        s.tempWindow.emplace();
+        s.statusWindow.emplace();
+        s.deck.emplace();
+        s.skyRunWindow.emplace();
+        s.weatherWindow.emplace();
+        s.serDeleteWindow.emplace();
+        s.serDelIo.emplace();
+        s.serDelete.emplace(s.serDelIo.get());
+        s.dbWindow.emplace();
+        s.dbIni.emplace(L"rig.ini");
+        s.dbIo.emplace();
+        s.dbTelemetry.emplace("telemetry.db");
+        s.dbVault.emplace(s.dbIo.get(), raduk::core::vault::Settings{});
+        s.adcAlignWindow.emplace();
+        s.adcAlign.emplace();
+        s.adcHaveFrame.emplace(false);
+        s.skyTracker.emplace();
+        s.shareView.emplace();
+        s.objectPanel.emplace();
+        {   // RunApp's guards, in its order (they end in reverse)
+            raduk::DestroyHere<raduk::gui::ObjectInfoPanel> a{s.objectInfo.get()};
+            raduk::DestroyHere<raduk::gui::MountController> b{s.mountCtrl.get()};
+            raduk::DestroyHere<raduk::gui::HelpWindow> c{s.helpWindow.get()};
+            raduk::DestroyHere<raduk::gui::AIChatPanel> d{s.aiChat.get()};
+            raduk::EndHere<raduk::gui::StatusWindow, &raduk::gui::StatusWindow::Close> e{s.statusWindow.get()};
+            raduk::DestroyHere<raduk::gui::TelemetryDeck> f{s.deck.get()};
+            raduk::JoinHere<raduk::app::SerDeleteController> g{s.serDelete.get()};
+            raduk::EndHere<raduk::app::DatabasesController, &raduk::app::DatabasesController::Close> h{s.dbVault.get()};
+            raduk::DestroyHere<raduk::gui::ShareView> i{s.shareView.get()};
+            raduk::DestroyHere<raduk::gui::ObjectPanel> j{s.objectPanel.get()};
+        }
+        Check(!s.runsBound.get().armed && s.runsBound.get().b.window == 3 && s.nightSlotEndJd.get() == 0.0
+              && s.jogGeneration.get()->load() == 0 && s.dbTelemetry.get() == "telemetry.db"
+              && !s.adcHaveFrame.get() && !s.profileHooks.get().setFormat,
+              "4. A1.1i's members built after them; ended and destroyed twice without harm");
         owner.reset();
         Check(true, "4. and destroyed");
     }
@@ -341,7 +398,15 @@ int main() {
                                 "kWorkspacePath", "workspaceHadConfig", "lastGoTo", "lockRefMx", "lockRef",
                                 "locate", "locateFrame", "chaseRec", "chaseRun", "locateCentre", "locateProbe",
                                 "locateHand", "ptOffset", "ptOffsetMx", "altAzModelOn", "altAzModel", "trackLearn",
-                                "altAzMx", "altAzQueue", "altAzPath", "altAzPushToMapsLocked", "altAzAdvice" };
+                                "altAzMx", "altAzQueue", "altAzPath", "altAzPushToMapsLocked", "altAzAdvice",
+                                "runsBound", "nightSlotEndJd", "objectInfo", "profileHooks", "seeingTally",
+                                "seeingFeed", "seeingNow", "seeingLastFrame", "seeingLastText", "seeingShakeSaidAt",
+                                "fadeWatch", "afReady", "restoreBeforeRecording", "profileForTarget", "mountCtrl",
+                                "jogGeneration", "invalidateWcs", "warnFastJog", "helpWindow", "aiChat",
+                                "histWindow", "sharpWindow", "tempWindow", "statusWindow", "deck", "skyRunWindow",
+                                "weatherWindow", "serDeleteWindow", "serDelIo", "serDelete", "dbWindow", "dbIni",
+                                "dbIo", "dbTelemetry", "dbVault", "adcAlignWindow", "adcAlign", "adcHaveFrame",
+                                "skyTracker", "shareView", "objectPanel" };
         size_t mPos = run, hPos = 0;
         bool inOrder = true;
         std::string where;
