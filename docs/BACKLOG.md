@@ -485,6 +485,17 @@ and 1.11, so the web code lands in its own files rather than in `RunApp`.
   `telemetry.db` sit on different drives, and the imaging-mode switch
   stays. The live view spec's section 4.7 sets out the same two modes for
   its publisher.
+- **Two machines first, chosen in Preferences** (the owner, 2026-12-26,
+  relayed from the main channel: "Today we push with the two machine setup
+  because im the only user. I want preferences set so that we can
+  eventually change things and pick if we are running a one or two machine
+  setup. This will be important for far future items like having this run
+  on a mini computer"). This item is built for StarMachine and Elminster.
+  A PREFS setting, *One machine* or *Two machines* with the hosting
+  machine's LAN name, tells it where hosting runs, so no host is
+  hard-coded. Running on a mini computer is a far-future target: most
+  likely a low-resource, possibly headless profile with hosting offloaded
+  *(inferred; not designed)*.
 
 **The risks it answers** *(the main channel's, as relayed)*: capture
 frames lost to database or disk contention (the in-memory buffer and the
@@ -502,7 +513,9 @@ imaging-mode switch stops the non-essential traffic within one update;
 no view shows a site coordinate. In one-computer mode, the same
 throughput test passes with the hosting process running on the imaging
 machine, and that process runs below the capture process's priority with
-`telemetry.db` on a different drive from the recordings.
+`telemetry.db` on a different drive from the recordings. The hosting
+machine comes from the PREFS deployment setting; a test fails if any code
+names a host itself.
 
 ---
 

@@ -429,6 +429,24 @@ non-essential traffic while recording. A crash or a slow client in the
 hosting process then cannot touch capture, as a second machine guarantees
 in two-computer mode.
 
+**Two computers first, and the choice in Preferences.** The owner,
+2026-12-26 (relayed from the main channel): "Today we push with the two
+machine setup because im the only user. I want preferences set so that we
+can eventually change things and pick if we are running a one or two
+machine setup. This will be important for far future items like having
+this run on a mini computer". So *(proposed)*:
+
+- **Build for two computers now.** The first hosting work (web telemetry,
+  backlog 2.23) targets StarMachine imaging and Elminster hosting.
+- **A deployment setting in PREFS**: *One machine* or *Two machines*, with
+  the hosting machine's LAN name for the second. Every later piece reads
+  this setting to find where hosting runs, and none hard-codes a host. It
+  sits beside the LIVE VIEW section (7.7) and, like it, holds no secret.
+- **A mini computer, far future.** Running RadukCapture on a small machine
+  would most likely mean a low-resource profile, possibly headless, with
+  the hosting offloaded to another machine or the cloud *(inferred; no
+  design yet)*. The deployment setting is what that profile would build on.
+
 ---
 
 ## 5. Security and the owner's machines
