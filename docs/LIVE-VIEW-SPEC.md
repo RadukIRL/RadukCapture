@@ -413,7 +413,10 @@ change things"; and "Concept is imaging machine. Hosting/peocessing
 machine. A single machine can play one or both roles. This will help so
 later we can build a Linux imaging machine that uses RadukCapture native".
 
-So the design names **two roles**, not a count of machines:
+He then called this the north star, now in [PRD 2.1](PRD.md#21-the-north-star):
+"a small Linux imaging mini PC and connecting with my phone, iPad or Mac or
+PC… whatever I choose." So the design names **two roles**, not a count of
+machines:
 
 | Role | Does | Today |
 |---|---|---|
@@ -456,11 +459,11 @@ yet)*:
   stopping new upward includes, with the 1.10 and 1.11 split moving
   `RunApp`'s wiring into files that can be swapped
   ([`ARCHITECTURE-PLAN.md`](ARCHITECTURE-PLAN.md) sections 3 and 4.1).
-  **It conflicts with the PRD as written**: NF-7 says "Windows-native C++
-  on Win32 and Direct2D; no new framework without the architecture plan's
-  say". A Linux build is therefore an owner's decision for when it is
-  planned, which would amend NF-7 and add a second windowing and device
-  layer; this spec only asks that nothing new makes it harder.
+  **It is in tension with the PRD as written**: NF-7 says "Windows-native
+  C++ on Win32 and Direct2D; no new framework without the architecture
+  plan's say". The PRD's OD-9 asks how the two meet; its pick keeps NF-7
+  for today's build while new work stays portable and client-agnostic.
+  This spec only asks that nothing new makes a Linux build harder.
 
 ---
 

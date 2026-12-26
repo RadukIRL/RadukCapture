@@ -101,6 +101,24 @@ requirement below that conflicts with one of them is wrong, not the rule.
 | D10 | **Hardware limits are named, not hidden.** A goal the reference rig cannot reach is written as a gated goal, with the hardware that lifts it. | Owner, 2026-12-23; suggested in the channel the same evening and not rejected |
 | D11 | **Stacking is a goal**, possibly years long and involving other people; AutoStakkert stays the final stacker until RadukCapture's stack matches it (Gate G1). | Owner, 2026-12-04 |
 
+### 2.1 The north star
+
+The owner, 2026-12-26 (relayed from the main channel), which he called worth
+repeating: "I'm working with what I have, but I will continue to develop
+toward best in class. That means a small Linux imaging mini PC and
+connecting with my phone, iPad or Mac or PC… whatever I choose."
+
+So the long-term target is **a small Linux mini PC as the imaging machine,
+controlled from whatever client the owner picks**: phone, iPad, Mac or PC.
+Control then works through the network interface, not through a Windows-only
+window. Today's StarMachine build on Windows is a step toward it, not the
+destination. This is a direction, not one of the rules in the table above:
+two of today's requirements are in tension with it, NF-7 (Windows-native)
+and D5 (the app first, Browser second), and [OD-9](#151-open-decisions) asks
+how to hold both. The live view spec's two roles, imaging and hosting and
+processing, are the first design written toward it
+([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md) 4.7).
+
 **How this PRD widens the 2026-11-01 direction, and what it does not
 change.** It adds the NEO Observatory, Deep Sky and the Public Observatory as
 named pillars with their own requirements. It does not change the order:
@@ -395,7 +413,7 @@ exist to prevent exactly those, which is why they are P0.
 | NF-4 | Night legibility: every surface usable under night vision; the audience wall dark enough not to spoil dark adaptation *(proposed)* | Partial (96) |
 | NF-5 | Every screen fits what it shows, measured, never guessed (the layout contract's `[VIEW]` evidence) | Exists for the main view |
 | NF-6 | Every feature runs in the emulator build first, with a scenario, before the sky | Exists (94, 125, 127) |
-| NF-7 | Windows-native C++ on Win32 and Direct2D; no new framework without the architecture plan's say | Exists |
+| NF-7 | Windows-native C++ on Win32 and Direct2D; no new framework without the architecture plan's say. **In tension with the north star** (section 2.1), which names a Linux imaging machine; see OD-9 | Exists |
 
 ## 13. Out of scope
 
@@ -444,6 +462,15 @@ hardware adds until I have a need, 8 second presenter later".
 | OD-6 | An MPC observatory code, needed before NE-8 means anything | Wait until RadukCapture measures positions (NE-7) |
 | OD-7 | Which hardware comes first, if any | None until there is a need; the gates in section 5 stay as they are |
 | OD-8 | Whether the presenter can be a second person on a tablet | Later; the operator is the presenter for now |
+
+### 15.1 Open decisions
+
+Raised after the owner's north star (section 2.1), with this document's
+pick.
+
+| # | Decision | Options | Pick |
+|---|---|---|---|
+| OD-9 | How NF-7 and D5 meet the north star | (a) NF-7 and D5 hold for today's StarMachine build; new work keeps the core portable (no Win32 or Direct2D type below `gui/` and `net/`, vendor SDKs only in the device backends) and client-agnostic (every control reachable through the network command table, so any client can drive it); both are revisited when a Linux imaging machine is planned; (b) amend NF-7 and D5 now for a second platform and headless control; (c) keep both as they are and leave the north star unplanned | **(a).** It costs nothing today, since the layer check (backlog 1.9) and the command table (A1.c) already point this way, and it keeps the 3.5 and Public Observatory work on Windows without closing the door on Linux |
 
 ## 16. Glossary
 
