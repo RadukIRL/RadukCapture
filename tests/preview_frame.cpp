@@ -341,6 +341,76 @@ int main() {
               dec && bgr.size() > 3 ? "R " + std::to_string(bgr[2]) + " B " + std::to_string(bgr[0]) : "");
     }
 
+    printf("\n8. The finished picture (FromRgba, SubmitRgba)\n");
+    {
+        // RGBA the way the renderer hands it over (DXGI R8G8B8A8: R first).
+        auto rgbaFill = [](int w, int h, uint8_t r, uint8_t g, uint8_t b) {
+            std::vector<uint8_t> v((size_t)w * h * 4);
+            for (size_t i = 0; i < (size_t)w * h; i++) {
+                v[i * 4 + 0] = r; v[i * 4 + 1] = g; v[i * 4 + 2] = b; v[i * 4 + 3] = 255;
+            }
+            return v;
+        };
+        PreviewImage p;
+        auto crop = rgbaFill(640, 480, 200, 80, 40);
+        Check(FromRgba(crop.data(), 640, 480, p) && p.width == 640 && p.height == 480,
+              "a 640x480 crop arrives at its own size",
+              std::to_string(p.width) + "x" + std::to_string(p.height));
+        Check(!p.bgr.empty() && p.bgr[0] == 40 && p.bgr[1] == 80 && p.bgr[2] == 200,
+              "  RGBA in, BGR out, colours untouched (no second stretch)");
+        Check(p.levelFrom == 255, "  and it reports no levelling");
+
+        auto full = rgbaFill(3840, 2160, 10, 20, 30);
+        Check(FromRgba(full.data(), 3840, 2160, p) && p.width == 1280 && p.height == 720,
+              "the full sensor is averaged down to 1280 wide",
+              std::to_string(p.width) + "x" + std::to_string(p.height));
+
+        // A 2x2 checker of 0 and 255 averaged at step 2 is mid-grey:
+        // averaged, not sampled.
+        std::vector<uint8_t> chk((size_t)2560 * 4 * 4);
+        for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 2560; x++) {
+                const uint8_t v = ((x + y) & 1) ? 255 : 0;
+                uint8_t* q = &chk[((size_t)y * 2560 + x) * 4];
+                q[0] = q[1] = q[2] = v; q[3] = 255;
+            }
+        Check(FromRgba(chk.data(), 2560, 4, p) && p.width == 1280 && !p.bgr.empty() &&
+              std::abs((int)p.bgr[0] - 128) <= 1,
+              "  by the mean of each block, not one sample of it");
+        Check(!FromRgba(nullptr, 64, 64, p) && p.bgr.empty(), "a null picture is refused");
+        Check(!FromRgba(crop.data(), 1, 4, p), "  and one a pixel wide");
+
+        std::atomic<int> sunk{0};
+        std::mutex lastMu;
+        std::vector<uint8_t> last;
+        PreviewStreamer ps;
+        ps.Start([&](const std::vector<uint8_t>& j) {
+            { std::lock_guard<std::mutex> lk(lastMu); last = j; }
+            sunk++;
+        });
+        Check(ps.RgbaDue() && !ps.PresentedFlowing(), "before any picture: due, and nothing flowing");
+        Check(!ps.SubmitRgba(nullptr, 64, 64), "SubmitRgba refuses a null picture");
+        {
+            auto red = rgbaFill(640, 480, 220, 40, 40);
+            Check(ps.SubmitRgba(red.data(), 640, 480), "a finished 640x480 picture is taken");
+            std::fill(red.begin(), red.end(), (uint8_t)0);   // the streamer has its own copy
+        }
+        Check(!ps.RgbaDue() && ps.PresentedFlowing(),
+              "  then not due again for half a second, and the raw path stands down");
+        for (int i = 0; i < 100 && sunk.load() < 1; i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ps.Stop();
+        int w = 0, h = 0; std::vector<uint8_t> bgr;
+        std::vector<uint8_t> lastCopy;
+        { std::lock_guard<std::mutex> lk(lastMu); lastCopy = last; }
+        const bool dec = sunk.load() == 1 && DecodeJpeg(lastCopy, w, h, bgr);
+        Check(dec && w == 640 && h == 480, "  it arrives as one JPEG at its own size",
+              std::to_string(w) + "x" + std::to_string(h));
+        Check(dec && bgr.size() > 3 && bgr[2] > 200 && bgr[0] < 100,
+              "  and red: R first in, R where it belongs out",
+              dec && bgr.size() > 3 ? "R " + std::to_string(bgr[2]) + " B " + std::to_string(bgr[0]) : "");
+    }
+
     printf("\n%s\n", g_fail == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
     CoUninitialize();
     return g_fail == 0 ? 0 : 1;
