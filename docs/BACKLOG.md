@@ -515,6 +515,38 @@ beside capture, and that process runs below the capture process's priority with
 role runs comes from the PREFS ROLES setting; a test fails if any code
 names a host itself.
 
+### Premium hosting (Candidate, far future)
+
+The owner, 2026-12-26 (relayed from the main channel): "And one machine mode
+I can test with Star Machine. And one machine mode is easier to enlist
+others to test. And one machine mode makes "sign up for Premium" which could
+be a service that I offer through RadukCapture that lets you host viewing
+sessions, and even gives you a gallery", then "Add it to the roadmap".
+
+| Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
+|---|---|---|---|---|---|---|---|---|
+| — | Candidate | **Premium**: an optional service from the owner that hosts viewing sessions and a gallery for other RadukCapture users, layered on the self-hosted setup | **Candidate, far future**; the owner, 2026-12-26 | — | 2.23 and the live view phases (self-hosting first, with one machine and with two) | — | — | L |
+
+- **Order.** Self-hosting comes first: one machine holding both roles, and
+  two machines (live view spec 4.7). Premium comes after, as an optional
+  relay and gallery on top, so a free user never depends on the owner's
+  servers.
+- **One machine first helps here.** One-machine mode can be tested on
+  StarMachine now, and it is the easier setup for outside testers.
+- **What Premium brings that self-hosting does not** *(inferred)*: accounts
+  and payments; storage and bandwidth cost per user; uptime and support for
+  other people's nights; and protecting other users' site coordinates and
+  images with the same care as the owner's (live view spec section 8).
+- **Open items before it is planned:**
+  - **Licence.** The repository is under the PolyForm Noncommercial
+    License 1.0.0, and the README says code contributions are not
+    accepted. The owner, as the licensor, can offer a paid service himself.
+    If he ever takes outside contributions, he would need a contributor
+    agreement to keep that right *(inferred; not legal advice)*.
+  - **PRD D3.** "Adoption is not a goal." A service offered to other users
+    is the first item that serves users other than the owner, so D3 would
+    need the owner's word when Premium is planned.
+
 ---
 
 ## 7. Phase 3: science (release 3.7)

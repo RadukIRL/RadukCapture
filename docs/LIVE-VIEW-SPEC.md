@@ -450,7 +450,11 @@ but that's all years in the future. It's more likely I'll have a more
 robust windows PC replace Star machine that can handle all roles". So after
 today's two-machine build, the next likely setup is one capable Windows
 machine holding imaging and hosting and processing, with the isolation
-described above.
+described above. One-machine mode can be tested on StarMachine now, and it
+is the easier setup for outside testers (the owner, 2026-12-26). It is also
+what a far-future Premium service would build on: an optional relay and
+gallery from the owner for other users, layered on self-hosting so free
+users never depend on his servers (backlog, "Premium hosting").
 
 **Years out: small and Linux machines** *(the owner's long-term vision; no
 design yet)*:
