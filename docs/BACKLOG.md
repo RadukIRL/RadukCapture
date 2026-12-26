@@ -138,6 +138,65 @@ one target model (`A3.2`, phase 4). Phase 3 can run beside phase 2, because
 most of 3.7's remaining work is checks against outside sources rather than
 code.
 
+### The February 2027 order (the owner, 2026-12-26)
+
+**This order leads the phases below until the oppositions.** The owner
+approved it in the main channel on 2026-12-26 ("Send it", relayed from
+there), then moved the side-by-side comparison last: "side by side
+comparison is last and really something that I need a tester to do". It is
+driven by February 2027: Jupiter at opposition on February 11 and Mars on
+February 19, both in Leo, Mars just under 14 arcseconds across (13.8 at
+opposition by ALPO's apparition page; dates and constellation from an
+apparition summary, *checked 2026-12-26*). Mars's next opposition is in
+2029 *(recalled)*.
+
+Each step is folded into the items that already carry it; new rows are
+added only where nothing fits, and are marked **new**.
+
+| Order | What | Items |
+|---|---|---|
+| 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording |
+| 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report |
+| 3 | **Mars readiness** | **1.19 (new)**: a Mars target profile (221.0's `TargetProfile.h`), small-ROI high-rate capture, and tracking and autofocus tuned for a disc about 14 arcseconds across |
+| 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night |
+| 5 | **Architecture as queued** | 1.10 to 1.12, then reconcile the architecture plan's module map (its 4.1) with what the split produced, adding Hosting and network, Telemetry and data, a Platform layer (for a later Linux build), and Settings and roles under Core *(a docs change to the plan when 1.12 lands)* |
+| 6 | **Timestamps against an independent clock** | **1.21 (new)**: PL-1's exposure-midpoint stamps measured against an outside clock, as phase 191 plans with a GPS pulse |
+| 7 | **One generated status source for the docs** | **1.22 (new)**: FD-7 carried to every doc that states status, generated from one source as the feature table already is (180, `tools/feature_table.py`) |
+| 8 | **Side-by-side against SharpCap or FireCapture** | Gated on testers (below): usable detail per observing hour on the owner's rig, run by a tester |
+
+**The confidence steps for 1.1 and 1.3** *(proposed acceptance)*: take a
+baseline, sweep, fit the V-curve and compare; then accept, retry once and
+warn, or restore the best position, approaching it from the side the
+backlash measurement says; and compare bursts before and after with a noise
+threshold, so a change smaller than the noise is not called better.
+
+**The night metrics (1.20)** *(proposed)*: every clear night records how
+long the ROI held the planet, each lock loss and reacquire, and focus
+repeatability and the gain each autofocus gave, into `telemetry.db`, so the
+February nights can be compared with December's.
+
+**Gated on people outside actually using RadukCapture** (not before):
+
+- the decision engine as Autorun's long-term direction;
+- outside testers, then the side-by-side comparison (step 8), which the
+  owner wants a tester to run;
+- signed binaries and an installer (the installer is
+  [parked](Plan-Installer-And-Release-PARKED.md));
+- Premium hosting (section 6, after 2.23).
+
+Contributor terms are settled: code comes only from the owner and the AI
+helpers working for him, and outside people help as testers (the owner,
+2026-12-26; section 6, "Premium hosting").
+
+| Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
+|---|---|---|---|---|---|---|---|---|
+| 0.7 | — | Owed test debt: 1.10 and 1.11 scenario parity on StarMachine; `focuser_safety`'s race check; the self-test's park wording | the owner's order, 2026-12-26 | P0 | 1.10 and 1.11 merged | — | rig, emu | S |
+| 0.8 | FD-1, FD-2 | Capture and recovery proven on the rig: full-sensor throughput, long runs, disk saturation, power loss, crash mid-recording, USB pull; reported in `QUALIFICATION.md` | 146.2, 157 | P0 | — | — | rig | M |
+| 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | **Candidate**; the owner's order, 2026-12-26 | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
+| 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
+| 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
+| 1.22 | FD-7 | One generated status source for every doc that states status | 180 | P2 | — | — | bench | S |
+
 ---
 
 ## 4. Phase 0: now
@@ -239,7 +298,8 @@ then four items the owner raised that day, 1.14a to 1.14d ("I want the new
 work included in the backlog and to start after number 5"). AD-1's answer
 is (a), 1.10 (`AppShell`) next, this plan's own pick (the owner,
 2026-12-25: "AD-1 is fine"). Sky items 1.1 to
-1.4 still lead on a clear night.
+1.4 still lead on a clear night. The February 2027 order of 2026-12-26 (section 3) now leads
+both until the oppositions.
 
 ### Acceptance criteria
 
