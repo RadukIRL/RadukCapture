@@ -1037,6 +1037,8 @@ static void ApplyProfile(const TargetProfile& p,
 // translation unit (src/wiring/WireWebSocket.h says why).
 #include "wiring/WireWebSocket.h"
 #include "wiring/WirePreviewStreamer.h"
+#include "wiring/WireShareView.h"
+#include "wiring/WireObjectPanel.h"
 
 // ── Application core ───────────────────────────────────────────
 static int RunApp(bool useEmulator) {
@@ -3867,15 +3869,14 @@ static int RunApp(bool useEmulator) {
     // night that is not a star party.
     raduk::gui::ShareView& shareView = shell.shareView.emplace();
     raduk::DestroyHere<raduk::gui::ShareView> shareViewDestroy{shareView};
-    shareView.Create(window.Handle(), 200, 200, 1280, 720);
+    WireShareView(shell);   // A1.2d, wiring/WireShareView.h
 
     // ── Phase 92: the object panel ────────────────────────────
     // The educational twin of the share view -- that window is the
     // photograph, this one is the caption. Hidden until Shift+I.
     raduk::gui::ObjectPanel& objectPanel = shell.objectPanel.emplace();
     raduk::DestroyHere<raduk::gui::ObjectPanel> objectPanelDestroy{objectPanel};
-    objectPanel.Create(window.Handle(), 240, 240, 1100, 700);
-    // The sink is wired further down, where `preview` exists.
+    WireObjectPanel(shell);   // A1.2e, wiring/WireObjectPanel.h
 
     // ── Phase 214.0: the object panel's facts, one at a time ───
     // The owner, 2026-12-20: the knowledge on the object panel changes with
@@ -11430,14 +11431,7 @@ static int RunApp(bool useEmulator) {
         if (skyMap2.IsVisible()) skyMap2.Tick();
         Log("[SKYMAP] second map %s\n", skyMap2.IsVisible() ? "on" : "off");
     });
-    window.SetObjectPanelToggleHandler([&]() {
-        objectPanel.Toggle();
-        Log("[OBJECT] panel %s\n", objectPanel.IsVisible() ? "on" : "off");
-    });
-    window.SetObjectPanelFullscreenHandler([&]() {
-        if (!objectPanel.IsVisible()) objectPanel.Show();
-        objectPanel.ToggleFullscreen();
-    });
+    WireObjectPanelKeys(shell);   // A1.2e, wiring/WireObjectPanel.h: Shift+I and its fullscreen
     // ── Phase 97.5: Ctrl+Shift+M starts or stops a mosaic ─────
     //
     // The same chord does both, so whoever started an eight-minute
@@ -11471,19 +11465,7 @@ static int RunApp(bool useEmulator) {
         gotoPanel.Satellites().NudgeTime(dir * 0.1);
     });
 
-    window.SetShareViewToggleHandler([&]() {
-        shareView.Toggle();
-        Log("[SHARE] view %s\n", shareView.IsVisible() ? "on" : "off");
-    });
-    // Ctrl+Shift+V. The view is borderless on a screen nobody works
-    // at, so the way back to a window it can be dragged by has to be
-    // reachable from the screen the owner IS at.
-    window.SetShareViewFullscreenHandler([&]() {
-        if (!shareView.IsVisible()) shareView.Show();
-        shareView.ToggleFullscreen();
-        Log("[SHARE] view %s\n",
-            shareView.IsFullscreen() ? "filling its screen" : "windowed");
-    });
+    WireShareViewKeys(shell);   // A1.2d, wiring/WireShareView.h: Shift+V and Ctrl+Shift+V
     // Phase 212.0: the four old keys open the one deck; pressed again on an
     // open deck, each shows its own scene alone, and again, the whole deck.
     namespace dl212 = raduk::core::decklayout;
