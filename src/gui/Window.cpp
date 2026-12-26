@@ -42,6 +42,10 @@ static int CalcPreviewW(int clientW) {
 namespace raduk::gui {
 
 Window::~Window() {
+    Destroy();
+}
+
+void Window::Destroy() {
     ReleaseDirect2D();
     if (m_hwnd) { DestroyWindow(m_hwnd); m_hwnd = nullptr; }
 }
