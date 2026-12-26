@@ -1,12 +1,15 @@
 #pragma once
 // ============================================================
-// wiring/WireWebSocket.h -- architecture A1.2a (backlog 1.11): the
-// WebSocket server's access token and its start, out of RunApp
+// wiring/WireWebSocket.h -- architecture A1.2a and A1.2c (backlog 1.11):
+// the WebSocket server's access token and start, and its command wiring,
+// out of RunApp
 // ============================================================
 //
-// docs/ARCHITECTURE-PLAN.md section 7, A1.2. RunApp calls this where the
-// block stood, after building the server (its Slot, AppShell.h) and before
-// the weather clients, so nothing happens in a new order.
+// docs/ARCHITECTURE-PLAN.md section 7, A1.2. RunApp calls each function
+// where its block stood: WireWebSocketServer after building the server (its
+// Slot, AppShell.h) and before the weather clients; WireWebSocketCommands
+// once the window and the remote command queue are built. Nothing happens
+// in a new order.
 //
 // src/wiring/ is part of the composition root, like main.cpp and
 // AppShell.h: it may include every layer, and tools/layer_check.py does not
@@ -66,5 +69,28 @@ static void WireWebSocketServer(raduk::AppShell& s) {
             wsLan ? " (home network: WsLan / RADUK_WS_LAN)" : "",
             lanOpen ? " - private-network clients need no token (WsLanOpen)" : "");
     }
+    // move_check: end
+}
+
+// A1.2c: a dashboard command, parsed on the server's thread, queued, and the
+// window thread woken to drain it (WM_USER+1, in RunApp). The lambda captures
+// references (window, the queue and its lock): it refers to the shell's
+// objects, which outlive the server's thread (StopHere in RunApp).
+static void WireWebSocketCommands(raduk::AppShell& s) {
+    WebSocketServer& wsServer = s.wsServer.get();
+    Window& window = s.window.get();
+    std::vector<raduk::RemoteCmd>& remoteCmdQueue = s.remoteCmdQueue.get();
+    std::mutex& remoteCmdMutex = s.remoteCmdMutex.get();
+    // move_check: moved from RunApp
+    wsServer.SetCommandCallback([&](const std::string& json) {
+        APEXCommand cmd;
+        if (!APEXCommand::Parse(json, cmd)) return;
+        Log("[WS] Command: %s arg=%s\n", cmd.cmd.c_str(), cmd.arg.c_str());
+        {
+            std::lock_guard<std::mutex> lk(remoteCmdMutex);
+            remoteCmdQueue.push_back({ cmd.cmd, cmd.arg });
+        }
+        PostMessage(window.Handle(), WM_USER+1, 0, 0); // ping main thread
+    });
     // move_check: end
 }

@@ -2397,16 +2397,7 @@ static int RunApp(bool useEmulator) {
     std::vector<RemoteCmd>& remoteCmdQueue = shell.remoteCmdQueue.emplace();
     std::mutex&             remoteCmdMutex = shell.remoteCmdMutex.emplace();
 
-    wsServer.SetCommandCallback([&](const std::string& json) {
-        APEXCommand cmd;
-        if (!APEXCommand::Parse(json, cmd)) return;
-        Log("[WS] Command: %s arg=%s\n", cmd.cmd.c_str(), cmd.arg.c_str());
-        {
-            std::lock_guard<std::mutex> lk(remoteCmdMutex);
-            remoteCmdQueue.push_back({ cmd.cmd, cmd.arg });
-        }
-        PostMessage(window.Handle(), WM_USER+1, 0, 0); // ping main thread
-    });
+    WireWebSocketCommands(shell);   // A1.2c, wiring/WireWebSocket.h
 
     // ── Control panel ──────────────────────────────────────────
     ControlPanel controls;
