@@ -21,6 +21,13 @@
 #include "core/CaptureThread.cpp"
 #include "core/FrameAnalyzer.cpp"
 #include "core/CentroidTracker.cpp"
+// A1.1g: the main window is a member, so gui/Window.cpp is linked
+// (run-tests.ps1) and so are the system libraries it calls. It is built
+// here and destroyed without ever making an HWND.
+#pragma comment(lib, "user32.lib")
+#pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "uxtheme.lib")
 
 #include <cstdio>
 #include <fstream>
@@ -215,6 +222,35 @@ int main() {
         }
         Check(s.pendingEvents.get().empty() && s.wxModeKnown.get() && s.valPath.get().empty(),
               "4. A1.1f's members built after them, and stopped twice without harm");
+        s.recoveredNotice.emplace();
+        s.roiFollow.emplace();
+        s.satTap.emplace();
+        s.summaryFramesRecorded.emplace(0u);
+        s.summaryFramesDropped.emplace(0);
+        s.summaryElapsedSec.emplace(0.0);
+        s.summaryBytesWritten.emplace(0ull);
+        s.summaryRunCount.emplace(0);
+        s.summarySeeingAcc.emplace(0.0f);
+        s.summarySeeingCount.emplace(0);
+        s.summaryWasRecording.emplace(false);
+        s.window.emplace();
+        s.mposFeed.emplace();
+        s.mposAlt.emplace(-1.0f);
+        s.mposAz.emplace(-1.0f);
+        s.mposReader.emplace();
+        s.remoteCmdQueue.emplace();
+        s.remoteCmdMutex.emplace();
+        {   // RunApp's guards, in its order: the reader joins, then the window goes
+            raduk::DestroyHere<raduk::gui::Window> w{s.window.get()};
+            s.mposReader.get().th = std::thread([&r = s.mposReader.get()] {
+                while (r.run.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            });
+            raduk::JoinHere<raduk::MountPosReader> j{s.mposReader.get()};
+        }
+        Check(!s.mposReader.get().th.joinable() && !s.mposReader.get().run.load()
+              && s.mposAlt.get().load() == -1.0f && s.remoteCmdQueue.get().empty()
+              && s.summaryFramesRecorded.get() == 0u && s.recoveredNotice.get().empty(),
+              "4. A1.1g's members built after them; the reader joined and the window destroyed twice without harm");
         owner.reset();
         Check(true, "4. and destroyed");
     }
@@ -241,7 +277,12 @@ int main() {
                                 "homeCtl", "homeRun", "rigCheck", "rigMx", "frameSizeBytes", "ownLimit",
                                 "usbMgr", "wsServer", "telemetry", "pendingEvents", "eventsMutex", "wxModeKnown",
                                 "wxMode", "leoben", "skyWx", "flights", "wxAirLogged", "wxCmpNext", "valMu", "valLog",
-                                "valTarget", "valPath", "previewStreamer" };
+                                "valTarget", "valPath", "previewStreamer",
+                                "recoveredNotice", "roiFollow", "satTap", "summaryFramesRecorded",
+                                "summaryFramesDropped", "summaryElapsedSec", "summaryBytesWritten",
+                                "summaryRunCount", "summarySeeingAcc", "summarySeeingCount",
+                                "summaryWasRecording", "window", "mposFeed", "mposAlt", "mposAz", "mposReader",
+                                "remoteCmdQueue", "remoteCmdMutex" };
         size_t mPos = run, hPos = 0;
         bool inOrder = true;
         std::string where;

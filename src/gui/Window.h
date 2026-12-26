@@ -28,6 +28,10 @@ class Window {
 public:
     Window() = default;
     ~Window();
+    // Releases Direct2D and destroys the HWND, as the destructor does. RunApp
+    // calls it where its local used to die (raduk::DestroyHere, AppShell.h);
+    // a second call, from the destructor, does nothing.
+    void Destroy();
 
     bool Create(const wchar_t* title, int width, int height);
     void Run(std::function<void()> onRender);

@@ -23,7 +23,8 @@
 // A1.1c, the camera's format to the focuser's battery watch; A1.1d, the
 // mount's state to HOME's controller; A1.1e, HOME's drive thread to the
 // USB traffic manager; A1.1f, the WebSocket server to the preview
-// streamer. The rest follow in RunApp's order;
+// streamer; A1.1g, the recovery notice to the remote command queue. The
+// rest follow in RunApp's order;
 // lambdas, references and function statics stay in RunApp, since a
 // lambda's type has no name and a reference or static has no lifetime
 // for the shell to keep.
@@ -57,9 +58,11 @@
 #include "core/FocuserTrust.h"
 #include "core/IMount.h"
 #include "core/MountHome.h"
+#include "core/MountPosFeed.h"
 #include "core/PointingDrift.h"
 #include "core/RelockPolicy.h"
 #include "core/RoiFollower.h"
+#include "core/SatImageLock.h"
 #include "core/SiteWeather.h"
 #include "core/SkyWeatherClient.h"
 #include "core/SessionLog.h"
@@ -72,6 +75,7 @@
 #include "net/FlightClient.h"
 #include "net/LeobenClient.h"
 #include "net/PreviewStreamer.h"
+#include "gui/Window.h"
 #include "core/WorkerSet.h"
 #include "profiles/ProfileManager.h"
 #include "sky/LunarFootprint.h"
@@ -150,6 +154,32 @@ struct StopHere {
     StopHere& operator=(const StopHere&) = delete;
     ~StopHere() { t.Stop(); }
 };
+
+// The same for an object whose resources go with Destroy() (the main
+// window: its HWND). Destroy() may be called twice; the second, from the
+// destructor, does nothing.
+template <class T>
+struct DestroyHere {
+    T& t;
+    explicit DestroyHere(T& destroyable) : t(destroyable) {}
+    DestroyHere(const DestroyHere&) = delete;
+    DestroyHere& operator=(const DestroyHere&) = delete;
+    ~DestroyHere() { t.Destroy(); }
+};
+
+// Phase 227.0: the thread that reads the mount's position every 2 s. Its
+// destructor joins as a backstop; RunApp joins it where the local stood
+// (JoinHere). Was a local struct in RunApp (A1.1g).
+struct MountPosReader {
+    std::atomic<bool> run{true};
+    std::thread th;
+    void Join() { run = false; if (th.joinable()) th.join(); }
+    ~MountPosReader() { Join(); }
+};
+
+// A dashboard command, queued by the WebSocket thread and drained on the
+// window thread (WM_USER+1). Was a local struct in RunApp (A1.1g).
+struct RemoteCmd { std::string cmd; std::string arg; };
 
 // 2026-11-24: the owner's limit while a recording runs to the derotation
 // window instead (core/RecordingCap.h); put back after. Was an unnamed
@@ -257,6 +287,30 @@ struct AppShell {
     Slot<std::string>                  valTarget;
     Slot<std::string>                  valPath;
     Slot<net::PreviewStreamer>         previewStreamer;
+
+    // ── A1.1g: the recovery notice to the remote command queue, in order ──
+    // (capturer is a reference to AppCore's and stays in RunApp.) The
+    // window's HWND is destroyed in RunApp on its old line (DestroyHere),
+    // and the position reader joined there (JoinHere): window handlers and
+    // the reader's thread may reach lambdas still local to RunApp.
+    Slot<std::wstring>                 recoveredNotice;
+    Slot<core::RoiFollowLink>          roiFollow;
+    Slot<core::SatFrameTap>            satTap;
+    Slot<uint32_t>                     summaryFramesRecorded;
+    Slot<int>                          summaryFramesDropped;
+    Slot<double>                       summaryElapsedSec;
+    Slot<uint64_t>                     summaryBytesWritten;
+    Slot<int>                          summaryRunCount;
+    Slot<float>                        summarySeeingAcc;
+    Slot<int>                          summarySeeingCount;
+    Slot<bool>                         summaryWasRecording;
+    Slot<gui::Window>                  window;
+    Slot<core::mountpos::Feed>         mposFeed;
+    Slot<std::atomic<float>>           mposAlt;
+    Slot<std::atomic<float>>           mposAz;
+    Slot<MountPosReader>               mposReader;
+    Slot<std::vector<RemoteCmd>>       remoteCmdQueue;
+    Slot<std::mutex>                   remoteCmdMutex;
 };
 
 }  // namespace raduk

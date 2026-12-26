@@ -2222,7 +2222,7 @@ static int RunApp(bool useEmulator) {
     // the stamps go back into the SER trailer or the FITS table, and the
     // observation record is written from the one kept at its start. A run
     // rebuilt here never reached the telemetry database, so it goes in now.
-    std::wstring recoveredNotice;
+    std::wstring& recoveredNotice = shell.recoveredNotice.emplace();
     {
         raduk::core::fits::HeaderExtras ex;
         ex.instrument = raduk::core::CaptureInstrument();
@@ -2262,9 +2262,9 @@ static int RunApp(bool useEmulator) {
     // Phase 107: this is also the only place that sees every frame, so
     // ROI following measures here, and moves the window from the thread
     // that is already talking to the camera.
-    raduk::core::RoiFollowLink roiFollow;
+    raduk::core::RoiFollowLink& roiFollow = shell.roiFollow.emplace();
     roiFollow.SetMover([&cam](int x, int y) { return cam.SetStartPos(x, y); });
-    raduk::core::SatFrameTap satTap;       // Phase 117
+    raduk::core::SatFrameTap& satTap = shell.satTap.emplace();       // Phase 117
     capture.SetFrameSink([&capturer, &roiFollow, &satTap](const raduk::core::FrameSlot* slot) {
         capturer.SubmitFromCaptureThread(slot);
         g_rigFramesSeen.fetch_add(1, std::memory_order_relaxed);   // phase 200.0
@@ -2278,21 +2278,22 @@ static int RunApp(bool useEmulator) {
 
     // ── Session summary accumulators ───────────────────────────
     // Accumulate across all capture runs; written to log at shutdown.
-    uint32_t summaryFramesRecorded = 0;
-    int      summaryFramesDropped  = 0;
-    double   summaryElapsedSec     = 0.0;
-    uint64_t summaryBytesWritten   = 0;
-    int      summaryRunCount       = 0;
-    float    summarySeeingAcc      = 0.0f;
-    int      summarySeeingCount    = 0;
-    bool     summaryWasRecording   = false;
+    uint32_t& summaryFramesRecorded = shell.summaryFramesRecorded.emplace(0u);
+    int&      summaryFramesDropped  = shell.summaryFramesDropped.emplace(0);
+    double&   summaryElapsedSec     = shell.summaryElapsedSec.emplace(0.0);
+    uint64_t& summaryBytesWritten   = shell.summaryBytesWritten.emplace(0ull);
+    int&      summaryRunCount       = shell.summaryRunCount.emplace(0);
+    float&    summarySeeingAcc      = shell.summarySeeingAcc.emplace(0.0f);
+    int&      summarySeeingCount    = shell.summarySeeingCount.emplace(0);
+    bool&     summaryWasRecording   = shell.summaryWasRecording.emplace(false);
 
     // ── Window ─────────────────────────────────────────────────
     // Title carries the version (counted from git; see Version.h), with a
     // "+N.hash" tag on anything that is not a master build,
     // plus this binary's compile timestamp — a stale exe is visible at
     // a glance instead of being inferred from behavior.
-    Window window;
+    Window& window = shell.window.emplace();
+    raduk::DestroyHere<Window> windowDestroy{window};   // its HWND goes where the local's did
     // 2026-11-22, 03:07: the end of a run waited on the window thread for
     // a 9.6 GB write buffer to drain to a slow disk; the window froze, the
     // watchdog stopped the mount, and Windows closed the app as hung. While
@@ -2341,13 +2342,11 @@ static int RunApp(bool useEmulator) {
     // twice, while a 4K run's cache flushed. Each reading keeps its time;
     // the window drains them (homePoll) and the count and the move log
     // take every one, however late.
-    raduk::core::mountpos::Feed mposFeed;
-    std::atomic<float> mposAlt{-1.0f}, mposAz{-1.0f};
-    struct MountPosReader {
-        std::atomic<bool> run{true};
-        std::thread th;
-        ~MountPosReader() { run = false; if (th.joinable()) th.join(); }
-    } mposReader;
+    raduk::core::mountpos::Feed& mposFeed = shell.mposFeed.emplace();
+    std::atomic<float>& mposAlt = shell.mposAlt.emplace(-1.0f);
+    std::atomic<float>& mposAz  = shell.mposAz.emplace(-1.0f);
+    raduk::MountPosReader& mposReader = shell.mposReader.emplace();   // (raduk::MountPosReader, AppShell.h)
+    raduk::JoinHere<raduk::MountPosReader> mposReaderJoin{mposReader};
     mposReader.th = std::thread([&]() {
         raduk::core::mountpos::GapWatch gaps;
         while (mposReader.run.load()) {
@@ -2394,20 +2393,11 @@ static int RunApp(bool useEmulator) {
     // WS thread enqueues commands; main thread drains in WM_USER+1 handler.
     // Using a queue avoids the lParam-forwarding limitation of
     // SetUserMessageHandler — string args are safe across the thread boundary.
-    struct RemoteCmd { std::string cmd; std::string arg; };
-    std::vector<RemoteCmd> remoteCmdQueue;
-    std::mutex             remoteCmdMutex;
+    using RemoteCmd = raduk::RemoteCmd;   // the local type, named in AppShell.h, under its old name
+    std::vector<RemoteCmd>& remoteCmdQueue = shell.remoteCmdQueue.emplace();
+    std::mutex&             remoteCmdMutex = shell.remoteCmdMutex.emplace();
 
-    wsServer.SetCommandCallback([&](const std::string& json) {
-        APEXCommand cmd;
-        if (!APEXCommand::Parse(json, cmd)) return;
-        Log("[WS] Command: %s arg=%s\n", cmd.cmd.c_str(), cmd.arg.c_str());
-        {
-            std::lock_guard<std::mutex> lk(remoteCmdMutex);
-            remoteCmdQueue.push_back({ cmd.cmd, cmd.arg });
-        }
-        PostMessage(window.Handle(), WM_USER+1, 0, 0); // ping main thread
-    });
+    WireWebSocketCommands(shell);   // A1.2c, wiring/WireWebSocket.h
 
     // ── Control panel ──────────────────────────────────────────
     ControlPanel controls;
