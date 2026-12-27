@@ -62,8 +62,13 @@ static void GoAltAz(IMount& m, double alt, double az) {
     AltAzToRADecNow(alt, az, ra, dec);
     m.GoToRADec(ra, dec);
 }
+// Up to 3 minutes: the emulated GoTo from home runs at wall-clock speed,
+// and its length depends on the hour (the target is an alt-az spot turned
+// into RA and Dec now). It took 58 s at 08:07 UTC and 63 s at 11:32 UTC on
+// 2026-12-27, so a 60 s wait left the lift starting while the GoTo still
+// ran, and its first leg was measured against a moving axis.
 static void Settle(IMount& m) {
-    for (int i = 0; i < 600 && m.IsSlewing(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 1800 && m.IsSlewing(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 }
 

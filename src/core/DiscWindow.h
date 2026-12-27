@@ -10,7 +10,7 @@
 //  at its quoted 47.6 fps, so about 10 us a row; 960 rows take about 9 ms,
 //  360 about 3.5). At Mars's 2-4 ms exposures, 1280x960 is read-limited
 //  near 100 fps and 480x360 is exposure-limited, two to three times the
-//  frames in the same minutes. Item 193 measures it.
+//  frames in the same minutes. Item 194 measures it.
 //
 //  So: the smallest of the toolbar's frames (gui/ToolbarStrip.h's 480,
 //  640 and 1280; FULL is never "small") whose short side holds the disc
@@ -48,7 +48,7 @@ struct WindowPick {
     bool   fitsLargest = true;// false: even 1280x960 is too small for the room wanted
 };
 
-// UNVERIFIED(item 193): 20 arcsec each side holds Mars in 480x360 through a night's jolts and seeing
+// UNVERIFIED(item 194): 20 arcsec each side holds Mars in 480x360 through a night's jolts and seeing
 inline WindowPick WindowForDisc(double discPx, double plateArcsecPx) {
     WindowPick p;
     if (!(discPx > 0.0) || !(plateArcsecPx > 0.0)) return p;

@@ -169,6 +169,13 @@ public:
                                      m_runs.empty() ? nullptr : &m_runs.back(), nowUnix, m_dewRisk);
     }
 
+    // 2026-12-27: the history itself, copied under the lock, for the live
+    // page's Telemetry deck (core/DeckJson.h sends what is new of it).
+    core::focusenv::History HistoryCopy() {
+        std::lock_guard<std::mutex> lk(m_mx);
+        return m_hist;
+    }
+
     // Phase 189.1: the mirror against the air, from the same history
     // (core/ThermalFeed.h), for the log, the run record and Dash.
     core::thermalfeed::Now Thermal() {

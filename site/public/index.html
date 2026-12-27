@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadukCapture: planetary capture software</title>
+<meta name="description" content="RadukCapture is a native Windows planetary astrophotography capture application by Raduk, built for the ZWO ASI678MC, ZWO EAF and Celestron NexStar 8SE.">
+<style>
+  body{margin:0;background:#0b0e14;color:#e6e6e6;font-family:system-ui,"Segoe UI",Arial,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:3rem 1.5rem}
+  h1{font-size:2.4rem;margin:0 0 .3rem;letter-spacing:.04em;text-align:center}
+  .tag{color:#9aa4b2;text-align:center;margin:0 0 2rem}
+  h2{font-size:1.15rem;margin:2rem 0 .6rem;color:#cfd6e1}
+  p,li{color:#b7c0cc;line-height:1.6}
+  ul{padding-left:1.2rem}
+  .gallery{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1.5rem 0}
+  figure{margin:0}
+  figure img{width:100%;border-radius:10px;background:#000;aspect-ratio:1/1;object-fit:contain}
+  figcaption{color:#9aa4b2;font-size:.85rem;margin-top:.35rem;line-height:1.4}
+  nav{display:grid;gap:.75rem;margin:2rem 0}
+  a{display:block;padding:.9rem;border:1px solid #2a3140;border-radius:10px;color:#e6e6e6;text-decoration:none;text-align:center}
+  a:hover{border-color:#5b8def}
+  .soon{padding:.9rem;border:1px dashed #2a3140;border-radius:10px;color:#9aa4b2;text-align:center}
+  .note{font-size:.85rem;color:#7d8794;text-align:center}
+  .livenow{color:#ff5a5a}
+</style>
+</head>
+<body>
+<main>
+  <h1>RadukCapture</h1>
+  <p class="tag">Planetary capture software and images by Raduk.</p>
+
+  <section class="gallery">
+    <figure><img src="jupiter.png" alt="Jupiter with the Great Red Spot, captured with RadukCapture"><figcaption>Jupiter and the Great Red Spot, December 2026. Captured with RadukCapture.</figcaption></figure>
+    <figure><img src="saturn.png" alt="Saturn and its rings, captured with RadukCapture"><figcaption>Saturn, November 2026. Captured with RadukCapture.</figcaption></figure>
+  </section>
+  <p class="note">Both images: Celestron NexStar 8SE and ZWO ASI678MC, recorded in RadukCapture, stacked in AutoStakkert and sharpened in waveSharp.</p>
+
+  <h2>About the software</h2>
+  <p>RadukCapture is a native Windows planetary astrophotography capture application, written in C++ on Win32 and Direct2D, and built for the ZWO ASI678MC camera, the ZWO EAF focuser and the Celestron NexStar 8SE. It records lucky-imaging video of Jupiter, Saturn, Mars, the Moon and the Sun, controls the focuser and the mount, plate-solves, and keeps the planet locked on the sensor.</p>
+  <p>It is aimed at one goal: the most surface detail a planetary rig can deliver. It needs no frameworks and no internet connection, and the whole application runs without hardware through device emulators.</p>
+  <ul>
+    <li>SER, FITS and AVI recording with per-frame timestamps, ready for WinJUPOS</li>
+    <li>Closed-loop planet tracking with measured guide calibration</li>
+    <li>V-curve autofocus on the ZWO EAF that reports honestly when focus got worse</li>
+    <li>Derotation limits and target profiles tuned for each planet</li>
+  </ul>
+  <p>RadukCapture is in alpha and source-available, free for noncommercial use under the PolyForm Noncommercial license.</p>
+
+  <nav>
+    <a target="_blank" rel="noopener" href="https://github.com/RadukIRL/RadukCapture">RadukCapture on GitHub</a>
+    <a target="_blank" rel="noopener" href="https://app.astrobin.com/u/Raduk">Images on AstroBin</a>
+    <a target="_blank" rel="noopener" href="https://www.youtube.com/channel/UC42rNljpfoSF_iP157bkm6Q">Raduk's IRL Adventures on YouTube</a>
+    <a target="_blank" rel="noopener" href="/live" id="livelink">Live view<span id="livenow"></span></a>
+  </nav>
+</main>
+<script>
+/* The link always opens /live in its own window; live.html says "No live
+   view at this time" when nothing is on. This only adds "live now" to the
+   link while the relay's public status says so. No key or token here. */
+(function () {
+  'use strict';
+  var mark = document.getElementById('livenow');
+  function poll(relay) {
+    fetch(relay + '/public-status.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (s) { mark.innerHTML = s && s.live ? ' &middot; <span class="livenow">live now</span>' : ''; })
+      .catch(function () { mark.textContent = ''; });
+  }
+  fetch('/live-config.json', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (c) {
+      var relay = String((c && c.relay) || '').replace(/\/+$/, '');
+      if (!/^https:\/\/[a-z0-9.-]+\.run\.app$/.test(relay)) return;
+      poll(relay);
+      setInterval(function () { poll(relay); }, 30000);
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

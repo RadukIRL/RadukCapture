@@ -8,12 +8,19 @@
 //   3. The thread against a fake transport: off sends nothing, newest
 //      wins and nothing queues, the rate holds, metadata never leaves,
 //      the viewer count is read back, and Stop is immediate.
+//   1d. (2026-12-27) The viewer's live badge: red and "Live on
+//      RadukCapture.com" only while the relay takes pictures, grey and "no
+//      active live session on RadukCapture.com" otherwise.
+//   4. (2026-12-27) The deck reading: sent beside the pictures, newest
+//      wins, dropped while backing off, never after Stop; the site line
+//      carries only the public LiveSite* values, rounded.
 //
 // No network: the transport is a function here. The WinHTTP transport
 // (LiveRelayTransport.h) is tested against the real relay on the rig.
 // ============================================================
 
 #include "net/LivePublisher.h"
+#include "net/LiveTelemetry.h"
 
 #include <atomic>
 #include <chrono>
@@ -58,6 +65,50 @@ int main() {
         Check(JpegHasMetadata(com), "  and a comment segment");
         Check(JpegHasMetadata({'h', 'e', 'l', 'l', 'o'}), "  and something that is not a JPEG");
         Check(JpegHasMetadata({}), "  and nothing at all");
+    }
+
+    printf("\n1b. The token from Credential Manager\n");
+    {
+        const char* tok = "0123abcd";
+        std::vector<uint8_t> utf16;
+        for (const char* c = tok; *c; ++c) { utf16.push_back((uint8_t)*c); utf16.push_back(0); }
+        Check(DecodeCredentialBlob(utf16.data(), utf16.size()) == tok, "cmdkey's UTF-16LE blob reads as the token");
+        std::vector<uint8_t> bytes(tok, tok + 8);
+        Check(DecodeCredentialBlob(bytes.data(), bytes.size()) == tok, "  and a plain 8-byte blob too, not as UTF-16");
+        std::vector<uint8_t> nl = utf16;
+        for (char c : std::string("\r\n ")) { nl.push_back((uint8_t)c); nl.push_back(0); }
+        Check(DecodeCredentialBlob(nl.data(), nl.size()) == tok, "  a pasted line end or space is trimmed");
+        Check(DecodeCredentialBlob(nullptr, 0).empty(), "  nothing stored reads as empty");
+        Check(DescribePublishStatus(401, 0).find("token") != std::string::npos &&
+              DescribePublishStatus(0, 12002).find("12002") != std::string::npos &&
+              DescribePublishStatus(204, 0) == "ok",
+              "a failure is said in words, with the WinHTTP error when nothing answered");
+    }
+
+    printf("\n1c. The status strip's SHARING field\n");
+    {
+        Check(MakeLiveIndicator(false, 204, 5, 3).text.empty(), "off: hidden");
+        auto a = MakeLiveIndicator(true, 0, 0, -1);
+        Check(a.text == "SHARING..." && a.light == 3, "on, no answer yet: amber", a.text);
+        auto g = MakeLiveIndicator(true, 204, 10, 3);
+        Check(g.text == "SHARING 3 viewers" && g.light == 1, "working: green with the viewer count", g.text);
+        Check(MakeLiveIndicator(true, 204, 10, 1).text == "SHARING 1 viewer", "  one viewer, singular");
+        auto r = MakeLiveIndicator(true, 401, 0, -1);
+        Check(r.text == "SHARING: TOKEN REFUSED" && r.light == 2, "a refused token: red, said plainly", r.text);
+        Check(MakeLiveIndicator(true, 0, 4, 2).text == "SHARING: NO ANSWER", "  no answer after it had worked");
+    }
+
+    printf("\n1d. The viewer's live badge\n");
+    {
+        const auto off = MakeLiveBadge(false, 204, 10, 3);
+        Check(!off.live && off.text == L"no active live session on RadukCapture.com", "off: the grey light and the owner's words");
+        const auto on = MakeLiveBadge(true, 204, 10, 3);
+        Check(on.live && on.text == L"Live on RadukCapture.com  \u00B7  3 viewers", "live: the red light, the owner's words, the viewers");
+        Check(MakeLiveBadge(true, 204, 10, 1).text == L"Live on RadukCapture.com  \u00B7  1 viewer", "  one viewer");
+        Check(MakeLiveBadge(true, 204, 10, 0).text == L"Live on RadukCapture.com", "  nobody watching yet: no count");
+        Check(!MakeLiveBadge(true, 401, 0, -1).live, "a refused token is not live: grey");
+        Check(!MakeLiveBadge(true, 0, 0, -1).live, "on but no answer yet is not live: grey");
+        Check(!MakeLiveBadge(true, 0, 5, 2).live, "no answer after working is not live: grey");
     }
 
     printf("\n2. Pacing\n");
@@ -152,6 +203,83 @@ int main() {
         { std::lock_guard<std::mutex> lk(mu); Check(got.size() == before, "  and sends nothing after"); }
         lp.Stop();
         Check(true, "Stop twice is harmless");
+    }
+
+    printf("\n4. The deck reading and the site line\n");
+    {
+        Check(TelemetryPathFor("/publish") == "/telemetry", "the telemetry path sits beside /publish");
+        Check(TelemetryPathFor("/x/publish") == "/x/telemetry" && TelemetryPathFor("") == "/telemetry",
+              "  under a prefix too, and with no path");
+
+        LiveSite none;
+        Check(LiveSiteJson(none).empty(), "no site name: no site line at all");
+        LiveSite a;
+        a.name = "Anthem, AZ"; a.latDeg = 33.8560429; a.lonDeg = -112.1167467; a.elevM = 567.84; a.bortle = 6;
+        const std::string sj = LiveSiteJson(a);
+        Check(sj == "{\"name\":\"Anthem, AZ\",\"lat\":33.86,\"lon\":-112.12,\"elev_m\":570,\"bortle\":6}",
+              "the site: name, two decimal places, elevation to 10 m, Bortle", sj);
+        LiveSite exact = a;
+        exact.latDeg = 33.123456789; exact.name = "  \"Site\"\\\n ";
+        const std::string ej = LiveSiteJson(exact);
+        Check(ej.find("33.12,") != std::string::npos && ej.find("33.123") == std::string::npos,
+              "an exact position pasted in still leaves with two decimals", ej);
+        Check(ej.find("\"name\":\"Site\"") != std::string::npos, "  quotes, backslashes and control characters are dropped", ej);
+        LiveSite wild = a; wild.latDeg = 200; wild.bortle = 12;
+        const std::string wj = LiveSiteJson(wild);
+        Check(wj.find("lat") == std::string::npos && wj.find("bortle") == std::string::npos,
+              "an impossible latitude or Bortle class is left out", wj);
+        const std::string full = MakeLiveTelemetryJson(1798344000, a, 7, 6, "{\"full\":false}");
+        Check(full == std::string("{\"v\":3,\"seq\":7,\"base\":6,\"utc\":\"2026-12-27T04:00:00Z\",\"site\":") + sj +
+                      ",\"feed\":{\"full\":false}}",
+              "the reading: version, sequence, base, UTC, site, feed", full);
+        const std::string withStrip = MakeLiveTelemetryJson(1798344000, LiveSite{}, 2, 1, "{}", "[[\"LIVE\",\"7DB38E\",1,false,1]]");
+        Check(withStrip == "{\"v\":3,\"seq\":2,\"base\":1,\"utc\":\"2026-12-27T04:00:00Z\",\"strip\":[[\"LIVE\",\"7DB38E\",1,false,1]],\"feed\":{}}",
+              "  with the viewer's strip", withStrip);
+
+        std::mutex mu;
+        std::vector<std::string> tel;
+        std::atomic<int> picStatus{204}, telStatus{204};
+        auto pic = [&](const std::vector<uint8_t>&, int& v) { v = 1; return picStatus.load(); };
+        auto tt = [&](const std::string& j) { { std::lock_guard<std::mutex> lk(mu); tel.push_back(j); } return telStatus.load(); };
+
+        LivePublisher lp;
+        LivePacer fast; fast.minIntervalMs = 100;
+        lp.SetPacerForTest(fast);
+        lp.Start(pic, tt);
+        lp.OfferTelemetry("{\"n\":1}");
+        for (int i = 0; i < 50 && lp.TelemetrySent() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        Check(lp.TelemetrySent() == 1 && lp.TelemetryLastStatus() == 204, "a reading goes out on its own transport");
+        // Pictures and readings both flow.
+        lp.Offer(Jpeg(1));
+        lp.OfferTelemetry("{\"n\":2}");
+        lp.OfferTelemetry("{\"n\":3}");
+        for (int i = 0; i < 50 && (lp.Sent() < 1 || lp.TelemetrySent() < 2); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            Check(lp.Sent() == 1 && tel.size() == 2 && tel.back() == "{\"n\":3}",
+                  "pictures and readings both go; the newest reading wins", std::to_string(tel.size()) + " readings");
+        }
+        // A reading arriving during a picture's wait is not held up by it.
+        lp.Offer(Jpeg(2));
+        lp.OfferTelemetry("{\"n\":4}");
+        for (int i = 0; i < 50 && lp.TelemetrySent() < 3; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        Check(lp.TelemetrySent() == 3, "a reading goes while a picture waits for its turn");
+        // A failing relay: pictures back off, readings are dropped, not queued.
+        picStatus = 503;
+        lp.Offer(Jpeg(3));
+        for (int i = 0; i < 50 && lp.Failed() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        lp.Offer(Jpeg(4));   // goes after the 1 s back-off, fails: now 2 s
+        for (int i = 0; i < 300 && lp.Failed() < 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        lp.OfferTelemetry("{\"n\":5}");
+        for (int i = 0; i < 50 && lp.TelemetryDropped() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        Check(lp.TelemetryDropped() == 1, "while backing off a reading is dropped",
+              std::to_string(lp.TelemetryDropped()) + " dropped, " + std::to_string(lp.Failed()) + " pictures failed");
+        telStatus = 500;
+        lp.Stop();
+        const size_t before = tel.size();
+        lp.OfferTelemetry("{\"n\":6}");
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        { std::lock_guard<std::mutex> lk(mu); Check(tel.size() == before && !lp.Active(), "after Stop no reading leaves"); }
     }
 
     printf("\n%s\n", g_fail == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");

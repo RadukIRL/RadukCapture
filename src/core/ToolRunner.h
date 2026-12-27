@@ -4,7 +4,7 @@
 // The owner: everything is launched from RadukCapture.exe, never a separate
 // executable. fits2ser, ser_drop_audit, phemu_lightcurve and focus_replay
 // (stack_replay joined them in 3.3.148, phase 183.0; tier_move in 3.3.168, 183.7; quick_stack, 183.2a;
-// stack_compare and stack_harness, 183.3)
+// stack_compare and stack_harness, 183.3; grs_measure, 215.1)
 // were each a main() built beside the app; their code is here unchanged
 // except that output goes to a string rather than the console, so the app's
 // TOOLS window (gui/ToolsWindow.h) runs them and shows what they say.
@@ -16,6 +16,7 @@
 #include "core/SerDropAudit.h"
 #include "core/FocusReplay.h"
 #include "core/FocusTempModel.h"
+#include "core/GrsMeasureTool.h"
 #include "core/MoonPhotometry.h"
 #include "core/SerReader.h"
 #include "core/QuickStack.h"
@@ -321,6 +322,14 @@ inline int RunStackHarness(const std::vector<std::string>& args, ToolOut& o) {
 // One pass of the archive mover by hand: every file in <fast> older than
 // two minutes to the same place under <slow>, verified before the
 // original is freed. --dry-run says what would happen and touches nothing.
+// ── grs_measure (phase 215.1): the Red Spot from the owner's stacks ──
+inline int RunGrsMeasure(const std::vector<std::string>& args, ToolOut& o) {
+    raduk::core::grstool::Out g;
+    const int rc = raduk::core::grstool::Run(args, g);
+    o.text += g.text;
+    return rc;
+}
+
 inline int RunTierMove(const std::vector<std::string>& args, ToolOut& o) {
     namespace tm = raduk::core::tiermover;
     const char* usage = "usage: tier_move <fast folder> <slow folder> [--keep all|\"best N\"] [--dry-run] [--min-age S]\n";

@@ -30,6 +30,7 @@
 **Presentation**
 - [Rendering and UI](Rendering-and-UI)
 - [Telemetry and Dashboard](Telemetry-and-Dashboard)
+- [Live View](Live-View)
 - [Security and Privacy](Security-and-Privacy)
 
 **Reference**

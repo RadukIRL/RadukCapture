@@ -459,13 +459,13 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 |---|---|---|---|
 | `class CrossingWarner {` |  | `src/net/FlightWatch.h` | the countdown's seconds checked against a plane crossing where the tube points |
 
-## Item 192: Mars shows the face the object panel says
+## Item 193: Mars shows the face the object panel says
 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `if (IsNamed(in.target, "Mars")) {` |  | `src/core/TargetProfile.h` | the face these rows name is the one the camera shows on a Mars night |
 
-## Item 193: 480 x 360 holds Mars and runs faster than 640 x 480
+## Item 194: 480 x 360 holds Mars and runs faster than 640 x 480
 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
