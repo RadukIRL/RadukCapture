@@ -83,7 +83,10 @@ inline FocusPreset BuiltInFocusPreset(const std::string& name) {
     const std::string n = detail::Lower(name);
     if (n == "jupiter") return P(5.0,  300, "10 ms at f/20 with 2.9 um pixels (BAA 2025) is about 5 ms at f/10 with 2.0 um");
     if (n == "saturn")  return P(12.0, 350, "dimmer than Jupiter, so longer frames (Sky at Night); about 4x Jupiter's signal, scaled, not measured");
-    if (n == "mars")    return P(4.0,  300, "small and bright near opposition, gain allowed high (Sky at Night); scaled from Jupiter");
+    // Phase 232.1: 4 ms at 300 was about 2.4x Jupiter's preset signal on a
+    // surface 3x brighter per square arcsecond (JPL Horizons S-brt, 2027);
+    // 2.5 ms at 250 is about Jupiter's (0.5 x 3.0 / 1.78).
+    if (n == "mars")    return P(2.5,  250, "about 3x Jupiter's surface brightness near opposition (JPL Horizons, 2027), so Jupiter's 5 ms at 300 scaled to about the same signal");
     if (n == "venus")   return P(1.0,  100, "brilliant: about a millisecond at low gain, inside its 0.1-5 ms range");
     if (n == "mercury") return P(2.0,  150, "bright and low in twilight, inside its 0.5-8 ms range");
     if (n == "uranus")  return P(15.0, 400, "10-20 ms with high gain (Sky at Night): the middle of it");

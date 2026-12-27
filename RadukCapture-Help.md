@@ -389,7 +389,7 @@ emergency stop.
 | `Ctrl+Shift+D` | **Run tonight's darks.** The first press shows which dark sets tonight's lights need; cap the scope and press again within a minute to record them. See *RUN DARKS* in the history. |
 | `Ctrl+Shift+T` | **Throughput test.** Cap the camera and stop any recording. The first press says what it will run: the full sensor at 8 bits three times, a smaller frame, and the full sensor at 16 bits, 60 s each at 0.1 ms with high-speed on and USB at its ceiling. Press again within a minute to run it. Each run becomes a row in `data\qualification_throughput.md`, in the shape of QUALIFICATION.md's frame-rate table, and the camera is put back as it was. ESC stops it. |
 | `Ctrl+Shift+K` | **Retro-record.** Save the last seconds the camera saw, kept in RAM while `rig.ini` `RetroSeconds` is above 0, to `<target>_retro_<time>.ser` in the captures folder, with an observation record marked `capture = retro`. Recording is not touched. Off until `RetroSeconds` is set. The status window (`Shift+D`) shows how many seconds are held. Not yet sky tested. |
-| `Ctrl+Shift+L` | **Live view on or off** (2026-12-26, first cut of `docs/LIVE-VIEW-SPEC.md`). Shares the picture this window shows, once a second, with the live view relay on Google Cloud, which passes it to viewers; StarMachine sends one stream however many watch, outbound only. Off at every start. Needs `rig.ini` `LivePublishUrl` and the publish token in Windows Credential Manager (`cloud/live-relay/README.md`). It turns itself off the moment the camera or the disk drops a frame. While it is on it also sends the **Telemetry** deck's feed every 5 seconds, only what is new (about 5 KB); the relay keeps the history and draws the same five panels with the app's own deck code for the live page, below the picture, with the site line from the `LiveSite*` keys, and under the picture the viewer's own status strip (the planet's name, the frame rate, format, mount, focuser, temperatures and clock), built by the same code as the one along the bottom of this window. The viewer shows a badge at the foot of the picture: a red light and `Live on RadukCapture.com` (with how many are watching) while the relay takes pictures, a grey light and `no active live session on RadukCapture.com` otherwise. Not in the emulator. Not yet tried on the rig. |
+| `Ctrl+Shift+L` | **Live view on or off** (2026-12-26, first cut of `docs/LIVE-VIEW-SPEC.md`). Shares the picture this window shows, once a second, with the live view relay on Google Cloud, which passes it to viewers; StarMachine sends one stream however many watch, outbound only. Off at every start. Needs `rig.ini` `LivePublishUrl` and the publish token in Windows Credential Manager (`cloud/live-relay/README.md`). It turns itself off the moment the camera or the disk drops a frame. Not in the emulator. Not yet tried on the rig. |
 | `Ctrl+Shift+R` | **Report a problem to Claude** — describe what happened, press SEND, and carry on; the app gathers the evidence and sends it to Claude Code on this PC (3.3.44). Also REPORT on the left rail. |
 | `Shift+W` | Close or reopen the **weather window** — the whole reading (cloud, temperature, humidity, wind, gusts, dew, pressure, seeing, verdict), where it came from and how old, and ↻ REFRESH (3.3.45). `W` alone is still the advisories. |
 | `Shift+R` | Close or reopen the **SKY RUN window** — start, watch and stop the unattended test night (3.3.45). `R` alone is still the reticle. |
@@ -591,7 +591,7 @@ are set through the profile editor, which accepts up to 60 s.
   - `AE ADV` — Advisory mode: suggests gain/exposure changes but does not apply them.
   - `AE AUTO` — Automatically adjusts gain and exposure to bring the planet's highlights to 185–215 DN. It raises exposure to about 20 ms, then gain, so a dim target keeps a short exposure. The sliders follow what it sets.
   - It measures the planet itself, not the whole frame (phase 140.1): the brightest part of whatever stands clear of the sky, and how much of *that* is clipped. It used to read the whole frame, which on a small planet is mostly sky, so it kept adding light. With nothing in the frame it holds and shows `AE: held for no target in the frame`.
-  - Each planet has an **exposure band** (phase 140.2), a shortest and longest exposure. AUTO lengthens the exposure up to the band's longest before it adds gain, and to dim it lowers gain first and shortens the exposure no further than the band's shortest: gain brightens the picture, but only exposure collects light. Starting bands: Jupiter 4-12 ms, Saturn 8-25, Mars 3-10, Venus 1-5, Mercury 1-8, Uranus 10-50, Neptune 15-50, the Moon 1-10. They are starting points, not measurements; set your own in the profile's `.ini` under `[exposure_band]` (`floor_ms`, `ceiling_ms`) after the exposure ladder on a clear night.
+  - Each planet has an **exposure band** (phase 140.2), a shortest and longest exposure. AUTO lengthens the exposure up to the band's longest before it adds gain, and to dim it lowers gain first and shortens the exposure no further than the band's shortest: gain brightens the picture, but only exposure collects light. Starting bands: Jupiter 4-12 ms, Saturn 8-25, Mars 1.5-5 (3-10 before phase 232.1), Venus 1-5, Mercury 1-8, Uranus 10-50, Neptune 15-50, the Moon 1-10. They are starting points, not measurements; set your own in the profile's `.ini` under `[exposure_band]` (`floor_ms`, `ceiling_ms`) after the exposure ladder on a clear night.
 
 Every slider has a box beside it. Type a value and press Enter; Escape restores the current value, and a value out of range clamps and shows the clamp.
 
@@ -2003,6 +2003,38 @@ drifting in and out as it swings around.
 > the loop runs. Crop for frame rate when you want frame rate, not
 > because the display cannot keep up.
 
+### Mars at the 2027 opposition (phase 232, backlog 1.19)
+
+Mars is at opposition on February 19, 2027, 13.8" across: 68 pixels on
+this rig, a third of Jupiter's width. Its surface is about three times
+brighter per square arcsecond than Jupiter's (JPL Horizons), so it wants
+short frames, and with short frames the frame's height sets how fast the
+camera runs.
+
+- **The Mars profile** is 480 x 360 at 2.5 ms and gain 250, 20,000
+  frames (about 80 s at 250 fps), exposure band 1.5 to 5 ms. The
+  profiles folder's `mars.ini` carries these from phase 232.1 (it had
+  gain 120 and 1280 x 960); its white balance is as it was.
+- **Before REC** names the frame the disc needs. 480 x 360 leaves about
+  30" each side of Mars; the ROI follower moves the window after the
+  planet, so the room is for a jolt or the seeing, not a slow drift.
+- **A gain outside the target's range is said once** when the profile is
+  applied, the way an exposure outside it already was: `Mars: gain 120 is
+  outside the 182-450 range automation uses for it ... under 182 the
+  camera is out of its low-noise HCG mode. Applied as asked.` Nothing is
+  changed for you.
+- **Autofocus on Mars** starts from 2.5 ms at gain 250 (it was 4 ms at
+  300). Mars's automation range now goes down to 1 ms.
+- **On the bench, Mars's size is not the weak link** (phase 232.2): on a
+  68 px disc the fine pass's measurement tells one fine step from focus as
+  well as it does on Saturn, the finder keeps the disc out to heavy
+  defocus, and the ROI follower keeps it in 480 x 360 through a 27" coast
+  and a 25" jolt. Whether autofocus finds focus on Mars at the scope is
+  still to be seen (clear-night item 195).
+
+Sky checks: clear-night items 193 (the face), 194 (the frame and the
+rate) and 195 (autofocus against your eye).
+
 ### The object panel's profile: the target at a glance (phase 221.0)
 
 Under the object panel's figures and sentences, a short table says the
@@ -2036,6 +2068,26 @@ rest of what you would look up before recording, one line each:
   - When the moons' events have not been fetched from JPL Horizons yet
     (the app was offline), one amber **MOONS** line says so and nothing
     is guessed.
+- For **Mars** (phase 232.0, backlog 1.19, Mars readiness):
+  - **CENTRAL MERIDIAN**: the longitude of the disc's middle now, in west
+    longitude as Mars maps and WinJUPOS give it, and how fast it turns
+    (14.6° an hour, so a marking crosses the disc in about six hours).
+  - **TILT**: which pole is tipped toward you and by how much, and so
+    which polar cap is in view. Around the February 2027 opposition it is
+    the north pole, about 20°.
+  - **IN VIEW**: the classical markings on the side facing you, nearest
+    the middle first, up to four: `Syrtis Major near the middle; Utopia
+    leaving; Mare Tyrrhenum leaving; Hellas low on the limb`. "Coming
+    into view" is the east (morning) side, "leaving" the west.
+  - **NEXT ON THE MERIDIAN**: the next marking to reach the middle of the
+    disc, at least 10 minutes off, with its time.
+
+  These come from the IAU's 2015 model of Mars's pole and rotation, and
+  agree with JPL Horizons to a few thousandths of a degree
+  (`tests/mars_face.cpp`). The markings are placed from the classical
+  maps, so take their positions as within a few degrees. In the emulator,
+  Mars now shows the same face, cap and pole angle as the panel, and turns
+  at Mars's rate from there.
 
 Every line is computed from what the app already has (the ephemeris, the
 Red Spot model, the cached moon events). A line with nothing true to say
@@ -2721,7 +2773,7 @@ star near it first. Not yet sky tested (clear-night item 97).
 |---|---|---|---|
 | Mercury | 2 ms | 150 | bright and low in twilight |
 | Venus | 1 ms | 100 | brilliant: about a millisecond at low gain |
-| Mars | 4 ms | 300 | small and bright near opposition; scaled from Jupiter |
+| Mars | 2.5 ms | 250 | about three times Jupiter's surface brightness near the 2027 opposition (JPL Horizons), so Jupiter's figure scaled to about the same signal (phase 232.1; it was 4 ms at 300, about 2.4 times as bright) |
 | Jupiter | 5 ms | 300 | 10 ms at f/20 (BAA 2025) is about 5 ms on this f/10 rig |
 | Saturn | 12 ms | 350 | dimmer than Jupiter, so longer (Sky at Night); scaled, not measured |
 | Uranus | 15 ms | 400 | 10-20 ms with high gain (Sky at Night) |
@@ -2931,7 +2983,7 @@ A `_quality.txt` file is written alongside each SER with per-frame sharpness sco
 
 | Line | What it reads |
 |---|---|
-| **Frame** | The target in the recording's frame: missing, close to an edge, cut by it, or in a frame so large that a smaller one would run faster |
+| **Frame** | The target in the recording's frame: missing, close to an edge, cut by it, or in a frame so large that a smaller one would run faster. From phase 232.1 it names the toolbar frame the disc needs: for Mars at opposition (68 px), `480 x 360 holds it with 30" each side and runs faster` |
 | **Tracking** | PLANET LOCK holding, still searching, or off; the mount tracking or not |
 | **Focus** | FOCUSED, SOFT or OUT against the sharpness just after the last autofocus on this target; not known without one |
 | **Exposure** | How bright the target peaks, and how much of it is clipped |
@@ -3447,32 +3499,6 @@ predictions within 1.2 degrees 30 days out, 1.7 at 90, 2.7 at 150 and 3.1 at
 *Your own measurements.* Point `GrsOwnMeaFolder` in `rig.ini` at a folder of
 your WinJUPOS `.mea` files; they are read by the same parser on each start and
 join the table as source `own`.
-
-*From your own stacks (phase 215.1).* The app can measure the spot on your
-AutoStakkert stacks itself, with no WinJUPOS step:
-
-```
-RadukCapture.exe --tool grs_measure "<captures folder>" --write
-```
-
-It finds each Jupiter recording's stack (`<recording>_AS\AS_Pnn\`, the one
-nearest 25%, sharpened copies left out), takes the moment from the UT stamp at
-the front of the recording's name, fits the disc (limb, and the polar axis from
-the belts), finds the spot as the reddest oval in the South Tropical band within
-60 degrees of the central meridian, and gives its System II longitude next to
-what the published fit says for that moment. `--write` keeps the measurements
-in `grs_own_images.csv` beside the table (source `image`, a stack measured again
-replaces its row), and the Red Spot fit uses them from its next load. Without
-`--write` nothing is kept.
-
-One image cannot show whether it is mirrored, and mirrored or not gives two
-longitudes, apart by twice the spot's distance from the meridian. Stacks within
-3 hours are one session, and a session of two or more stacks 4 minutes or more
-apart settles it (the right reading holds still, the wrong one moves 1.2
-degrees a minute). Otherwise `--mirrored yes|no` (or `GrsImageMirrored` in
-`rig.ini`), then the terminator on a gibbous disc, then the published fit
-(the nearer reading, when the other is more than 6 degrees off) decide; a
-stack none of them settles is shown and not kept.
 
 *Without a table* (before the first fetch, or with a table too thin to fit),
 the figure comes from rig.ini as before:
@@ -5222,7 +5248,6 @@ are drawn rather than made of controls.
 - `status.drops` **DROPS**: frames lost because the disk or the buffer could not keep up. It should stay at 0 while recording. More: Frames dropping (LOST > 0)
 - `status.format` **Format**: the frame size and bit depth being captured. More: Getting the field back (capture format)
 - `status.mount` **Mount**: where the mount says it points, and whether it is tracking. More: TELESCOPE
-- `status.live` **SHARING**: the live view (`Ctrl+Shift+L`) while it is on. Green, `SHARING 3 viewers`, while the relay takes pictures, with how many people are watching; amber, `SHARING...`, until the relay first answers; red, with the reason (`TOKEN REFUSED`, `TOO LARGE`, `NO ANSWER`, or the HTTP code), when it does not, and the log says more. Hidden while the live view is off. More: STATUS
 - `status.flights` **FLIGHTS**: live aircraft near the site, asked for directly from this PC (adsb.fi, or a local receiver). Green with the number in the air while the feed answers; red, **DOWN**, when it does not, and the log says why. **OFF** when `FlightSource=off`. Nothing else waits on it. More: Flights overhead
 - `status.focuser` **EAF**: the focuser's position in steps, and MOVING while it moves. More: FOCUSER
 - `status.eafbattery` **EAF BAT / EAF BT**: the EAF's battery charge, as the EAF reports it; BT while it runs on Bluetooth with its cable out. Amber at 25%, red at 10%: plug it in. More: FOCUSER
@@ -5621,11 +5646,6 @@ written as found.
 | `RetroSeconds` | Retro-record (phase 186): how many seconds of every frame to keep in RAM, so `Ctrl+Shift+K` can save what already happened. `0` (default) is off; up to 3600. |
 | `RetroRamPercent` | The most of the RAM free that retro-record may take, in percent (default 25, at most 75). When the seconds asked for do not fit, fewer are kept and the notification bar says so. |
 | `LivePublishUrl` | The live view relay's publish address, `https://<relay>/publish` (`Ctrl+Shift+L`, `cloud/live-relay/README.md`). Empty (default): the live view cannot be turned on. The publish token is never here: it is in Windows Credential Manager as `RadukCapture/LiveView/relay`. |
-| `LiveSiteName` | The site line under the live page's Telemetry deck (2026-12-27), for example `Anthem, AZ`. Empty (default): no site line. Public values you choose, never the mount's site: `SiteLatDeg`/`SiteLonDeg` are not read for it. |
-| `LiveSiteLatDeg` | The latitude the site line shows, degrees north (for example a town's published center). Sent with two decimal places at most. |
-| `LiveSiteLonDeg` | The longitude the site line shows, degrees east (west is negative). Sent with two decimal places at most. |
-| `LiveSiteElevM` | The elevation the site line shows, in metres, sent to the nearest 10 m. |
-| `LiveSiteBortle` | The Bortle class the site line shows, 1 to 9. 0 or empty: not shown. |
 | `CentralObstruction` | The central obstruction as a fraction of the aperture's diameter: `0.34` (default, the 8SE). CALIBRATE FOCUS uses it to turn the growth of a defocused image into focal-plane travel per step. `0` for a refractor. |
 | `CameraZenithAngleDeg` | For RGB ALIGN: where the zenith lies in the camera's frame, in degrees clockwise from the frame's top. Default `180` (toward the bottom). To measure it, jog up in altitude and watch which way the target moves; the zenith is the opposite way. If the colours still look doubled with RGB ALIGN on, this is the setting to change. |
 | `FocuserOvershootSteps` | How far a one-sided focuser move goes past its target before coming back, in steps. It has only to be larger than the knob's real slack: too large costs a second or two a move, too small leaves the mirror inside the slack. `-1` (the default): three times the backlash figure, at least 1500. Unlike `FocuserBacklashSteps`, it does not have to be measured to be safe. |
@@ -5635,7 +5655,6 @@ written as found.
 | `AutofocusChannel` | What the fine pass scores: `luminance` (default, all four sites of each Bayer cell) or `green` (the two green sites). Low in the sky, atmospheric dispersion draws red and blue apart and no focuser position sharpens all three; green alone avoids that. Not yet compared on the sky. A mono camera always uses luminance. |
 | `GrsLonSys2` / `GrsEpoch` / `GrsDriftDegPerMonth` | The Red Spot's System II longitude, the date it was measured, and its drift a month: the fallback until the measurement table (JUPOS, phase 225) gives a fit. See [Jupiter's Red Spot](#jupiters-red-spot-moons-and-shadows-j-phases-137-and-144). |
 | `GrsOwnMeaFolder` | A folder of your own WinJUPOS `.mea` measurement files, read into the Red Spot table as source `own` (phase 225). Empty: none. |
-| `GrsImageMirrored` | Whether your stacks are mirrored, for `--tool grs_measure` (phase 215.1): `no`, `yes`, or empty (default: not known; a run of stacks 4 minutes apart settles it). |
 | `AutorunPrimeDeferMin` | On Jupiter, how long `[RUNS]` puts a due focus sweep off for the Red Spot or a moon. Default 30; `0` never. |
 | `RunsFocusMaxDrift` | How far, in focuser steps, a `[RUNS]` refocus may end from the baseline set when RUNS was pressed before the focuser is sent back to the baseline. Default 2000. |
 | `GoToRunsShown` | 1 shows GOTO + RUNS on the GoTo tab. Default 0 (hidden) since 2026-12-06: it needs alignment, and RUN on the OUTPUT tab does not. |

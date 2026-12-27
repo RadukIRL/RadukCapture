@@ -142,6 +142,7 @@
 #include "core/PhemuDesk.h"       // phase 141.0: Galilean mutual events
 #include "core/JupiterDesk.h"     // phase 137: moon and shadow transits, the Red Spot
 #include "sky/JupiterPlan.h"      // phase 144: what is on the disc, for Autorun and the assistant
+#include "sky/MarsFace.h"         // backlog 1.19: which face of Mars is turned to us
 #include "core/GrsDesk.h"          // phase 225: the Red Spot measurement database (JUPOS)
 #include "sky/JupiterTimeline.h"  // phase 225: the Red Spot, the moons and the mutual events in one list
 #include "core/AfReadiness.h"     // phase 139.3
@@ -889,6 +890,16 @@ static void EmuApplyApparentSize(raduk::core::ASICamera* cam) {
     } else {
         cam->SetPlanetPhase(0.0f, 90.0f);
     }
+    // Backlog 1.19: and the face of Mars the sky shows tonight, so the
+    // emulator's markings and cap are where the object panel says.
+    if (resolved == std::string("Mars")) {
+        const auto mf = raduk::sky::mars::FaceAt(jd);
+        if (mf.valid) {
+            cam->SetMarsFace((float)mf.cmDeg, (float)mf.latDeg, (float)mf.polePADeg);
+            Log("[EMU] Mars central meridian %.1f W, sub-Earth latitude %+.1f, north pole at PA %.1f\n",
+                mf.cmDeg, mf.latDeg, mf.polePADeg);
+        }
+    }
     if (resolved == std::string("Moon")) {
         double mra = 0.0, mdec = 0.0, phase = 0.0;
         raduk::sky::MoonRADec(jd, mra, mdec, phase);
@@ -926,6 +937,12 @@ static void ApplyProfile(const TargetProfile& p,
         if (!warn.empty()) {
             Log("[PROFILE] %s\n", warn.c_str());
             slog.Profile("%s", warn.c_str());
+        }
+        // Phase 232.1: and the gain, outside the target's range.
+        const std::string gwarn = p.GainWarning();
+        if (!gwarn.empty()) {
+            Log("[PROFILE] %s\n", gwarn.c_str());
+            slog.Profile("%s", gwarn.c_str());
         }
     }
     if (hooks.setAERails) hooks.setAERails(p);
@@ -5653,6 +5670,8 @@ static int RunApp(bool useEmulator) {
     long long                      liveDropBase = 0;
     uint64_t                       liveFailSeen = 0;      // failures already told
     auto                           liveCountersAt = std::chrono::steady_clock::now();
+    raduk::net::ViewerTally        liveViewers;              // who watched this session
+    auto                           liveViewersAt = std::chrono::steady_clock::now();
     int                            liveStatusTold = -1;   // the status last told
     auto                           liveTelAt = std::chrono::steady_clock::now();   // the last deck reading
     // The deck's feed (core/DeckJson.h): what the relay is known to hold
@@ -5681,6 +5700,9 @@ static int RunApp(bool useEmulator) {
             (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
             livePublisher.LastStatus(), livePublisher.Viewers(),
             (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed());
+        // Who watched this session (the owner, 2026-12-27).
+        liveViewers.Observe(livePublisher.Counts(), (int64_t)std::time(nullptr));
+        Log("%s", raduk::net::ViewerSummaryLine(liveViewers).c_str());
     };
     window.SetLiveViewHandler([&]() {
         if (livePublisher.Active()) {
@@ -5710,8 +5732,10 @@ static int RunApp(bool useEmulator) {
         liveTelAt = std::chrono::steady_clock::now() - std::chrono::seconds(10);   // the first reading at once
         liveFeedSent = {};          // the first reading is the whole night
         liveFeedInFlight = false;
-        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
-            return liveTransport.Post(j, v);
+        liveViewers = {};
+        liveViewersAt = std::chrono::steady_clock::now();
+        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, raduk::net::RelayCounts& c) {
+            return liveTransport.Post(j, c);
         }, [&liveTransport](const std::string& json) {
             return liveTransport.PostTelemetry(json);
         });
@@ -9485,6 +9509,7 @@ static int RunApp(bool useEmulator) {
         in.frameValid  = cam.IsOpen() && lastAnalysis.valid;
         in.targetFound = lastAnalysis.targetFound;
         in.targetFramePct = lastAnalysis.targetFramePct;
+        in.plateArcsecPx  = rig.plateScaleArcsecPx;   // phase 232.1: names the frame a small disc needs
         in.cx = lastAnalysis.centroidX; in.cy = lastAnalysis.centroidY;
         in.w  = in.frameValid ? (int)lastAnalysis.width : roiWidth;
         in.h  = in.frameValid ? (int)lastAnalysis.height : roiHeight;
@@ -15087,6 +15112,17 @@ static int RunApp(bool useEmulator) {
                                         L". It keeps trying; Ctrl+Shift+L turns it off.");
                 liveStatusTold = status;
                 liveFailSeen = failed;
+            }
+            // Who is watching, from the relay's answers: the peak and when as
+            // they happen, and a line in the night's log every minute
+            // (the owner, 2026-12-27: "Add it after 507").
+            {
+                const raduk::net::RelayCounts vc = livePublisher.Counts();
+                liveViewers.Observe(vc, (int64_t)std::time(nullptr));
+                if (std::chrono::steady_clock::now() - liveViewersAt >= std::chrono::minutes(1)) {
+                    liveViewersAt = std::chrono::steady_clock::now();
+                    Log("%s", raduk::net::ViewerMinuteLine(vc, liveViewers).c_str());
+                }
             }
             // The counters every 5 minutes while it runs, for the night's log.
             if (std::chrono::steady_clock::now() - liveCountersAt >= std::chrono::minutes(5)) {

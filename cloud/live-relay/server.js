@@ -17,7 +17,12 @@
 //                      line. 409: the relay lacks the reading this one
 //                      builds on (it restarted); the app then sends it all.
 //   GET  /             the viewer page (from public/, nothing else)
-//   GET  /status.json  live | captured | nothing, and the viewer count
+//   GET  /status.json  live | captured | nothing, the viewer count, and
+//                      who watched: tonight's visits, distinct visitors
+//                      and peak (with its time), and the same since the
+//                      relay started. In memory only: Cloud Run stops an
+//                      idle relay, so the log lines ("viewer joined",
+//                      "night ended") and the app's own log keep the record.
 //   GET  /public-status.json  for the site (radukcapture.com): whether a
 //                      public live view is on now, with CORS for the
 //                      site's origins only. No key, nothing else in it.
@@ -25,7 +30,8 @@
 //   GET  /healthz      for Cloud Run
 //
 // What it never does: send StarMachine anything but a status code and
-// a viewer count; keep more than the newest frame; accept a JPEG that
+// the viewer numbers (X-Viewers, X-Viewer-Visits, -Visitors, -Peak);
+// keep or log a viewer's address (a salted hash only, to count them); keep more than the newest frame; accept a JPEG that
 // carries metadata (APP1: EXIF/XMP, which can hold a location); read a
 // path from a request.
 //
@@ -226,6 +232,16 @@ function clientAddress(req) {
   return xff || (req.socket && req.socket.remoteAddress) || '?';
 }
 
+// The viewer tally: visits (sockets taken), distinct visitors, and the
+// most watching at once, with when.
+const VISITORS_MAX = 10000;
+function newTally(startedAt) {
+  return { startedAt, connections: 0, seen: new Set(), peak: 0, peakAt: null };
+}
+function tallyJson(t) {
+  return { startedAt: t.startedAt, visits: t.connections, visitors: t.seen.size, peak: t.peak, peakAt: t.peakAt };
+}
+
 function createRelay(cfg = config(), opts = {}) {
   const page = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
   const render = opts.render || ((deckJson) => runRenderer(cfg, deckJson));
@@ -237,7 +253,49 @@ function createRelay(cfg = config(), opts = {}) {
     telemetry: null, telemetryAt: 0, telemetryVersion: 0, lastTelemetryAt: 0,
     feed: null, feedSeq: 0,   // the deck's feed as kept (whole), and the reading it is at
     deckMsg: null, deckAt: 0, deckVersion: 0, rendering: false, renderedVersion: 0,
+    // Who watched (the owner, 2026-12-27: "Add it after 507", a running
+    // total and the night's peak). A night starts with the first picture
+    // after none for CAPTURED_FOR_MS. Kept in memory until the relay
+    // restarts; each join, leave and night's end is also a log line, which
+    // Cloud Logging keeps. Addresses are kept only as salted hashes, to
+    // count distinct visitors, and never logged or shown.
+    night: newTally(null),
+    sinceStart: newTally(new Date().toISOString()),
   };
+  const salt = crypto.randomBytes(16);
+  function visitorKey(addr) {
+    return crypto.createHash('sha256').update(salt).update(String(addr)).digest('base64').slice(0, 16);
+  }
+  function countJoin(addr) {
+    const now = new Date().toISOString();
+    const n = state.viewers.size;
+    for (const t of [state.night, state.sinceStart]) {
+      t.connections++;
+      if (t.seen.size < VISITORS_MAX) t.seen.add(visitorKey(addr));
+      if (n > t.peak) { t.peak = n; t.peakAt = now; }
+    }
+    console.log(`[relay] viewer joined: ${n} watching; tonight ${state.night.connections} visits, ` +
+                `${state.night.seen.size} visitors, peak ${state.night.peak}`);
+  }
+  function startNight() {
+    endNight();
+    state.night = newTally(new Date().toISOString());
+    console.log('[relay] night started: the first picture after a break');
+  }
+  function endNight() {
+    const t = state.night;
+    if (!t.startedAt) return;
+    console.log(`[relay] night ended: ${t.connections} visits, ${t.seen.size} visitors, ` +
+                `peak ${t.peak}${t.peakAt ? ' at ' + t.peakAt : ''}, started ${t.startedAt}`);
+  }
+  function viewerHeaders() {
+    return {
+      'X-Viewers': String(state.viewers.size),
+      'X-Viewer-Visits': String(state.night.connections),
+      'X-Viewer-Visitors': String(state.night.seen.size),
+      'X-Viewer-Peak': String(state.night.peak),
+    };
+  }
 
   // Draw the newest reading, if anyone is watching and it is not drawn yet.
   // One at a time; a reading that lands meanwhile is drawn next.
@@ -295,6 +353,8 @@ function createRelay(cfg = config(), opts = {}) {
       viewers: state.viewers.size,
       maxViewers: cfg.maxViewers,
       telemetryAt: state.telemetryAt ? new Date(state.telemetryAt).toISOString() : null,
+      tonight: tallyJson(state.night),
+      sinceStart: tallyJson(state.sinceStart),
     };
   }
   function keyOk(url) {
@@ -372,7 +432,7 @@ function createRelay(cfg = config(), opts = {}) {
         state.counts.telemetry++;
         if (state.counts.telemetry === 1) console.log('[relay] first telemetry reading taken');
         maybeRender();
-        send(res, 204, '', 'text/plain', { 'X-Viewers': String(state.viewers.size) });
+        send(res, 204, '', 'text/plain', viewerHeaders());
       });
       return;
     }
@@ -407,6 +467,7 @@ function createRelay(cfg = config(), opts = {}) {
           console.warn(`[relay] publish refused 415: ${why}`);
           return send(res, 415, JSON.stringify({ error: why }));
         }
+        if (stateName() === 'nothing') startNight();
         state.frame = buf;
         state.frameAt = Date.now();
         state.lastPublishAt = state.frameAt;
@@ -414,7 +475,7 @@ function createRelay(cfg = config(), opts = {}) {
         state.counts.published++;
         if (state.counts.published === 1) console.log('[relay] first picture taken');
         // The only thing StarMachine hears back: a status and a number.
-        send(res, 204, '', 'text/plain', { 'X-Viewers': String(state.viewers.size) });
+        send(res, 204, '', 'text/plain', viewerHeaders());
       });
       return;
     }
@@ -477,6 +538,7 @@ function createRelay(cfg = config(), opts = {}) {
         return ws.close(4409, 'too many from this address');
       }
       state.viewers.set(ws, addr);
+      countJoin(addr);
       serveViewer(ws);
     });
   });
@@ -487,7 +549,14 @@ function createRelay(cfg = config(), opts = {}) {
     let lastStatus = 0;
     maybeRender();   // someone is watching now: draw the newest reading
     const period = Math.max(50, Math.round(1000 / Math.max(0.1, cfg.maxFps)));
-    const done = () => { clearInterval(timer); state.viewers.delete(ws); };
+    let left = false;
+    const done = () => {
+      clearInterval(timer);
+      if (left) return;
+      left = true;
+      state.viewers.delete(ws);
+      console.log(`[relay] viewer left: ${state.viewers.size} watching`);
+    };
     // A viewer can send nothing: anything at all ends it.
     ws.on('message', () => ws.close(1008, 'view only'));
     ws.on('close', done);
@@ -515,13 +584,15 @@ function createRelay(cfg = config(), opts = {}) {
     tick();
   }
 
-  return { server, state, status, cfg, wss };
+  return { server, state, status, cfg, wss, endNight };
 }
 
 if (require.main === module) {
   const cfg = config();
   if (!cfg.publishToken) console.warn('[relay] PUBLISH_TOKEN is not set: every publish will be refused');
-  const { server } = createRelay(cfg);
+  const { server, endNight } = createRelay(cfg);
+  // Cloud Run stops an idle relay with SIGTERM: say what the night came to.
+  process.on('SIGTERM', () => { endNight(); process.exit(0); });
   server.listen(cfg.port, () => {
     console.log(`[relay] listening on ${cfg.port}, viewer key ${cfg.viewerKey ? 'required' : 'not required (public)'}`);
   });

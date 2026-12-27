@@ -1,0 +1,41 @@
+# Phase 232 (backlog 1.19, Mars readiness for the 2027-02-19 opposition),
+# in the emulator. Mars shows tonight's face (the [EMU] line from
+# sky/MarsFace.h, held to JPL Horizons by tests/mars_face.cpp); the object
+# panel's Mars rows are drawn (screenshot: they fit the panel); and Before
+# REC names the frame a small disc needs (core/DiscWindow.h), here from a
+# Jupiter-sized 640 x 480 profile frame. The rows' wording, the frame rule
+# and focus and following on a 14" disc are proved on the bench
+# (target_profile, disc_window, rec_checklist, mars_small_disc); this is
+# the app's own path through them.
+name    Mars: the face, the panel's rows and the frame
+timeout 300
+
+profile mars.ini roi width=640
+profile mars.ini roi height=480
+profile mars.ini roi img_type=0
+profile mars.ini camera gain=250
+profile mars.ini camera exposure_ms=2.5
+profile mars.ini capture limit_value=120
+
+never  Mars: gain
+
+expect 30  [SCENARIO] Mars
+wait   3
+goto   Mars
+expect 120 Slew to 'Mars' complete
+expect 10  [EMU] Mars central meridian
+wait   3
+key    SHIFT+I
+expect 5   [OBJECT] panel on
+wait   3
+shot   mars-panel
+key    SHIFT+I
+expect 5   [OBJECT] panel off
+key    E
+wait   2
+shot   before-rec
+press  RECCHECK:RECORD
+# One line: "[RECCHECK] Frame NOTE: ... 480 x 360 holds it with N" each side".
+expect 10  480 x 360 holds it
+expect 60  Recording stopped: 120 frames
+key    E
