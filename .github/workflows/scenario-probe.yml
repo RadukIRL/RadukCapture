@@ -32,9 +32,9 @@ jobs:
         shell: pwsh
         run: |
           foreach ($s in @("runs-lock-lost", "autorun", "chase-drift", "chase-gust", "locate-miss")) {
-            if (-not (Test-Path "tests/scenarios/$s.scn")) { Write-Host "== $s: not on this ref"; continue }
+            if (-not (Test-Path "tests/scenarios/$s.scn")) { Write-Host "== ${s} not on this ref"; continue }
             ./tests/run-scenarios.ps1 $s
-            Write-Host "== $s exit $LASTEXITCODE"
+            Write-Host "== ${s} exit $LASTEXITCODE"
           }
           Get-ChildItem test_runs -Directory | ForEach-Object {
             Write-Host "==== $($_.Name)"
