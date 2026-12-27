@@ -71,6 +71,11 @@ FilterHighNm=700
 | `WsToken` | *(generated)* | The [dashboard's](Telemetry-and-Dashboard) access token: 64 hex characters, made on first launch. Under 32 hex characters and the server admits nobody. Delete it to get a new one |
 | `WsLan` | 0 | `1` = bind `0.0.0.0` instead of loopback. Same as `RADUK_WS_LAN=1`; either turns it on |
 | `WsLanOpen` | 0 | `1` = a peer on a **private** address (10/8, 172.16/12, 192.168/16, 169.254/16) is admitted without the token. Needs `WsLan`. Loopback and public peers still need it -- `ws::PeerExemptFromToken` is the whole rule. The owner's decision for a trusted home network, 2026-10-25 |
+| `LivePublishUrl` | *(empty)* | The [live view](Live-View) relay's publish address, `https://<relay>/publish`. Empty = `Ctrl+Shift+L` cannot turn the live view on. The publish token is never here: it is in Windows Credential Manager as `RadukCapture/LiveView/relay` |
+| `LiveSiteName` | *(empty)* | The site line under the live page's Telemetry deck, such as `Anthem, AZ`. Empty = no site line. Public values you choose: the mount's `SiteLatDeg`/`SiteLonDeg` are never read for it |
+| `LiveSiteLatDeg` / `LiveSiteLonDeg` | *(empty)* | The latitude and longitude the site line shows (a town's published center, say), sent with two decimal places at most |
+| `LiveSiteElevM` | *(empty)* | The elevation the site line shows, in metres, sent to the nearest 10 m |
+| `LiveSiteBortle` | 0 | The Bortle class the site line shows, 1 to 9; 0 = not shown |
 | `LeobenUrl` | *(empty)* | `http://host:port` of Leoben, the source of [weather and sky conditions](Telemetry-and-Dashboard#weather-from-leoben). Empty = off. https, paths and users are refused |
 | `LeobenToken` | *(empty)* | Leoben's `LEOBEN_API_TOKEN`, sent as `Authorization: Bearer`. Never logged |
 | `FlightSource` | internet | Phase 204.0: where live aircraft come from. `internet` = adsb.fi's open data (through `Offline`), `receiver` = a local ADS-B receiver, `off`. Never Leoben. Shown as `FLIGHTS` on the status strip, green while it answers, red while it does not |

@@ -129,6 +129,27 @@ inline LiveIndicator MakeLiveIndicator(bool active, int lastStatus, uint64_t sen
     return li;
 }
 
+// The viewer's live badge (the owner, 2026-12-27: "I need an indicator on
+// the Star Machine viewer that shows 'Live on RadukCapture.com' so a person
+// walking by could pull it up on their phone And I will know that the
+// session is live. When it's not live it should say 'no active live
+// session on RadukCapture.com' there should be a red light when active and
+// a grey light when inactive"). Live means the relay is taking pictures
+// now (the SHARING field's green), not just that the live view is on: a
+// refused token or no answer shows the grey light.
+struct LiveBadge { bool live = false; std::wstring text; };
+inline LiveBadge MakeLiveBadge(bool active, int lastStatus, uint64_t sent, int viewers) {
+    LiveBadge b;
+    b.live = MakeLiveIndicator(active, lastStatus, sent, viewers).light == 1;
+    if (b.live) {
+        b.text = L"Live on RadukCapture.com";
+        if (viewers > 0) b.text += L"  \u00B7  " + std::to_wstring(viewers) + (viewers == 1 ? L" viewer" : L" viewers");
+    } else {
+        b.text = L"no active live session on RadukCapture.com";
+    }
+    return b;
+}
+
 // When to send. Times in ms on any steady clock.
 struct LivePacer {
     int64_t  minIntervalMs = 1000;            // one picture a second

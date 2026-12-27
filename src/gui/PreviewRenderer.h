@@ -615,6 +615,10 @@ public:
     // it is in the field or will cross it, plain for a near miss. Empty to
     // hide. First of the measurements, so it is the last to give way.
     void SetAircraftText(const wchar_t* s, bool crossing) { m_aircraftText = s ? s : L""; m_aircraftCrossing = crossing; }
+    // 2026-12-27: the live badge (net/LivePublisher.h MakeLiveBadge), first of
+    // the readouts so it is kept longest: a red light while the live page is
+    // live, a grey one while it is not.
+    void SetLiveBadge(bool live, const std::wstring& text) { m_liveBadgeOn = live; m_liveBadgeText = text; }
     // Phase 174.7, moved by 174.10: the Focus and temperature window's figures,
     // drawn in the lower-right panel.
     // Measured here, at the readout's 2 Hz, not on every frame.
@@ -862,6 +866,8 @@ private:
     std::wstring            m_grsText;                      // phase 225
     std::wstring            m_aircraftText;                 // phase 204.2
     bool                    m_aircraftCrossing = false;
+    bool                    m_liveBadgeOn = false;          // 2026-12-27: the live badge
+    std::wstring            m_liveBadgeText;
     bool                    m_grsStale = false;
     raduk::core::focushud::Readout m_focusHud;              // phase 174.7, 174.10
     // Phase 174.10: widths measured once per update, not once per frame.

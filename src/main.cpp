@@ -15117,6 +15117,11 @@ static int RunApp(bool useEmulator) {
             const auto li = raduk::net::MakeLiveIndicator(livePublisher.Active(), livePublisher.LastStatus(),
                                                           livePublisher.Sent(), livePublisher.Viewers());
             statusBar.SetLiveView(li.text, li.light);
+            // 2026-12-27: and the viewer's live badge, always shown: red while
+            // the live page is live, grey while it is not.
+            const auto lb = raduk::net::MakeLiveBadge(livePublisher.Active(), livePublisher.LastStatus(),
+                                                      livePublisher.Sent(), livePublisher.Viewers());
+            preview.SetLiveBadge(lb.live, lb.text);
         }
 
         // ── COLLIMATE (phase 187.1) ───────────────────────────

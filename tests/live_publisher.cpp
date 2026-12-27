@@ -8,6 +8,9 @@
 //   3. The thread against a fake transport: off sends nothing, newest
 //      wins and nothing queues, the rate holds, metadata never leaves,
 //      the viewer count is read back, and Stop is immediate.
+//   1d. (2026-12-27) The viewer's live badge: red and "Live on
+//      RadukCapture.com" only while the relay takes pictures, grey and "no
+//      active live session on RadukCapture.com" otherwise.
 //   4. (2026-12-27) The deck reading: sent beside the pictures, newest
 //      wins, dropped while backing off, never after Stop; the site line
 //      carries only the public LiveSite* values, rounded.
@@ -93,6 +96,19 @@ int main() {
         auto r = MakeLiveIndicator(true, 401, 0, -1);
         Check(r.text == "SHARING: TOKEN REFUSED" && r.light == 2, "a refused token: red, said plainly", r.text);
         Check(MakeLiveIndicator(true, 0, 4, 2).text == "SHARING: NO ANSWER", "  no answer after it had worked");
+    }
+
+    printf("\n1d. The viewer's live badge\n");
+    {
+        const auto off = MakeLiveBadge(false, 204, 10, 3);
+        Check(!off.live && off.text == L"no active live session on RadukCapture.com", "off: the grey light and the owner's words");
+        const auto on = MakeLiveBadge(true, 204, 10, 3);
+        Check(on.live && on.text == L"Live on RadukCapture.com  \u00B7  3 viewers", "live: the red light, the owner's words, the viewers");
+        Check(MakeLiveBadge(true, 204, 10, 1).text == L"Live on RadukCapture.com  \u00B7  1 viewer", "  one viewer");
+        Check(MakeLiveBadge(true, 204, 10, 0).text == L"Live on RadukCapture.com", "  nobody watching yet: no count");
+        Check(!MakeLiveBadge(true, 401, 0, -1).live, "a refused token is not live: grey");
+        Check(!MakeLiveBadge(true, 0, 0, -1).live, "on but no answer yet is not live: grey");
+        Check(!MakeLiveBadge(true, 0, 5, 2).live, "no answer after working is not live: grey");
     }
 
     printf("\n2. Pacing\n");

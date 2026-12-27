@@ -1868,7 +1868,7 @@ float PreviewRenderer::TextW(IDWriteTextFormat* f, const std::wstring& t) {
 
 void PreviewRenderer::DrawViewReadouts(float px, float pw) {
     namespace vl = raduk::core::viewlayout;
-    struct Item { std::wstring text, shortText; ID2D1SolidColorBrush* br; };
+    struct Item { std::wstring text, shortText; ID2D1SolidColorBrush* br; ID2D1SolidColorBrush* dot = nullptr; };
     std::vector<Item> chips, measures;
     wchar_t b[128];
 
@@ -1896,6 +1896,12 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
     if (m_displayFX != DisplayFX::Normal && m_amberBrush) chips.push_back({ DisplayFXLabel(), DisplayFXLabel(), m_amberBrush });
 
     // The measurements.
+    // 2026-12-27: the live badge, first so it is kept longest: a red light
+    // and "Live on RadukCapture.com" while the live page is live, a grey one
+    // and "no active live session on RadukCapture.com" while it is not.
+    if (!m_liveBadgeText.empty() && m_redBrush && m_dimBrush)
+        measures.push_back({ m_liveBadgeText, m_liveBadgeText, m_liveBadgeOn ? m_redBrush : m_dimBrush,
+                             m_liveBadgeOn ? m_redBrush : m_dimBrush });
     // Phase 204.2: an aircraft in or near the field, first so it is kept
     // longest; in the band, off the image, so it never covers the planet.
     if (!m_aircraftText.empty() && m_amberBrush && m_dimBrush)
@@ -1966,12 +1972,15 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
         mf->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         mf->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         for (const auto& m : measures) {
-            const float w = TextW(mf, m.text);
+            const float lamp = m.dot ? 14.0f : 0.0f;   // the badge's light, before its words
+            const float w = TextW(mf, m.text) + lamp;
             if (x > px + ib.x && x + w > px + ib.R()) { ++row; x = px + ib.x; }
             if (row >= rows || w > ib.w) break;
             const float y = ib.y + row * RH;
+            if (m.dot)
+                m_renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 5.0f, y + RH * 0.5f), 4.5f, 4.5f), m.dot);
             m_renderTarget->DrawText(m.text.c_str(), (UINT32)m.text.size(), mf,
-                                     D2D1::RectF(x, y, x + w + 2.0f, y + RH), m.br);
+                                     D2D1::RectF(x + lamp, y, x + w + 2.0f, y + RH), m.br);
             x += w + MG;
             ++placed;
         }
@@ -1983,6 +1992,10 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
         m_hudFont->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         m_hudFont->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
         for (const auto& m : measures) {
+            if (m.dot) {   // the light just left of the right-aligned words
+                const float tw = TextW(m_hudFont, m.text);
+                m_renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px + pw - 8.0f - tw - 9.0f, y + 9.0f), 4.5f, 4.5f), m.dot);
+            }
             m_renderTarget->DrawText(m.text.c_str(), (UINT32)m.text.size(), m_hudFont,
                                      D2D1::RectF(px, y, px + pw - 8.0f, y + 18.0f), m.br);
             y += 16.0f;

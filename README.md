@@ -290,6 +290,30 @@ processing for each, are in the **[Gallery](gallery)**.
   backup (off by default) and a warning as the database grows (206.0; not
   yet tried on the rig)
 
+### Live on your own website
+
+- **Live view, built in** (`Ctrl+Shift+L`): the picture the viewer shows, once
+  a second, to a small relay you run on Google Cloud, which passes it to
+  anyone who opens your site's live page. StarMachine sends one stream
+  however many people watch, and it connects out only: no port is opened on
+  the home router. Off at every start, and it turns itself off the moment
+  the camera or the disk drops a frame (`cloud/live-relay/README.md`)
+- **The Telemetry deck on the live page**: below the picture, visitors see
+  the same five panels as the app's Telemetry deck (focus and temperature,
+  sky and mount, histogram, sharpness and seeing, capture), drawn in the
+  cloud by the app's own deck code from a reading of about 5 KB every
+  5 seconds. CI keeps the website's panels and the app's the same
+  (`CONTRIBUTING.md`)
+- **A badge on the viewer for the people around the scope**: a red light and
+  "Live on RadukCapture.com", with the viewer count, while the page is live;
+  a grey light and "no active live session on RadukCapture.com" otherwise.
+  The status strip's SHARING field gives the same viewer count, or why the
+  relay is refusing
+- **Private by design**: the publish token lives in Windows Credential
+  Manager, never in a file; pictures carry no metadata; the page's site line
+  shows only the public values you type into `rig.ini` (`LiveSite*`, such as
+  a town's center), never the mount's real coordinates
+
 ### Testing without a telescope
 
 - **Full device emulators** for the camera, mount and focuser: closed tracking
