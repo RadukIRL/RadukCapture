@@ -68,6 +68,12 @@ struct Sample {
     double humPct = NAN, cloudPct = NAN;
     double aux[kAux] = {NAN, NAN, NAN};
     double sharpPct = NAN;                   // 174.6: the live sharpness, focus drifting between runs
+    // 2026-12-27 (the owner: "The weather window should be part of the
+    // telemetry panel ... show how these different items all impact focus"):
+    // the rest of the weather window's reading, and where the tube points.
+    double windMs = NAN, gustMs = NAN;       // m/s, from the weather source, when fresh
+    double pressHpa = NAN;                   // sea-level pressure, hPa, when fresh
+    double altDeg = NAN;                     // the mount's altitude: the tube's tilt
 };
 
 enum class MarkKind { Sweep, Keep };

@@ -123,6 +123,13 @@ struct Series {
     Stroke stroke = Stroke::Solid;
     float width = 1.5f;
     std::vector<float> y;      // one per Panel::x
+    // 2026-12-27 (the owner: "the more stability in the data the more
+    // stable our focus"): how it has moved over the last half hour, per
+    // hour. "steady" while it moves less than what shifts focus; the rate
+    // ("-2.1°F/h") when it moves more (changing true); empty while there is
+    // too little of it to say.
+    std::wstring rate;
+    bool changing = false;
     size_t Finite() const {
         size_t n = 0;
         for (float v : y) if (std::isfinite(v)) ++n;
@@ -154,7 +161,63 @@ constexpr uint32_t Aux2  = 0xE8D44D;   // 2026-12-23: yellow, dotted (two aux so
 constexpr uint32_t Aux3  = 0xFF8A3D;   // 2026-12-23: orange, dotted (a third)
 constexpr uint32_t Hum   = 0x40D0D0;   // cyan
 constexpr uint32_t Cloud = 0xB0B0B0;   // grey, dashed
+constexpr uint32_t Wind  = 0x7FE0B0;   // 2026-12-27: mint
+constexpr uint32_t Press = 0xC8A06E;   // 2026-12-27: tan, dashed
+constexpr uint32_t Alt   = 0xF2E6A0;   // 2026-12-27: pale gold, dashed: where the tube points
 }  // namespace colour
+
+// ── 2026-12-27: what is moving, beside each reading ───────────────────
+// The owner: "The idea is to show how these different items all impact
+// focus and the focus needing to change ... the more stability in the data
+// the more stable our focus." Each cause of a focus change gets its rate
+// over the last half hour, a least-squares slope over the kept points, and
+// a word: "steady" below the rate that moves focus, the rate above it.
+namespace drift {
+constexpr int64_t kWindowMs = 30 * 60000;   // the last half hour
+constexpr int64_t kMinSpanMs = 10 * 60000;  // at least ten minutes of it
+constexpr size_t  kMinPts = 4;
+// Per hour, at or above which a factor counts as changing.
+constexpr double kTempC   = 1.0;    // a degree C an hour (1.8 F): about what moves an SCT's focus
+constexpr double kHumPct  = 5.0;
+constexpr double kCloud   = 20.0;
+constexpr double kWindMs  = 2.0;    // about 4.5 mph an hour
+constexpr double kPressHpa = 1.0;
+constexpr double kAltDeg  = 10.0;   // the tube tilting: the mirror's load shifts
+
+// Slope per hour of field over the last half hour; NaN when too little.
+template <class Get>
+inline double PerHour(const std::deque<focusenv::Sample>& pts, Get get) {
+    if (pts.size() < kMinPts) return NAN;
+    const int64_t tEnd = pts.back().unixMs;
+    double n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    int64_t tFirst = tEnd;
+    for (auto it = pts.rbegin(); it != pts.rend() && tEnd - it->unixMs <= kWindowMs; ++it) {
+        const double v = get(*it);
+        if (!std::isfinite(v)) continue;
+        const double x = (double)(it->unixMs - tEnd) / 3600000.0;
+        n += 1; sx += x; sy += v; sxx += x * x; sxy += x * v;
+        tFirst = it->unixMs;
+    }
+    if (n < (double)kMinPts || tEnd - tFirst < kMinSpanMs) return NAN;
+    const double den = n * sxx - sx * sx;
+    if (den <= 0) return NAN;
+    return (n * sxy - sx * sy) / den;
+}
+
+// The word or the rate for one series.
+inline void Mark(Series& s, double perHour, double threshold, const std::wstring& rateText) {
+    if (!std::isfinite(perHour)) return;
+    s.changing = std::fabs(perHour) >= threshold;
+    s.rate = s.changing ? rateText : std::wstring(L"steady");
+}
+inline std::wstring Signed(double v, const wchar_t* unit, int decimals = 0) {
+    wchar_t b[48];
+    double r = std::round(v * std::pow(10.0, decimals)) / std::pow(10.0, decimals);
+    if (r == 0.0) r = 0.0;
+    std::swprintf(b, 48, L"%+.*f%ls/h", decimals, r, unit);
+    return b;
+}
+}  // namespace drift
 
 struct Panel {
     std::vector<Line> lines;   // above the lanes
@@ -352,6 +415,17 @@ inline Panel BuildPanel(const focusenv::History& hist, size_t maxPts = 240) {
         const double sp = nowOf(&focusenv::Sample::sharpPct);
         if (std::isfinite(sp)) std::swprintf(b, 64, L"%.0f%%", sp); else std::swprintf(b, 64, L"--");
         add(p.focus, L"SHARP", b, colour::Sharp, Stroke::Dot, 1.4f, &focusenv::Sample::sharpPct, rs);
+        // 2026-12-27: where the tube points, 0-90 degrees: as it tilts the
+        // mirror's load moves, and so can the focus.
+        {
+            const double al = nowOf(&focusenv::Sample::altDeg);
+            if (std::isfinite(al)) std::swprintf(b, 64, L"%.0f°", al); else std::swprintf(b, 64, L"--");
+            add(p.focus, L"ALT", b, colour::Alt, Stroke::Dash, 1.4f, &focusenv::Sample::altDeg, focusenv::Range{0.0, 90.0});
+            if (!p.focus.series.empty() && p.focus.series.back().key == L"ALT") {
+                const double ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.altDeg; });
+                drift::Mark(p.focus.series.back(), ph, drift::kAltDeg, drift::Signed(ph, L"°"));
+            }
+        }
         for (const auto& m : hist.Markers()) {
             if (m.unixMs < t0 || m.unixMs > t1) continue;
             GraphMark gm;
@@ -393,6 +467,25 @@ inline Panel BuildPanel(const focusenv::History& hist, size_t maxPts = 240) {
         }
     }
 
+    // Each temperature's rate: the focuser's, the air's, the camera's, the
+    // dew point's and the plugged-in ones.
+    for (auto& se : p.temp.series) {
+        double ph = NAN;
+        if (se.key == L"FOC") ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.focC; });
+        else if (se.key == L"AIR") ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.airC; });
+        else if (se.key == L"CAM") ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.camC; });
+        else if (se.key == L"DEW") ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.dewC; });
+        else {
+            for (int a = 0; a < focusenv::kAux; ++a) {
+                if (hist.auxName[a].empty()) continue;
+                static const wchar_t* kDefault[3] = { L"AUX1", L"AUX2", L"AUX3" };
+                const std::wstring k = !hist.auxKey[a].empty() ? hist.auxKey[a] : std::wstring(kDefault[a % 3]);
+                if (k == se.key) { ph = drift::PerHour(pts, [a](const focusenv::Sample& q) { return q.aux[a]; }); break; }
+            }
+        }
+        drift::Mark(se, ph, drift::kTempC, TempRate(ph, 1));
+    }
+
     // AIR: humidity and cloud, 0-100.
     {
         const focusenv::Range r100{0.0, 100.0};
@@ -407,6 +500,48 @@ inline Panel BuildPanel(const focusenv::History& hist, size_t maxPts = 240) {
             &focusenv::Sample::humPct, r100);
         add(p.air, L"CLOUD", pct(&focusenv::Sample::cloudPct), colour::Cloud, Stroke::Dash, 1.6f,
             &focusenv::Sample::cloudPct, r100);
+        for (auto& se : p.air.series) {
+            if (se.key == L"RH") {
+                const double ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.humPct; });
+                drift::Mark(se, ph, drift::kHumPct, drift::Signed(ph, L"%"));
+            } else if (se.key == L"CLOUD") {
+                const double ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.cloudPct; });
+                drift::Mark(se, ph, drift::kCloud, drift::Signed(ph, L"%"));
+            }
+        }
+        // 2026-12-27: the weather window's wind and pressure, each on its
+        // own scale (so the lane's range no longer applies to every line):
+        // wind from 0 to its night's highest (10 mph at least), the gust
+        // beside the reading; pressure across its night, 4 hPa at least.
+        {
+            const size_t before = p.air.series.size();
+            std::vector<double> wv;
+            for (const auto& q : pts) { wv.push_back(q.windMs); wv.push_back(q.gustMs); }
+            double wmax = 4.4704;   // 10 mph
+            for (double v : wv) if (std::isfinite(v)) wmax = (std::max)(wmax, v);
+            const double wn = nowOf(&focusenv::Sample::windMs), gn = nowOf(&focusenv::Sample::gustMs);
+            if (std::isfinite(wn)) {
+                if (std::isfinite(gn) && gn > wn + 0.2) std::swprintf(b, 64, L"%.0f mph g%.0f", wn * 2.2369363, gn * 2.2369363);
+                else std::swprintf(b, 64, L"%.0f mph", wn * 2.2369363);
+            } else std::swprintf(b, 64, L"--");
+            add(p.air, L"WIND", b, colour::Wind, Stroke::Solid, 1.6f, &focusenv::Sample::windMs, focusenv::Range{0.0, wmax});
+            if (p.air.series.size() > before) {
+                const double ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.windMs; });
+                drift::Mark(p.air.series.back(), ph, drift::kWindMs, drift::Signed(ph * 2.2369363, L" mph"));
+            }
+            std::vector<double> pv;
+            for (const auto& q : pts) pv.push_back(q.pressHpa);
+            const focusenv::Range rp = focusenv::RangeOf(pv, 4.0);
+            const double pn = nowOf(&focusenv::Sample::pressHpa);
+            if (std::isfinite(pn)) std::swprintf(b, 64, L"%.0f hPa", pn); else std::swprintf(b, 64, L"--");
+            const size_t before2 = p.air.series.size();
+            add(p.air, L"PRESS", b, colour::Press, Stroke::Dash, 1.6f, &focusenv::Sample::pressHpa, rp);
+            if (p.air.series.size() > before2) {
+                const double ph = drift::PerHour(pts, [](const focusenv::Sample& q) { return q.pressHpa; });
+                drift::Mark(p.air.series.back(), ph, drift::kPressHpa, drift::Signed(ph, L" hPa", 1));
+            }
+            if (p.air.series.size() > before) p.air.range.clear();   // each line on its own scale now
+        }
     }
     return p;
 }
