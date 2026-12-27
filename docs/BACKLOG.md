@@ -256,10 +256,26 @@ frame, so CHASE never ran while the lock sat lost (0.12). The item: when
 PLANET LOCK abandons, for the centroid too near the edge or any other
 give-up, CHASE takes over at once with what the lock knew (the last frames,
 the calibration, the drift), re-centres, and hands back to the lock, without
-waiting for the planet to leave the frame or for a press. Done when the
-CHASE emulator scenarios gain one where the lock gives up at the edge and
-CHASE re-centres before the planet leaves the frame, and a clear night files
-one such hand-off on the mount.
+waiting for the planet to leave the frame or for a press. Two more give-ups from the same night (05:22 to 05:26, as reported from
+StarMachine's log, not read here) are folded in. The automatic re-lock's
+hard limit fired ("lost 3 times in 20 minutes: left to PLANET LOCK"); after
+it nothing kept Jupiter on the sensor, it drifted off the top of the full
+frame in about 3 minutes, and CHASE appeared only as a log label. And the
+"altitude motor fell behind" rule gave up at 05:23:43 while the error was
+already shrinking, 170" to 78".
+
+Done when:
+
+- after **any** give-up, the re-lock limit included, CHASE actually runs
+  (not only a label in the log) and keeps the planet on the sensor until the
+  lock takes it back or the owner stops it;
+- the "altitude motor fell behind" give-up looks at the error's trend and
+  does not fire while the error is shrinking *(proposed: over the last few
+  seconds)*;
+- the CHASE emulator scenarios gain one where the lock gives up at the edge
+  and CHASE re-centres before the planet leaves the frame, one for the
+  re-lock limit, and one replaying the shrinking error, each passing;
+- a clear night files one such hand-off on the mount.
 
 **Gated on people outside actually using RadukCapture** (not before):
 
@@ -282,7 +298,7 @@ helpers working for him, and outside people help as testers (the owner,
 | 0.10 | PL-2, FD-2 | The altitude drive slips under load after the meridian ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)): on 2026-12-27 the lock was clean for 3 hours climbing, then lost every 10 to 17 minutes after Jupiter crossed at 69°, with six runaways and four slips, azimuth steady. StarMachine's analysis reads it as the drive failing to hold the tube back on the way down; the owner's theory is the mount at its limit lifting; both kept, neither confirmed. **The owner's rig check** at the next meridian crossing on a clear night: test the balance and the altitude clutch's tension, with `[LIMITS]` logged. No guiding change until a second night confirms; full-sensor recording lets CHASE recover meanwhile | the owner, 2026-12-27 ("Add to backlog") | P1 | — | AZ: the altitude drive at its load limit *(not confirmed)* | rig, sky | — |
 | 0.11 | PL-2, FD-2 | "Altitude gear settling": detect the 0.10 limit and show it as a state, with a predicted zone, an early warning and a jump detector (thresholds below, *proposed*); in that state hold the run, keep the frame wide, and show "Altitude gear settling". No change to the guiding loop; off by default until proven | the owner, 2026-12-27: "We need to understand the limit. And if we can detect it. 'Altitude gear settling' could be a code that we have" | P1 | 0.10; thresholds confirmed on a second night from `alt_limit_20261227.txt`'s figures | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)) | bench, emu, sky | S |
 | 0.12 | PL-2, FD-2 | Lock recovery while the planet stays in the frame: after a lock loss, keep or restore the last good calibration instead of discarding it, and retry a failed calibration by itself rather than sitting in searching. On 2026-12-27 (05:12 to 05:20) two losses in a row discarded the calibration, the next one failed on azimuth lag, the app waited 2 min 20 s with no retry, and the lock came back 8 minutes after the first loss only after the owner jogged by hand; CHASE never ran because Jupiter stayed in the full frame. Linked to 0.11 (the same zone) and 0.9 (which covers the planet leaving the frame) | the owner's night of 2026-12-27, from StarMachine's log | P1 | 0.11 for the zone it runs in | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian), [1.5](HARDWARE-LIMITS.md#15-azimuth-lags-its-motor)) | bench, emu, sky | S |
-| 0.13 | PL-2, FD-2 | CHASE starts when guiding gives up, not when the planet has left the frame: the moment PLANET LOCK abandons (the centroid too near the edge, or guiding gives up), hand off to CHASE at once to re-centre, unattended. Linked to 0.11 (the zone where it happens), 0.12 (calibration kept and retried) and 0.9 (a jolt); goes into the next release, after the 2026-12-27 sky-proven build | the owner, 2026-12-27: "Chase should begin before Jupiter leaves the frame. Basically at the point the application gives up trying to track because the centoid is to near the edge is where Chase should step in" | P1 | 208.0 (CHASE) | AZ | emu, sky | S |
+| 0.13 | PL-2, FD-2 | CHASE starts when guiding gives up, not when the planet has left the frame: the moment PLANET LOCK abandons (the centroid too near the edge, or guiding gives up), hand off to CHASE at once to re-centre, unattended. That covers every give-up, including the automatic re-lock's limit ("lost 3 times in 20 minutes"), after which CHASE actually runs and keeps the planet on the sensor; and the "altitude motor fell behind" give-up checks the error's trend first, so it does not fire while the error is shrinking. Linked to 0.11 (the zone where it happens), 0.12 (calibration kept and retried) and 0.9 (a jolt); goes into the next release, after the 2026-12-27 sky-proven build | the owner, 2026-12-27: "Chase should begin before Jupiter leaves the frame. Basically at the point the application gives up trying to track because the centoid is to near the edge is where Chase should step in" | P1 | 208.0 (CHASE) | AZ | emu, sky | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | **Candidate**; the owner's order, 2026-12-26 | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
