@@ -149,6 +149,12 @@ the same way.
 the base, or balance (Inferred: the causes a lagging azimuth can have; this
 night's cause was not found).
 
+**2026-12-27, between 05:12 and 05:20 (as reported from StarMachine's log,
+not yet read here):** a calibration after two lock losses failed with
+azimuth still moving 14 s after its motor stopped, the night's first azimuth
+problem, during the altitude slips of 1.7. A hand jog cleared it (backlog
+0.12).
+
 **Workaround:** the app names the cause and what to check, says how many
 times it has happened within 30 minutes and that a retry will not fix it,
 and warns when a passing calibration saw azimuth keep moving 2 s or more
