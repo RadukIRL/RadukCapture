@@ -467,6 +467,40 @@ int main() {
         Check(r.Saw("[NUDGE] look 3"), "three looks before any move");
     }
 
+    std::printf("\n10c. Backlog 1.1: no 'focus is good' at the noise floor (PR 506's first scope test)\n");
+    {
+        // Far out on a wide, flat wing with the readout at SOFT: a zone, and
+        // two, either side change the score by under a percent. PR 506 said
+        // "focus is good" here. Now: one retry at two zones, then a verdict
+        // of unconfirmed, nothing moved, pointing to focus from far.
+        Case c; c.focusOffset = -5110; c.widthZones = 1500.0 / kZone; c.seed = 62; c.noise = 0.03; c.fineTune = true;
+        c.haveCond = true; c.cond.readout = "SOFT";
+        const Run r = Refine(c);
+        Check(r.done && !r.Saw("[NUDGE] good:") && r.Saw("[NUDGE] unconfirmed:"),
+              "far from focus, every probe the same: unconfirmed, never good", r.res.message.substr(0, 140));
+        Check(r.Saw("one more try at two zones"), "it tried once more at two zones before saying so");
+        Check(!r.res.success && r.res.verdictOnly && std::abs(r.end) <= kZone,
+              "a verdict, the mirror within a zone of where it was", "ended " + std::to_string(r.end));
+        Check(std::max(std::abs(r.lo), std::abs(r.hi)) <= 2 * kZone + 2, "the mirror never went more than two zones out",
+              "lo " + std::to_string(r.lo) + ", hi " + std::to_string(r.hi));
+        Check(r.res.message.find("Shift+click") != std::string::npos && r.res.message.find("Confidence: none") != std::string::npos,
+              "it names the readout's SOFT, points to focus from far, confidence none", r.res.message.substr(0, 200));
+        Check(r.res.confidence == "none" && r.Saw("[confidence=none]"), "the result and the telemetry row carry the confidence");
+    }
+    {
+        // At focus in steady air: when the verdict is good it stands on a
+        // probe that measured worse, so its confidence is high.
+        int good = 0, high = 0, improved = 0;
+        for (unsigned s = 40; s < 44; ++s) {
+            Case c; c.focusOffset = 0; c.seed = s; c.fineTune = true;
+            const Run r = Refine(c);
+            if (r.Saw("[NUDGE] good:")) { ++good; if (r.res.confidence == "high" && r.Saw("[confidence=high]")) ++high; }
+            if (r.Saw("[NUDGE] improved:")) ++improved;
+        }
+        Check(good + improved == 4 && high == good, "at focus: good (with confidence high) or a measured improvement, every seed",
+              std::to_string(good) + " good (" + std::to_string(high) + " high), " + std::to_string(improved) + " improved");
+    }
+
     std::printf("\n11. Tonight's 18:14:56 press, replayed: slack far larger than the 1,500-step take-up\n");
     // The owner's last move came inward (a hand step -5,000 that stopped at
     // 152052), the final way is outward, and the knob's slack is thousands

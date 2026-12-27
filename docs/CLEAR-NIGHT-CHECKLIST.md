@@ -3248,3 +3248,17 @@ the bench already showed, so the night only has to confirm it. The plan is
     the log: that is the confidence step 1.1 and 1.3 are owed, seen on
     Mars.
 
+196. **AUTO FOCUS says "good" only when it has seen focus** (phase 233.0,
+    backlog 1.1, added 2026-12-27; on the bench by `focus_confidence` and
+    `focus_refine_routine` section 10c; the two-zone retry's reach on a
+    real planet is not measured). On a planet you have focused by hand and
+    judge sharp, with PLANET LOCK at LOCKED and the live stack off, press
+    AUTO FOCUS three times, a minute apart. Note each verdict and its
+    `Confidence:` line. Pass: a *focus is good* always comes with
+    *Confidence: high*, and the log shows a probe that measured worse
+    before it (`[NUDGE] point ... worse`). Then turn the focuser 2,000
+    steps out by hand (the picture visibly soft, the readout SOFT or OUT)
+    and press AUTO FOCUS once. Pass: it never says *focus is good* there;
+    it says *not confirmed* with Shift+click advice, or it improves, and
+    the mirror ends within two zones of where you left it. Send the log
+    (`[NUDGE]` lines and their `[confidence=...]` tokens).

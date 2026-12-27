@@ -14,6 +14,7 @@ inline constexpr Row kRows[] = {
     {"176", "GoTo that is still right two hours later (pointing over time)", "Failed on the sky", true},
     {"175", "PLANET LOCK through the meridian (feed-forward sky rates)", "Failed on the sky", true},
     {"77", "AutoStakkert handoff", "Rig-tested", false},
+    {"233", "Autofocus by confidence (backlog 1.1 and 1.3, PL-3)", "Emulator-tested", true},
     {"232", "Mars readiness for the 2027 opposition (backlog 1.19): its face, small-window capture, tracking and focus on a 14\" disc", "Emulator-tested", true},
     {"231", "Feature blocks out of `RunApp` (architecture A1.2, backlog 1.11)", "Emulator-tested", true},
     {"220", "One checklist before REC (roadmap row 13 of the platform review)", "Emulator-tested", true},
