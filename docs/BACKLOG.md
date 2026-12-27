@@ -155,7 +155,7 @@ added only where nothing fits, and are marked **new**.
 
 | Order | What | Items |
 |---|---|---|
-| 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording |
+| 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording; **0.14 (new)**: a bug, the dew heater's AUTO LEVEL slider switching a MANUAL heater into AUTO and raising the current |
 | 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report; **0.9 (new)**: a jolt that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery; **0.10 (new)**: the altitude drive slipping when its rate is slow and the planet high, confirmed or ruled out on a second night ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high)), and **0.11 (new)** beside it: an "Altitude gear settling" state detected and shown; **0.12 (new)**: after a lock loss, keep or restore the last good calibration and retry a failed calibration by itself; **0.13 (new)**: CHASE steps in the moment guiding gives up near the edge, before the planet leaves the frame |
 | 3 | **Mars readiness** | **1.19 (new)**: a Mars target profile (221.0's `TargetProfile.h`), small-ROI high-rate capture, and tracking and autofocus tuned for a disc about 14 arcseconds across |
 | 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night; **1.14e (new)**: each aircraft in the flight log, so a lock loss can be matched to one |
@@ -282,6 +282,24 @@ Done when:
   re-lock limit, and one replaying the shrinking error, each passing;
 - a clear night files one such hand-off on the mount.
 
+**The dew heater bug (0.14).** The owner turned the heater down and the
+current went up. In `ControlPanel::HandleDewScroll` (`src/gui/ControlPanel.cpp`,
+checked on `master` at 13fa443), the end of every drag or key step on the
+AUTO LEVEL slider sends `AUTO` for that heater, whatever mode it was in, so a
+MANUAL heater pulled down on that slider is switched to AUTO; `Command::Auto`
+clamps the level to 1 to 10, so even the bottom position sends AUTO 1.
+`DewHeaterAux.h` notes that AUTO at aggression 0 keeps heating at about 18 W
+(seen on hardware by AlpacaBridge). StarMachine's reading of the night's log
+(`dew_overcurrent_20261227.txt`, as reported, not read here): every
+over-current warning between 05:45 and 05:46 fell in AUTO stretches, AUTO's
+lowest level draws more than MANUAL 50%, and MANUAL's scaling (percent x
+255 / 100) is right. A separate over-current at 05:33:11 came 4 seconds after
+a GoTo started, which may be a power supply the mount and heater share
+*(not confirmed)*; it is noted here, not part of the fix. Done when the
+bench test passes, the real controller's AUTO scale and draw are written
+into item 173's record, and the telemetry rows and the website's readout
+show volts, amps, the over-current flag and the reported mode.
+
 **Gated on people outside actually using RadukCapture** (not before):
 
 - the decision engine as Autorun's long-term direction;
@@ -304,6 +322,7 @@ helpers working for him, and outside people help as testers (the owner,
 | 0.11 | PL-2, FD-2 | "Altitude gear settling": detect the 0.10 limit and show it as a state, with a predicted zone, an early warning and a jump detector (thresholds below, *proposed*); in that state hold the run, keep the frame wide, and show "Altitude gear settling". No change to the guiding loop; off by default until proven | the owner, 2026-12-27: "We need to understand the limit. And if we can detect it. 'Altitude gear settling' could be a code that we have" | P1 | 0.10; thresholds confirmed on a second night from `alt_limit_20261227.txt`'s figures | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high)) | bench, emu, sky | S |
 | 0.12 | PL-2, FD-2 | Lock recovery while the planet stays in the frame: after a lock loss, keep or restore the last good calibration instead of discarding it, and retry a failed calibration by itself rather than sitting in searching. On 2026-12-27 (05:12 to 05:20) two losses in a row discarded the calibration, the next one failed on azimuth lag, the app waited 2 min 20 s with no retry, and the lock came back 8 minutes after the first loss only after the owner jogged by hand; CHASE never ran because Jupiter stayed in the full frame. Linked to 0.11 (the same zone) and 0.9 (which covers the planet leaving the frame) | the owner's night of 2026-12-27, from StarMachine's log | P1 | 0.11 for the zone it runs in | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high), [1.5](HARDWARE-LIMITS.md#15-azimuth-lags-its-motor)) | bench, emu, sky | S |
 | 0.13 | PL-2, FD-2 | CHASE starts when guiding gives up, not when the planet has left the frame: the moment PLANET LOCK abandons (the centroid too near the edge, or guiding gives up), hand off to CHASE at once to re-centre, unattended. That covers every give-up, including the automatic re-lock's limit ("lost 3 times in 20 minutes"), after which CHASE actually runs and keeps the planet on the sensor; and the "altitude motor fell behind" give-up checks the error's trend first, so it does not fire while the error is shrinking. Linked to 0.11 (the zone where it happens), 0.12 (calibration kept and retried) and 0.9 (a jolt); goes into the next release, after the 2026-12-27 sky-proven build | the owner, 2026-12-27: "Chase should begin before Jupiter leaves the frame. Basically at the point the application gives up trying to track because the centoid is to near the edge is where Chase should step in" | P1 | 208.0 (CHASE) | AZ | emu, sky | S |
+| 0.14 | FD-2 | **Bug:** releasing the dew heater's AUTO LEVEL slider always sends AUTO, so pulling it down switches a MANUAL heater into AUTO, which draws more (`HandleDewScroll` in `src/gui/ControlPanel.cpp`; checked on `master`). Fix: the slider only stores its value unless that heater is already in AUTO; verify AUTO's scale direction and draw on the real controller (the protocol is UNVERIFIED, item 173); log the controller's volts, amps, over-current flag and reported state to telemetry and show them on the website (2.23); a test that releasing the AUTO slider on a MANUAL heater sends no AUTO | the owner, 2026-12-27: "When I turned down the settings it turned up the amps" | P0, next release | — | — | bench, rig | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | **Candidate**; the owner's order, 2026-12-26 | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
