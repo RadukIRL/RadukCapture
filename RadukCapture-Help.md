@@ -1809,9 +1809,17 @@ night):
 
 | Plot | Lines | Range on the left |
 |---|---|---|
-| Focus | **FOCUS** (blue), the focuser's position; **SHARP** (violet, dotted), the live sharpness on its own scale | Lowest to highest position, never narrower than 200 steps |
+| Focus | **FOCUS** (blue), the focuser's position; **SHARP** (violet, dotted), the live sharpness on its own scale; **ALT** (pale gold, dashed), the mount's altitude, 0 to 90°, because the tube's tilt shifts the mirror's load | Lowest to highest position, never narrower than 200 steps |
 | Temperature | **FOC** focuser (amber), **AIR** (white), **CAM** camera sensor (green), **DEW** dew point (blue, dashed), and a plugged-in sensor (pink, dotted) when one is set up | Lowest to highest, in the unit chosen in Settings, never narrower than 2°C so a steady night reads flat |
-| Air | **RH** humidity (cyan), **CLOUD** (grey, dashed) | 0-100% |
+| Air | **RH** humidity (cyan), **CLOUD** (grey, dashed), and from the weather window (`Shift+W`) **WIND** (mint, with the gust beside the reading) and **PRESS** sea-level pressure (tan, dashed) | 0-100% for RH and cloud; wind from 0 to the night's highest (10 mph at least), pressure across the night (4 hPa at least), so the range is left off once they show |
+
+The Telemetry window's first scene, and the live page's copy of it, say
+beside each cause of a focus change how it has moved over the last half
+hour: **steady**, or its rate an hour when it moves enough to shift the
+focus (a temperature 1°C an hour or more, humidity 5%, cloud 20%, wind
+2 m/s, pressure 1 hPa, the altitude 10°). The more of them read steady,
+the longer the focus holds. With less than ten minutes of a line there is
+no word yet.
 
 A tick runs down each plot where an autofocus ran (amber if the run was
 not trusted, dim for a keeper move), so a FOCUS line that climbs or

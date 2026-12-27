@@ -236,6 +236,8 @@ struct Row {
     const std::vector<float>* y = nullptr;   // 0..1, NaN a gap
     float z = 0.0f;
     int lane = 0;
+    std::wstring rate;               // 2026-12-27: "steady" or "-2.1°F/h" (fh::Series::rate)
+    bool changing = false;
 };
 
 struct RibbonGeom {
@@ -328,6 +330,7 @@ inline Out DrawRibbons(Canvas& c, const Data& d, double tSec, const View& v, con
             if (s.Finite() < 2) continue;
             Row r;
             r.key = s.key; r.now = s.now; r.rgb = s.rgb; r.stroke = s.stroke;
+            r.rate = s.rate; r.changing = s.changing;
             r.x = &p.x; r.y = &s.y; r.z = z; r.lane = li;
             rows.push_back(r);
             z += ROW;
@@ -399,7 +402,12 @@ inline Out DrawRibbons(Canvas& c, const Data& d, double tSec, const View& v, con
         o.labels.push_back({ x, y - st.textH * 1.25f, head, look::Dim, 1.0f, Align::Left, Size::Small });
         for (const auto& r : rows) {
             if (r.lane != lz.first) continue;
-            o.labels.push_back({ x, y, r.key + L"  " + r.now, r.rgb, 1.0f, Align::Left, Size::Body });
+            // 2026-12-27: what is moving beside each reading (core/FocusHud.h
+            // drift): "steady", or the rate an hour when it moves enough to
+            // shift focus, so a drift shows before the focus goes soft.
+            std::wstring t = r.key + L"  " + r.now;
+            if (!r.rate.empty()) t += L"  " + r.rate;
+            o.labels.push_back({ x, y, t, r.rgb, 1.0f, Align::Left, Size::Body });
             y += st.textH * 1.05f;
         }
     }
@@ -735,8 +743,8 @@ inline Out DrawSharpness(Canvas& c, const Data& d, double tSec, const View& v, c
     std::vector<Row> rows;
     bool haveSee = false;
     for (float a : ey) if (std::isfinite(a)) { haveSee = true; break; }
-    if (haveSee) rows.push_back({ L"SEEING", eb, 0x40D0D0, fh::Stroke::Solid, &xs, &ey, -0.5f, 1 });
-    rows.push_back({ L"SHARP", sb, fh::colour::Sharp, fh::Stroke::Solid, &xs, &sy, haveSee ? 0.5f : 0.0f, 0 });
+    if (haveSee) rows.push_back({ L"SEEING", eb, 0x40D0D0, fh::Stroke::Solid, &xs, &ey, -0.5f, 1, {}, false });
+    rows.push_back({ L"SHARP", sb, fh::colour::Sharp, fh::Stroke::Solid, &xs, &sy, haveSee ? 0.5f : 0.0f, 0, {}, false });
 
     RibbonGeom g;
     g.halfW = 4.0f;
