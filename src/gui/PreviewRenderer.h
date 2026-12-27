@@ -615,9 +615,9 @@ public:
     // it is in the field or will cross it, plain for a near miss. Empty to
     // hide. First of the measurements, so it is the last to give way.
     void SetAircraftText(const wchar_t* s, bool crossing) { m_aircraftText = s ? s : L""; m_aircraftCrossing = crossing; }
-    // 2026-12-27: the live badge (net/LivePublisher.h MakeLiveBadge), first of
-    // the readouts so it is kept longest: a red light while the live page is
-    // live, a grey one while it is not.
+    // 2026-12-27: the live badge (net/LivePublisher.h MakeLiveBadge), at the
+    // foot of the image, centred: a red light while the live page is live, a
+    // grey one while it is not.
     void SetLiveBadge(bool live, const std::wstring& text) { m_liveBadgeOn = live; m_liveBadgeText = text; }
     // Phase 174.7, moved by 174.10: the Focus and temperature window's figures,
     // drawn in the lower-right panel.
@@ -731,6 +731,7 @@ private:
     void DrawPixelReadout(float px, float pw, float ph);
     void DrawViewReadouts(float px, float pw);               // phase 207.0c
     float TextW(IDWriteTextFormat* f, const std::wstring& t);   // 207.0c: cached width
+    void  DrawLiveBadge(float px, float pw, float ph);           // 2026-12-27
     std::unordered_map<std::wstring, float> m_widthCache;   // 207.0c
     std::wstring m_readoutReport;                            // 207.0c: for the [VIEW] line
     void DrawDirectionRose(float px, float pw, float ph);
