@@ -36,6 +36,7 @@
 #include "DiskBudget.h"
 #include "DiskGuard.h"
 #include "FocusVerdict.h"
+#include "DiscWindow.h"      // phase 232.1: the frame a disc needs
 #include "FrameAnalyzer.h"
 #include "RecordingCap.h"
 
@@ -64,6 +65,7 @@ struct In {
     bool  targetFound = false;
     bool  faint      = false;       // a deep sky or NEO profile: a live frame may well show nothing
     float targetFramePct = 0;       // the target's share of the frame
+    double plateArcsecPx = 0;       // phase 232.1: the rig's scale, to name the frame a small disc needs; 0 = not known
     float cx = 0, cy = 0;           // its centre, px
     int   w = 0, h = 0;             // the recording's box, px
     float highlightDN = 0;          // the target's (or the filled frame's) highlight, 0-255
@@ -161,7 +163,20 @@ inline Item FrameItem(const In& in) {
         i.text = b;
         return i;
     }
-    if (in.w > kSmallBoxW && shortSide > kRoomyRatio * dia) {
+    // Phase 232.1 (backlog 1.19): with the scale known, name the toolbar
+    // frame the disc needs (DiscWindow.h) when it is smaller than this
+    // one. Mars at opposition is 68 px: 480 x 360 holds it with room, and
+    // its fewer rows run faster than 640 x 480 at Mars's short exposures.
+    if (in.plateArcsecPx > 0.0) {
+        const WindowPick wp = WindowForDisc(dia, in.plateArcsecPx);
+        if (wp.valid && wp.fitsLargest && wp.w < in.w && wp.h < in.h) {
+            i.state = State::Note;
+            std::snprintf(b, sizeof(b), "%d x %d around a target about %.0f px across: %d x %d holds it with %.0f\" each side and runs faster",
+                          in.w, in.h, dia, wp.w, wp.h, wp.spareArcsec);
+            i.text = b;
+            return i;
+        }
+    } else if (in.w > kSmallBoxW && shortSide > kRoomyRatio * dia) {
         i.state = State::Note;
         std::snprintf(b, sizeof(b), "%d x %d around a target about %.0f px across: a smaller frame would run faster", in.w, in.h, dia);
         i.text = b;

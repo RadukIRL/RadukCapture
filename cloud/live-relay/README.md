@@ -46,3 +46,45 @@ The publisher (RadukCapture, off at every start) needs two things:
 ```
 npm ci && npm test
 ```
+
+## The Telemetry deck on the live page (2026-12-27)
+
+While the live view is on, StarMachine also posts the Telemetry deck's feed
+to `/telemetry` every 5 seconds (same token): only what is new, about 5 KB,
+the first reading after the live view turns on the whole night (a few
+hundred KB, once). The relay keeps the history with the app's caps
+(`FEED_CAPS`); a reading that builds on one it does not hold (after a
+restart) is answered 409 and the app sends the whole night again. While
+someone is watching, the relay draws it with the app's own deck code (`deck/render.cpp`,
+compiled in the Docker build from `deck/core`, which is `src/core` file for
+file) and sends viewers the picture with its words; the live page puts the
+words over it. Nothing is drawn while nobody watches.
+
+- `deck/core` is a copy: refresh it with `python tools/deck_sync.py` from the
+  repository root, never by hand. CI fails when it differs from `src/core`.
+- The site line under the deck comes from rig.ini `LiveSiteName`,
+  `LiveSiteLatDeg`, `LiveSiteLonDeg`, `LiveSiteElevM` and `LiveSiteBortle`.
+  The relay passes on only those keys, latitude and longitude rounded to two
+  decimal places.
+- Settings (environment, all optional): `TELEMETRY_MAX_BYTES` (1 MB, for the first reading),
+  `MIN_TELEMETRY_MS` (2000), `DECK_FRESH_MS` (60000: an older reading is not
+  shown), `DECK_WIDTH`/`DECK_HEIGHT` (1600x900), `DECK_QUALITY` (80).
+- Tests: `npm test` here; the last test builds the renderer with `g++` when
+  one is installed and draws the sample night whole and in two readings
+  (`test/fixtures/full.json`, `a.json`, `b.json`, written by
+  `tests/telemetry_deck.cpp --feed`), and checks both draw the same deck.
+
+## Who watched (2026-12-27)
+
+The relay counts each night's visits (sockets taken), distinct visitors and
+peak (most watching at once, with the time). A night starts with the first
+picture after `CAPTURED_FOR_MS` (10 minutes) without one. Every picture's
+answer carries them to StarMachine (`X-Viewers`, `X-Viewer-Visits`,
+`X-Viewer-Visitors`, `X-Viewer-Peak`), which logs them every minute and sums
+the session up when the live view turns off. `/status.json` shows
+`tonight` and `sinceStart`. They are kept in memory only, and Cloud Run
+stops an idle relay (`--min-instances 0`), so the record that lasts is the
+app's log and the relay's own log lines: `viewer joined`, `viewer left`,
+`night started`, `night ended` (Cloud Run, live-relay, Logs). Addresses are
+kept only as a salted hash, never logged, never shown. `/public-status.json`
+still says only whether the view is live.

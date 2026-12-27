@@ -87,6 +87,8 @@
 #include "net/PreviewStreamer.h"
 #include "net/LivePublisher.h"
 #include "net/LiveRelayTransport.h"
+#include "net/LiveTelemetry.h"      // 2026-12-27: the deck on the live page
+#include "core/DeckJson.h"
 #include "net/LeobenClient.h"     // weather and sky from Leoben, on the home network
 #include "net/FlightClient.h"     // phase 204.0: aircraft near the site, direct (never Leoben)
 #include "core/SiteWeather.h"     // phase 165.2: the weather fetched here, or Leoben's
@@ -140,6 +142,7 @@
 #include "core/PhemuDesk.h"       // phase 141.0: Galilean mutual events
 #include "core/JupiterDesk.h"     // phase 137: moon and shadow transits, the Red Spot
 #include "sky/JupiterPlan.h"      // phase 144: what is on the disc, for Autorun and the assistant
+#include "sky/MarsFace.h"         // backlog 1.19: which face of Mars is turned to us
 #include "core/GrsDesk.h"          // phase 225: the Red Spot measurement database (JUPOS)
 #include "sky/JupiterTimeline.h"  // phase 225: the Red Spot, the moons and the mutual events in one list
 #include "core/AfReadiness.h"     // phase 139.3
@@ -887,6 +890,16 @@ static void EmuApplyApparentSize(raduk::core::ASICamera* cam) {
     } else {
         cam->SetPlanetPhase(0.0f, 90.0f);
     }
+    // Backlog 1.19: and the face of Mars the sky shows tonight, so the
+    // emulator's markings and cap are where the object panel says.
+    if (resolved == std::string("Mars")) {
+        const auto mf = raduk::sky::mars::FaceAt(jd);
+        if (mf.valid) {
+            cam->SetMarsFace((float)mf.cmDeg, (float)mf.latDeg, (float)mf.polePADeg);
+            Log("[EMU] Mars central meridian %.1f W, sub-Earth latitude %+.1f, north pole at PA %.1f\n",
+                mf.cmDeg, mf.latDeg, mf.polePADeg);
+        }
+    }
     if (resolved == std::string("Moon")) {
         double mra = 0.0, mdec = 0.0, phase = 0.0;
         raduk::sky::MoonRADec(jd, mra, mdec, phase);
@@ -924,6 +937,12 @@ static void ApplyProfile(const TargetProfile& p,
         if (!warn.empty()) {
             Log("[PROFILE] %s\n", warn.c_str());
             slog.Profile("%s", warn.c_str());
+        }
+        // Phase 232.1: and the gain, outside the target's range.
+        const std::string gwarn = p.GainWarning();
+        if (!gwarn.empty()) {
+            Log("[PROFILE] %s\n", gwarn.c_str());
+            slog.Profile("%s", gwarn.c_str());
         }
     }
     if (hooks.setAERails) hooks.setAERails(p);
@@ -5649,6 +5668,20 @@ static int RunApp(bool useEmulator) {
     raduk::net::LivePublisher      livePublisher;
     raduk::net::LiveRelayTransport liveTransport;
     long long                      liveDropBase = 0;
+    uint64_t                       liveFailSeen = 0;      // failures already told
+    auto                           liveCountersAt = std::chrono::steady_clock::now();
+    raduk::net::ViewerTally        liveViewers;              // who watched this session
+    auto                           liveViewersAt = std::chrono::steady_clock::now();
+    int                            liveStatusTold = -1;   // the status last told
+    auto                           liveTelAt = std::chrono::steady_clock::now();   // the last deck reading
+    // The deck's feed (core/DeckJson.h): what the relay is known to hold
+    // (liveFeedSent), the reading in flight and where it would leave the
+    // cursor (liveFeedPending), and the publisher's counts when it was
+    // offered, to tell when it finished and whether it was taken.
+    raduk::core::deckjson::FeedCursor liveFeedSent, liveFeedPending;
+    uint64_t                       liveFeedSeq = 0;
+    bool                           liveFeedInFlight = false;
+    uint64_t                       liveFeedDoneAt = 0, liveFeedOkAt = 0;
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
         raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
@@ -5661,9 +5694,15 @@ static int RunApp(bool useEmulator) {
         if (!livePublisher.Active()) return;
         livePublisher.Stop();
         liveTransport.Close();
-        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, last viewers %d\n", why,
+        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, last viewers %d; "
+            "telemetry %llu sent, %llu failed\n", why,
             (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
-            (unsigned long long)livePublisher.Failed(), livePublisher.Viewers());
+            (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
+            livePublisher.LastStatus(), livePublisher.Viewers(),
+            (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed());
+        // Who watched this session (the owner, 2026-12-27).
+        liveViewers.Observe(livePublisher.Counts(), (int64_t)std::time(nullptr));
+        Log("%s", raduk::net::ViewerSummaryLine(liveViewers).c_str());
     };
     window.SetLiveViewHandler([&]() {
         if (livePublisher.Active()) {
@@ -5687,8 +5726,18 @@ static int RunApp(bool useEmulator) {
             return;
         }
         liveDropBase = liveDropsNow();
-        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
-            return liveTransport.Post(j, v);
+        liveFailSeen = 0;
+        liveStatusTold = -1;
+        liveCountersAt = std::chrono::steady_clock::now();
+        liveTelAt = std::chrono::steady_clock::now() - std::chrono::seconds(10);   // the first reading at once
+        liveFeedSent = {};          // the first reading is the whole night
+        liveFeedInFlight = false;
+        liveViewers = {};
+        liveViewersAt = std::chrono::steady_clock::now();
+        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, raduk::net::RelayCounts& c) {
+            return liveTransport.Post(j, c);
+        }, [&liveTransport](const std::string& json) {
+            return liveTransport.PostTelemetry(json);
         });
         Log("[LIVE] on: one picture a second to the relay; Ctrl+Shift+L turns it off\n");
         notifBar.NotifyInfo(L"Live view on: sharing this picture once a second. "
@@ -9468,6 +9517,7 @@ static int RunApp(bool useEmulator) {
         in.frameValid  = cam.IsOpen() && lastAnalysis.valid;
         in.targetFound = lastAnalysis.targetFound;
         in.targetFramePct = lastAnalysis.targetFramePct;
+        in.plateArcsecPx  = rig.plateScaleArcsecPx;   // phase 232.1: names the frame a small disc needs
         in.cx = lastAnalysis.centroidX; in.cy = lastAnalysis.centroidY;
         in.w  = in.frameValid ? (int)lastAnalysis.width : roiWidth;
         in.h  = in.frameValid ? (int)lastAnalysis.height : roiHeight;
@@ -15075,6 +15125,108 @@ static int RunApp(bool useEmulator) {
                                     L"Ctrl+Shift+L turns it back on.");
             }
             liveDropBase = drops;
+            // Say why publishing fails, once each time the reason changes,
+            // in the log and on screen, and when it starts working.
+            const uint64_t failed = livePublisher.Failed();
+            const int status = livePublisher.LastStatus();
+            if (livePublisher.Active() && status != liveStatusTold &&
+                ((failed > liveFailSeen) || (status >= 200 && status < 300))) {
+                const std::string what = raduk::net::DescribePublishStatus(status, liveTransport.LastError());
+                Log("[LIVE] relay status %d: %s\n", status, what.c_str());
+                if (status >= 200 && status < 300)
+                    notifBar.NotifyInfo(L"Live view: the relay is taking pictures.");
+                else
+                    notifBar.NotifyWarn(L"Live view: " + std::wstring(what.begin(), what.end()) +
+                                        L". It keeps trying; Ctrl+Shift+L turns it off.");
+                liveStatusTold = status;
+                liveFailSeen = failed;
+            }
+            // Who is watching, from the relay's answers: the peak and when as
+            // they happen, and a line in the night's log every minute
+            // (the owner, 2026-12-27: "Add it after 507").
+            {
+                const raduk::net::RelayCounts vc = livePublisher.Counts();
+                liveViewers.Observe(vc, (int64_t)std::time(nullptr));
+                if (std::chrono::steady_clock::now() - liveViewersAt >= std::chrono::minutes(1)) {
+                    liveViewersAt = std::chrono::steady_clock::now();
+                    Log("%s", raduk::net::ViewerMinuteLine(vc, liveViewers).c_str());
+                }
+            }
+            // The counters every 5 minutes while it runs, for the night's log.
+            if (std::chrono::steady_clock::now() - liveCountersAt >= std::chrono::minutes(5)) {
+                liveCountersAt = std::chrono::steady_clock::now();
+                Log("[LIVE] counters: %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, viewers %d; "
+                    "telemetry %llu sent, %llu failed, %llu dropped\n",
+                    (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
+                    (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
+                    livePublisher.LastStatus(), livePublisher.Viewers(),
+                    (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed(),
+                    (unsigned long long)livePublisher.TelemetryDropped());
+            }
+            // 2026-12-27: the Telemetry deck's feed every 5 seconds, for the
+            // live page's copy of the deck (the owner: "Recreate the same
+            // telemetry panels"), only what is new since the last reading the
+            // relay took (about 5 KB; the first is the whole night), and the
+            // site line from rig.ini's public LiveSite* values. Built here,
+            // sent on the publisher's thread. One reading at a time: a new one
+            // waits until the last has its answer, so none is lost.
+            if (liveFeedInFlight) {
+                const uint64_t done = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
+                                      livePublisher.TelemetryDropped();
+                if (done > liveFeedDoneAt) {
+                    // Taken: the relay holds it. Anything else (refused, no
+                    // answer, dropped, 409 because the relay lost its copy):
+                    // the next reading is the whole night again.
+                    liveFeedSent = livePublisher.TelemetrySent() > liveFeedOkAt ? liveFeedPending
+                                                                               : raduk::core::deckjson::FeedCursor{};
+                    liveFeedInFlight = false;
+                }
+            }
+            if (livePublisher.Active() && !liveFeedInFlight &&
+                std::chrono::steady_clock::now() - liveTelAt >= std::chrono::seconds(5)) {
+                liveTelAt = std::chrono::steady_clock::now();
+                const auto& rc = RigConfig::Get();
+                raduk::net::LiveSite site;
+                site.name = rc.liveSiteName;
+                site.latDeg = rc.liveSiteLatDeg;
+                site.lonDeg = rc.liveSiteLonDeg;
+                site.elevM = rc.liveSiteElevM;
+                site.bortle = rc.liveSiteBortle;
+                const auto snap = deck.Snapshot();
+                const std::string feed = raduk::core::deckjson::FeedJson(
+                    tempWindow.HistoryCopy(), raduk::core::CurrentTempUnit(), snap.data,
+                    snap.secSeq, snap.histSeq, liveFeedSent, liveFeedPending,
+                    raduk::core::deckscene::SkyYawFor(raduk::core::deckscene::SkyStandBearing(
+                        rc.deckSkyBearingDeg, rc.observerBearingDeg)));
+                liveFeedPending.seq = ++liveFeedSeq;
+                liveFeedDoneAt = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
+                                 livePublisher.TelemetryDropped();
+                liveFeedOkAt = livePublisher.TelemetrySent();
+                liveFeedInFlight = true;
+                // The viewer's status strip for the page's strip under the
+                // picture (2026-12-27, the owner: "the viewer on the website
+                // should be just like the viewer on my monitor"). The page has
+                // no dock or panel, so the strip carries the frame rate, the
+                // focuser and the temperatures that those carry here.
+                auto stripIn = statusBar.Inputs();
+                stripIn.dockFps = false; stripIn.panelFocus = false; stripIn.panelTemps = false;
+                const uint32_t toneRgb[6] = { Theme::TEXT, Theme::ACCENT, Theme::TEXT_DIM,
+                                              Theme::GREEN, Theme::AMBER, Theme::RED };
+                livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
+                    (int64_t)std::time(nullptr), site, liveFeedPending.seq,
+                    liveFeedSent.valid ? liveFeedSent.seq : 0, feed,
+                    raduk::core::statusline::ToJson(raduk::core::statusline::Build(stripIn), toneRgb)));
+            }
+        }
+        {   // The status strip's SHARING field: hidden while the live view is off.
+            const auto li = raduk::net::MakeLiveIndicator(livePublisher.Active(), livePublisher.LastStatus(),
+                                                          livePublisher.Sent(), livePublisher.Viewers());
+            statusBar.SetLiveView(li.text, li.light);
+            // 2026-12-27: and the viewer's live badge, always shown: red while
+            // the live page is live, grey while it is not.
+            const auto lb = raduk::net::MakeLiveBadge(livePublisher.Active(), livePublisher.LastStatus(),
+                                                      livePublisher.Sent(), livePublisher.Viewers());
+            preview.SetLiveBadge(lb.live, lb.text);
         }
 
         // ── COLLIMATE (phase 187.1) ───────────────────────────

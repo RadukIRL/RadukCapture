@@ -251,7 +251,9 @@ public:
                                                                    a->histB.data(), a->clipPct, a->clipR, a->clipG, a->clipB));
             core::deckscene::KeepNewest(m_data.hist, 60);
             m_ver[core::decklayout::Waterfall]++;
+            ++m_histSeq;
         }
+        ++m_secSeq;
         m_data.sharp.push_back(a && a->valid ? a->sharpnessPct : NAN);
         m_data.seeing.push_back(std::isfinite(seeingArcsec) ? (float)seeingArcsec : NAN);
         core::deckscene::KeepNewest(m_data.sharp, 600);
@@ -262,6 +264,25 @@ public:
         m_data.seriesEndMs = NowMs();
         m_ver[core::decklayout::Sharpness]++;
         m_ver[core::decklayout::Capture]++;
+    }
+
+    // 2026-12-27: what the deck draws from, now, for the live page (the
+    // owner: "Recreate the same telemetry panels"). core/DeckJson.h turns
+    // it into the reading the relay draws with this same scene code.
+    // secSeq and histSeq count the seconds pushed and the histogram rows
+    // kept, so the live view sends only what is new.
+    struct Snap { core::deckscene::Data data; uint64_t secSeq = 0, histSeq = 0; };
+    Snap Snapshot() const {
+        Snap s;
+        {
+            std::lock_guard<std::mutex> lk(m_dataMx);
+            s.data = m_data;
+            s.secSeq = m_secSeq;
+            s.histSeq = m_histSeq;
+        }
+        s.data.nowMs = NowMs();
+        s.data.offsetMin = LocalOffsetMin(s.data.nowMs);
+        return s;
     }
 
     bool IsFullscreen() const { return m_fullscreen; }
@@ -815,7 +836,8 @@ private:
     bool                  m_drawnNight = false;   // the draw thread's own
 
     // What it is fed.
-    std::mutex                     m_dataMx;
+    mutable std::mutex             m_dataMx;
+    uint64_t                       m_secSeq = 0, m_histSeq = 0;   // 2026-12-27: for the live view's feed
     core::deckscene::Data          m_data;
     uint64_t                       m_ver[kScenes] = {};
     core::deckbudget::Settings     m_budgetSettings;

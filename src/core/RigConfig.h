@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
+#include <limits>
 #include "CoreLog.h"
 #include "IniKeep.h"   // 2026-12-06: a hand edit is not overwritten
 #include "CacheGuard.h"   // phase 210.0
@@ -608,6 +609,19 @@ struct RigConfig {
     // is in Windows Credential Manager (RadukCapture/LiveView/relay),
     // never here. Empty = the live view cannot be turned on.
     std::string livePublishUrl;
+
+    // The site as the live page shows it (2026-12-27). Hand-set, never
+    // written by Save(), and never taken from SiteLatDeg/SiteLonDeg: these
+    // are public values the owner chooses, such as a town's center.
+    //   LiveSiteName=<town, state>
+    //   LiveSiteLatDeg=<deg, +N>   LiveSiteLonDeg=<deg, +E>
+    //   LiveSiteElevM=<metres>     LiveSiteBortle=<1..9>
+    // Empty name = the panel shows no site. See net/LiveTelemetry.h.
+    std::string liveSiteName;
+    double      liveSiteLatDeg = std::numeric_limits<double>::quiet_NaN();
+    double      liveSiteLonDeg = std::numeric_limits<double>::quiet_NaN();
+    double      liveSiteElevM  = std::numeric_limits<double>::quiet_NaN();
+    int         liveSiteBortle = 0;
 
     // Phase 165.2: where the weather comes from. internal = RadukCapture
     // fetches it itself (Open-Meteo, 7Timer, NWS; through the Offline
@@ -1313,6 +1327,11 @@ private:
         cfg.leobenUrl   = rs("LeobenUrl", "");
         cfg.leobenToken = rs("LeobenToken", "");
         cfg.livePublishUrl = rs("LivePublishUrl", "");
+        cfg.liveSiteName   = rs("LiveSiteName", "");
+        cfg.liveSiteLatDeg = rf("LiveSiteLatDeg", cfg.liveSiteLatDeg);
+        cfg.liveSiteLonDeg = rf("LiveSiteLonDeg", cfg.liveSiteLonDeg);
+        cfg.liveSiteElevM  = rf("LiveSiteElevM", cfg.liveSiteElevM);
+        cfg.liveSiteBortle = (int)rf("LiveSiteBortle", 0);
         cfg.weatherSource = rs("WeatherSource", "");
         cfg.skyHorizon    = rs("SkyHorizon", "");
         cfg.skySlewAltMax = rs("SkySlewAltMax", "");

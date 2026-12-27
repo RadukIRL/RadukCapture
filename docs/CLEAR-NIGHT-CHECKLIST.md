@@ -3201,3 +3201,50 @@ the bench already showed, so the night only has to confirm it. The plan is
     mirrored) and set `GrsImageMirrored` to match. Then run it again with
     `--write` and restart the app: the log's `[GRS]` line names "your own
     stacks" in the fit's source.
+
+193. **Mars shows the face the object panel says** (phase 232.0, backlog
+    1.19, added 2026-12-27; on the bench by `mars_face` against JPL
+    Horizons and `mars_surface`, not yet against the sky). On any night
+    with Mars up, GoTo Mars and open the object panel (`Shift+I`). Note
+    its CENTRAL MERIDIAN, TILT and IN VIEW lines and the time. Look at the
+    live preview (or a quick stack of a short run). Pass: the cap is at
+    the pole TILT names (the north one around the February 2027
+    opposition), and the dark marking IN VIEW says is near the middle is
+    near the middle of the disc, the "leaving" ones toward the west limb
+    and the "coming into view" ones toward the east. Wait for the time
+    NEXT ON THE MERIDIAN gives and look again. Pass: that marking is near
+    the middle then. Note anything that sits more than a tenth of the disc
+    from where the panel put it, and send the log (`[EMU]` lines do not
+    count: this is the real camera).
+
+194. **480 x 360 holds Mars and runs faster than 640 x 480** (phase
+    232.1, backlog 1.19, added 2026-12-27; on the bench by `disc_window`
+    and `rec_checklist`; the frame rates are inferred from the camera's
+    quoted figures, not measured). On a Mars night, GoTo Mars, let PLANET
+    LOCK reach LOCKED and press `E`. Pass: the Frame line names 480 x 360,
+    or says OK if the profile is already that size. Set exposure 2.5 ms,
+    gain 250 (or let auto-exposure settle), then record 30 s at each of
+    1280 x 960, 640 x 480 and 480 x 360 (the toolbar's buttons), with the
+    lock on. Note the frame rate each run reached (`[CAPTURE]` lines, or
+    `tools\ser_record.py`), whether the planet stayed in the 480 x 360
+    frame for the whole run, and whether its histogram peak sat between
+    50 and 70% without clipping in red. Pass: 480 x 360 runs at least as
+    fast as 640 x 480, both faster than 1280 x 960, and the planet never
+    leaves the small frame. If a jolt took it out, note when (the log's
+    `[LIMITS]` let-go lines).
+
+195. **Autofocus on Mars, against your eye** (phase 232.2, backlog 1.19,
+    added 2026-12-27; on the bench by `mars_small_disc`, which shows the
+    focus measurement separates one fine step on a 68 px Mars as well as
+    on Saturn, not that autofocus finds focus on the real rig). On a Mars
+    night with steady air, focus Mars by eye first and note how it looks
+    (the cap's edge, Syrtis Major or whichever marking IN VIEW names).
+    Do not go to a focuser number from another night: the numbers drift.
+    Rack a little out by hand, then press AUTO FOCUS. Note what it said
+    (FOCUSED, SOFT, its verdict and the `[REFINE]` or nudge lines), and
+    look at the picture. Pass: it ends at least as sharp as your own focus
+    by eye, and when it says "focus is good" the picture agrees. If it
+    says good on a picture you can see is soft, note the score and send
+    the log: that is the confidence step 1.1 and 1.3 are owed, seen on
+    Mars.
+

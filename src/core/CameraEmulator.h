@@ -40,6 +40,7 @@
 #include "LunarSurface.h"
 #include "CoreLog.h"
 #include "FocusOptics.h"   // 2026-12-13: one figure for a focuser step
+#include "MarsSurface.h"   // backlog 1.19: tonight's face of Mars
 
 namespace raduk::core {
 
@@ -179,66 +180,12 @@ static const JupMoon JUP_MOONS[] = {
 };
 static const int NUM_JUP_MOONS = 4;
 
-// ── Mars, 2026-11-15 ─────────────────────────────────────────
+// ── Mars, 2026-11-15; tonight's face from backlog 1.19 ────────
 //
-// The owner asked for Mars to look like Mars, not a tinted Jupiter. A
-// handful of the classical albedo features, as soft dark patches on a
-// rotating globe, and the two polar caps. Areographic west longitude,
-// degrees; "dark" is how much a patch takes off at its centre (Hellas,
-// negative, is a bright basin). Placed from the classical maps, not
-// surveyed: the point is detail the focus metric and the eye can use,
-// at roughly the right places as Mars turns.
-struct MarsPatch { float lonW, lat, radiusDeg, dark; };
-static const MarsPatch MARS_PATCHES[] = {
-    { 290.0f,  10.0f, 14.0f,  0.55f }, // Syrtis Major
-    {   0.0f,  -5.0f, 12.0f,  0.45f }, // Sinus Meridiani
-    {  30.0f,  45.0f, 14.0f,  0.45f }, // Mare Acidalium
-    {  40.0f, -25.0f, 16.0f,  0.40f }, // Mare Erythraeum
-    {  85.0f, -27.0f,  6.0f,  0.30f }, // Solis Lacus
-    { 215.0f, -20.0f, 15.0f,  0.35f }, // Mare Cimmerium
-    { 255.0f, -20.0f, 12.0f,  0.35f }, // Mare Tyrrhenum
-    { 250.0f,  45.0f, 14.0f,  0.30f }, // Utopia
-    { 290.0f, -42.0f, 10.0f, -0.20f }, // Hellas, bright
-};
+// The globe, its markings and caps are core/MarsSurface.h, which takes
+// the central meridian, tilt and pole angle main.cpp pushes from
+// sky/MarsFace.h (SetMarsFace). Mars turns once in this many seconds.
 static const float MARS_SIDEREAL_DAY_S = 88642.66f;
-
-// One pixel of the Mars disc. (x, y) on the unit disc, y down, z
-// toward the viewer; cmDeg the central meridian. Scales the colour in
-// place, and whitens it inside the caps.
-inline void MarsSurface(float x, float y, float z, float cmDeg,
-                        float& r, float& g, float& b) {
-    const float RAD = 0.01745329f;
-    // The sub-Earth latitude, fixed: the south pole tipped 15 degrees
-    // toward us, so the south cap is in view as it often is. Tonight's
-    // real tilt is owed (it needs Mars's pole in the ephemeris).
-    const float De = -15.0f * RAD, cD = cosf(De), sD = sinf(De);
-    float sl = -y * cD + z * sD;                           // north up
-    sl = sl < -1.f ? -1.f : (sl > 1.f ? 1.f : sl);
-    const float lat = asinf(sl) / RAD;
-    const float lonW = cmDeg + atan2f(x, z * cD + y * sD) / RAD;
-    const float cl = cosf(lat * RAD);
-    float dark = 0.0f;
-    for (const MarsPatch& m : MARS_PATCHES) {
-        float dl = fmodf(lonW - m.lonW + 540.0f, 360.0f) - 180.0f;
-        dl *= cl;
-        const float dp = lat - m.lat;
-        const float d2 = (dl * dl + dp * dp) / (m.radiusDeg * m.radiusDeg);
-        if (d2 < 9.0f) dark += m.dark * expf(-d2);
-    }
-    float f = 1.0f - dark;
-    f = f < 0.45f ? 0.45f : (f > 1.10f ? 1.10f : f);
-    r *= f; g *= f; b *= f;
-    // The caps: the south one larger, as it usually is when Mars is
-    // well placed from the north. A 3-degree edge, not a hard line.
-    const float capN = (lat - 78.0f) / 3.0f, capS = (-74.0f - lat) / 3.0f;
-    const float c = (std::min)(1.0f, (std::max)(0.0f, (std::max)(capN, capS)));
-    if (c > 0.0f) {
-        const float top = (std::max)(r, (std::max)(g, b)) / f;
-        r += (top * 0.98f - r) * c;
-        g += (top * 0.96f - g) * c;
-        b += (top * 0.94f - b) * c;
-    }
-}
 
 class ASICamera : public ICamera {
 public:
@@ -845,6 +792,17 @@ public:
         m_phaseAngleDeg   = phaseAngleDeg;
         m_brightLimbPADeg = brightLimbPADeg;
     }
+    // Backlog 1.19: which face of Mars the sky shows tonight -- the central
+    // meridian (west longitude), the sub-Earth latitude and the north
+    // pole's position angle, from sky/MarsFace.h, pushed for the same
+    // reason as the size and the phase. The meridian then turns with the
+    // emulator's surface clock from where it was pushed.
+    void SetMarsFace(float cmDeg, float subEarthLatDeg, float polePADeg) {
+        // Atomics: set from the UI thread, read by the frame generator.
+        m_marsCm.store(cmDeg);
+        m_marsLat.store(subEarthLatDeg);
+        m_marsPolePA.store(polePADeg);
+    }
     float LunarPhase() const { return m_lunarPhase; }
 
     // What the renderer should actually use. One place, so the disc,
@@ -1423,7 +1381,10 @@ private:
             const float    sunX = -sinf(phA) * sinf(phPA);
             const float    sunY = -sinf(phA) * cosf(phPA);
             const float    sunZ = cosf(phA);
-            const float    marsCM = fmodf(tSurf * 360.0f / MARS_SIDEREAL_DAY_S, 360.0f);
+            raduk::core::MarsView marsView;
+            marsView.cmDeg = fmodf(m_marsCm.load() + tSurf * 360.0f / MARS_SIDEREAL_DAY_S, 360.0f);
+            marsView.latDeg = m_marsLat.load();
+            marsView.polePADeg = m_marsPolePA.load();
 
             // Main loop — LUT lookup + sqrtf only, no asinf/sinf/fmod per pixel
             //
@@ -1448,7 +1409,7 @@ private:
                         const float z = sqrtf(1.0f-r2);
                         float ld = 0.30f + 0.70f*z;
                         float cr = e.r, cg = e.g, cb = e.b;
-                        if (isMars) MarsSurface(dx, dy, z, marsCM, cr, cg, cb);
+                        if (isMars) raduk::core::MarsSurface(dx, dy, z, marsView, cr, cg, cb);
                         if (phased) {
                             // Lit by the Sun, not by the viewer: dark past
                             // the terminator, softened over its last few
@@ -2033,6 +1994,11 @@ private:
     // Phase 94.3: lunar phase fraction, 0.25 = first quarter.
     float                       m_lunarPhase       = 0.25f;
     float                       m_phaseAngleDeg    = 0.0f;    // 0 = full
+    // Backlog 1.19: tonight's face of Mars (SetMarsFace); -15 latitude
+    // until one is pushed, the tilt the globe always had before.
+    std::atomic<float>          m_marsCm{0.0f};
+    std::atomic<float>          m_marsLat{-15.0f};
+    std::atomic<float>          m_marsPolePA{0.0f};
     float                       m_brightLimbPADeg  = 90.0f;
     std::vector<int>            m_blurScratch;   // generator thread only
     std::vector<int>            m_blurRing;      // P4.4a column-tile window

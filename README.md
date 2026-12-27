@@ -290,6 +290,34 @@ processing for each, are in the **[Gallery](gallery)**.
   backup (off by default) and a warning as the database grows (206.0; not
   yet tried on the rig)
 
+### Live on your own website
+
+- **Live view, built in** (`Ctrl+Shift+L`): the picture the viewer shows, once
+  a second, to a small relay you run on Google Cloud, which passes it to
+  anyone who opens your site's live page. StarMachine sends one stream
+  however many people watch, and it connects out only: no port is opened on
+  the home router. Off at every start, and it turns itself off the moment
+  the camera or the disk drops a frame (`cloud/live-relay/README.md`)
+- **The Telemetry deck on the live page**: below the picture, visitors see
+  the same five panels as the app's Telemetry deck (focus and temperature,
+  sky and mount, histogram, sharpness and seeing, capture), drawn in the
+  cloud by the app's own deck code from a reading of about 5 KB every
+  5 seconds. CI keeps the website's panels and the app's the same
+  (`CONTRIBUTING.md`)
+- **The viewer's status strip on the live page**: under the picture, the
+  same strip as along the bottom of the viewer, from the same code: the
+  planet's name, frame rate, drops, format, mount, focuser, temperatures and
+  the clock, in the app's colours
+- **A badge on the viewer for the people around the scope**: a red light and
+  "Live on RadukCapture.com", with the viewer count, while the page is live;
+  a grey light and "no active live session on RadukCapture.com" otherwise.
+  The status strip's SHARING field gives the same viewer count, or why the
+  relay is refusing
+- **Private by design**: the publish token lives in Windows Credential
+  Manager, never in a file; pictures carry no metadata; the page's site line
+  shows only the public values you type into `rig.ini` (`LiveSite*`, such as
+  a town's center), never the mount's real coordinates
+
 ### Testing without a telescope
 
 - **Full device emulators** for the camera, mount and focuser: closed tracking
@@ -428,7 +456,7 @@ the real rig indoors, only in the emulator and bench tests, or not run at all.
 | Partly sky-proven | 3 |
 | Failed on the sky | 4 |
 | Rig-tested | 1 |
-| Emulator-tested | 72 |
+| Emulator-tested | 73 |
 | Written, untested | 29 |
 | Planned | 11 |
 
@@ -444,10 +472,11 @@ the real rig indoors, only in the emulator and bench tests, or not run at all.
 | 176 | GoTo that is still right two hours later (pointing over time) | Failed on the sky | NEW | written 10; failed at the scope 2026-12-11 |
 | 175 | PLANET LOCK through the meridian (feed-forward sky rates) | Failed on the sky | NEW | written 4; failed at the scope 2026-12-12 |
 | 77 | AutoStakkert handoff | Rig-tested |  | measured rig 1 |
+| 232 | Mars readiness for the 2027 opposition (backlog 1.19): its face, small-window capture, tracking and focus on a 14" disc | Emulator-tested | NEW | gated 3 |
 | 231 | Feature blocks out of `RunApp` (architecture A1.2, backlog 1.11) | Emulator-tested | NEW | gated 1 |
 | 220 | One checklist before REC (roadmap row 13 of the platform review) | Emulator-tested | NEW | gated 1 |
 | 216 | The Moon map as the reference: where a frame is, its angle, a place held | Emulator-tested | NEW | gated 1 |
-| 215 | Jupiter turning on the object panel, from the owner's own images, and the Red Spot's next event always on screen | Emulator-tested | NEW | gated 2 |
+| 215 | Jupiter turning on the object panel, from the owner's own images, and the Red Spot's next event always on screen | Emulator-tested | NEW | gated 1 |
 | 211 | PLANET LOCK holds the Moon, at the Moon's own rate | Emulator-tested | NEW | gated 2 |
 | 209 | POINT SOLVE: the live frame, and an answer you can see | Emulator-tested | NEW | gated 2 |
 | 208 | CHASE: the planet followed back after it leaves the frame, and LOCATE refined | Emulator-tested | NEW | gated 2 |

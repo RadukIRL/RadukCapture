@@ -1139,6 +1139,7 @@ void PreviewRenderer::RenderFrame(const raduk::core::FrameSlot* frame,
         // with no band, down the right under the tool row). None floats at
         // an edge of the image any more.
         DrawViewReadouts(px, pw);
+        DrawLiveBadge(px, pw, ph);   // 2026-12-27: at the foot of the image
 
         // Pixel Value Readout (Phase 24), now carrying the absolute
         // coordinate as well when a solve can supply one (Phase 47b).
@@ -1868,7 +1869,7 @@ float PreviewRenderer::TextW(IDWriteTextFormat* f, const std::wstring& t) {
 
 void PreviewRenderer::DrawViewReadouts(float px, float pw) {
     namespace vl = raduk::core::viewlayout;
-    struct Item { std::wstring text, shortText; ID2D1SolidColorBrush* br; };
+    struct Item { std::wstring text, shortText; ID2D1SolidColorBrush* br; ID2D1SolidColorBrush* dot = nullptr; };
     std::vector<Item> chips, measures;
     wchar_t b[128];
 
@@ -1966,12 +1967,15 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
         mf->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         mf->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         for (const auto& m : measures) {
-            const float w = TextW(mf, m.text);
+            const float lamp = m.dot ? 14.0f : 0.0f;   // the badge's light, before its words
+            const float w = TextW(mf, m.text) + lamp;
             if (x > px + ib.x && x + w > px + ib.R()) { ++row; x = px + ib.x; }
             if (row >= rows || w > ib.w) break;
             const float y = ib.y + row * RH;
+            if (m.dot)
+                m_renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 5.0f, y + RH * 0.5f), 4.5f, 4.5f), m.dot);
             m_renderTarget->DrawText(m.text.c_str(), (UINT32)m.text.size(), mf,
-                                     D2D1::RectF(x, y, x + w + 2.0f, y + RH), m.br);
+                                     D2D1::RectF(x + lamp, y, x + w + 2.0f, y + RH), m.br);
             x += w + MG;
             ++placed;
         }
@@ -1983,6 +1987,10 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
         m_hudFont->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         m_hudFont->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
         for (const auto& m : measures) {
+            if (m.dot) {   // the light just left of the right-aligned words
+                const float tw = TextW(m_hudFont, m.text);
+                m_renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px + pw - 8.0f - tw - 9.0f, y + 9.0f), 4.5f, 4.5f), m.dot);
+            }
             m_renderTarget->DrawText(m.text.c_str(), (UINT32)m.text.size(), m_hudFont,
                                      D2D1::RectF(px, y, px + pw - 8.0f, y + 18.0f), m.br);
             y += 16.0f;
@@ -1996,6 +2004,44 @@ void PreviewRenderer::DrawViewReadouts(float px, float pw) {
     if (placed < measures.size()) { swprintf(b, 128, L", %zu left out", measures.size() - placed); measReport += b; }
     const bool fits = nChips == chips.size() && placed == measures.size();
     m_readoutReport = chipReport + L", " + measReport + (fits ? L", fits" : L", DOES NOT FIT");
+}
+
+// ── 2026-12-27: the live badge ──
+// The owner: "I need an indicator on the Star Machine viewer that shows
+// 'Live on RadukCapture.com' so a person walking by could pull it up on
+// their phone And I will know that the session is live. When it's not live
+// it should say 'no active live session on RadukCapture.com' there should
+// be a red light when active and a grey light when inactive."
+// At the foot of the image, centred, on its own dark backing: the planet is
+// centred above it, and the corners are the instruments' when there is no
+// band. Not a readout in the band, so it never pushes the measurements out
+// (the band's left column is narrower than the owner's words).
+void PreviewRenderer::DrawLiveBadge(float px, float pw, float ph) {
+    if (m_liveBadgeText.empty() || !m_hudFont || !m_redBrush || !m_dimBrush || !m_textBrush) return;
+    float l = px + 8.0f, b = ph - 8.0f, r = px + pw - 8.0f;
+    if (m_hasLastRect) {   // the visible part of the image
+        l = (std::max)(l, m_lastDestRect.left + 10.0f);
+        r = (std::min)(r, m_lastDestRect.right - 10.0f);
+        b = (std::min)(b, m_lastDestRect.bottom - 10.0f);
+    }
+    if (!m_layout.dock.Empty() && m_layout.mode == raduk::core::viewlayout::Mode::DockBottom)
+        b = (std::min)(b, m_layout.dock.y - 10.0f);
+    const float tw = TextW(m_hudFont, m_liveBadgeText);
+    const float H = 24.0f, padX = 10.0f, lamp = 16.0f;
+    const float w = (std::min)(tw + lamp + 2.0f * padX, (std::max)(0.0f, r - l));
+    if (w < 60.0f || b - H < 0.0f) return;
+    l += ((r - l) - w) * 0.5f;   // centred in the visible image
+    const D2D1_RECT_F box = D2D1::RectF(l, b - H, l + w, b);
+    if (m_panelBgBrush)
+        m_renderTarget->FillRoundedRectangle(D2D1::RoundedRect(box, 6.0f, 6.0f), m_panelBgBrush);
+    ID2D1SolidColorBrush* light = m_liveBadgeOn ? m_redBrush : m_dimBrush;
+    m_renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(l + padX + 5.0f, b - H * 0.5f), 5.0f, 5.0f), light);
+    m_hudFont->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    m_hudFont->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    m_renderTarget->DrawText(m_liveBadgeText.c_str(), (UINT32)m_liveBadgeText.size(), m_hudFont,
+                             D2D1::RectF(l + padX + lamp, b - H + 3.0f, l + w - 4.0f, b),
+                             m_liveBadgeOn ? m_textBrush : m_dimBrush);
+    m_hudFont->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
 }
 
 // ── Phase 47b: how old is the solution, and which way is which ──

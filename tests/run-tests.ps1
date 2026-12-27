@@ -150,6 +150,10 @@ $Tests = @(
     @{ Name = "rig_model"; Sources = @() }   # phase 205.0: the rig model from telemetry.db
     @{ Name = "rec_checklist"; Sources = @() }   # phase 220.0: one checklist before REC
     @{ Name = "target_profile"; Sources = @() }   # phase 221.0: the target profile on the object panel
+    @{ Name = "mars_face";      Sources = @() }   # phase 232.0: Mars's face, held to JPL Horizons
+    @{ Name = "mars_surface";   Sources = @() }   # phase 232.0: the emulator's Mars shows that face
+    @{ Name = "disc_window";    Sources = @() }   # phase 232.1: the frame a disc needs; the gain said
+    @{ Name = "mars_small_disc"; Sources = @() }  # phase 232.2: focus, finding and following a 14" Mars
     @{ Name = "eaf_bluetooth"; Sources = @() }   # phase 222.0: the EAF on Bluetooth while its cable is out, and its battery
     @{ Name = "data_age"; Sources = @() }   # phase 223.0: every fetched layer says how old it is
     @{ Name = "frame_sink_budget"; Sources = @("src\core\CaptureManager.cpp", "src\core\WriteBuffer.cpp", "src\core\SERWriter.cpp", "src\core\FITSWriter.cpp", "src\core\AVIWriter.cpp") }   # phase 224.0: the frame sink's consumers on full-sensor frames

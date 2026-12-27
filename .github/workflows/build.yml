@@ -153,6 +153,15 @@ jobs:
           python tools/wiki_check.py --self-test
           python tools/wiki_check.py --check
 
+      # 2026-12-27: the live page's Telemetry deck is drawn in the cloud with
+      # the app's own deck code; the relay's copy of it (and the page's
+      # fonts) must be the app's, byte for byte. The owner: "from here
+      # forward I want those maintained as the same."
+      - name: Live page deck is the app's deck
+        run: |
+          python tools/deck_sync.py --self-test
+          python tools/deck_sync.py --check
+
       # Phase 178.3: no new stock-drawn controls (a ratchet on
       # docs/control_style_baseline.txt; 178.3b sweeps it to nothing).
       - name: Control style
