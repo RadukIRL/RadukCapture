@@ -66,6 +66,90 @@ inline bool JpegHasMetadata(const std::vector<uint8_t>& b) {
     return true;
 }
 
+// A generic credential's blob as text. cmdkey and Credential Manager
+// store the password as UTF-16LE (every second byte 0 for a hex token);
+// another tool may store plain bytes. Either way the token comes back as
+// ASCII, with surrounding spaces and line ends trimmed, since a token
+// pasted with a trailing newline must still match.
+inline std::string DecodeCredentialBlob(const uint8_t* b, size_t n) {
+    std::string out;
+    if (!b || !n) return out;
+    bool utf16 = n >= 2 && n % 2 == 0;
+    for (size_t i = 1; utf16 && i < n; i += 2)
+        if (b[i] != 0) utf16 = false;
+    if (utf16) {
+        for (size_t i = 0; i + 1 < n; i += 2) {
+            if (b[i] == 0) break;
+            out.push_back((char)b[i]);
+        }
+    } else {
+        for (size_t i = 0; i < n && b[i]; ++i) out.push_back((char)b[i]);
+    }
+    auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!out.empty() && ws(out.back())) out.pop_back();
+    size_t s = 0;
+    while (s < out.size() && ws(out[s])) ++s;
+    return out.substr(s);
+}
+
+// What a publish failure means, for the log and the notice. Never holds
+// the token.
+inline std::string DescribePublishStatus(int status, unsigned long winhttpError) {
+    if (status >= 200 && status < 300) return "ok";
+    if (status == 401) return "the relay refused the publish token (store it again with cmdkey)";
+    if (status == 413) return "the picture was larger than the relay takes";
+    if (status == 415) return "the relay refused the picture as not a plain JPEG";
+    if (status == 429) return "the relay asked it to slow down";
+    if (status == 0) return "no answer from the relay (WinHTTP error " + std::to_string(winhttpError) + ")";
+    return "the relay answered HTTP " + std::to_string(status);
+}
+
+// The status strip's SHARING field (the owner, 2026-12-26: "Add it to
+// the display"). Empty text: the field is hidden (live view off).
+// light: 1 green (the relay is taking pictures), 2 red (it is not),
+// 3 amber (on, no answer yet).
+struct LiveIndicator { std::string text; int light = 0; };
+inline LiveIndicator MakeLiveIndicator(bool active, int lastStatus, uint64_t sent, int viewers) {
+    LiveIndicator li;
+    if (!active) return li;
+    if (lastStatus >= 200 && lastStatus < 300) {
+        const int v = viewers < 0 ? 0 : viewers;
+        li.text = "SHARING " + std::to_string(v) + (v == 1 ? " viewer" : " viewers");
+        li.light = 1;
+    } else if (lastStatus == 0 && sent == 0) {
+        li.text = "SHARING...";
+        li.light = 3;
+    } else {
+        li.text = lastStatus == 401 ? "SHARING: TOKEN REFUSED"
+                : lastStatus == 413 ? "SHARING: TOO LARGE"
+                : lastStatus == 0   ? "SHARING: NO ANSWER"
+                : "SHARING: HTTP " + std::to_string(lastStatus);
+        li.light = 2;
+    }
+    return li;
+}
+
+// The viewer's live badge (the owner, 2026-12-27: "I need an indicator on
+// the Star Machine viewer that shows 'Live on RadukCapture.com' so a person
+// walking by could pull it up on their phone And I will know that the
+// session is live. When it's not live it should say 'no active live
+// session on RadukCapture.com' there should be a red light when active and
+// a grey light when inactive"). Live means the relay is taking pictures
+// now (the SHARING field's green), not just that the live view is on: a
+// refused token or no answer shows the grey light.
+struct LiveBadge { bool live = false; std::wstring text; };
+inline LiveBadge MakeLiveBadge(bool active, int lastStatus, uint64_t sent, int viewers) {
+    LiveBadge b;
+    b.live = MakeLiveIndicator(active, lastStatus, sent, viewers).light == 1;
+    if (b.live) {
+        b.text = L"Live on RadukCapture.com";
+        if (viewers > 0) b.text += L"  \u00B7  " + std::to_wstring(viewers) + (viewers == 1 ? L" viewer" : L" viewers");
+    } else {
+        b.text = L"no active live session on RadukCapture.com";
+    }
+    return b;
+}
+
 // When to send. Times in ms on any steady clock.
 struct LivePacer {
     int64_t  minIntervalMs = 1000;            // one picture a second
@@ -109,19 +193,24 @@ public:
     // Sends one JPEG; returns the HTTP status (0 when nothing answered)
     // and sets `viewers` from the reply's X-Viewers, or -1.
     using Transport = std::function<int(const std::vector<uint8_t>& jpeg, int& viewers)>;
+    // Sends one telemetry JSON (2026-12-27); returns the HTTP status.
+    using TelemetryTransport = std::function<int(const std::string& json)>;
 
     LivePublisher() = default;
     ~LivePublisher() { Stop(); }
     LivePublisher(const LivePublisher&) = delete;
     LivePublisher& operator=(const LivePublisher&) = delete;
 
-    void Start(Transport t) {
+    void Start(Transport t, TelemetryTransport tt = {}) {
         Stop();
         {
             std::lock_guard<std::mutex> lk(m_mutex);
             m_transport = std::move(t);
+            m_telTransport = std::move(tt);
             m_stop = false;
             m_have = false;
+            m_haveTel = false;
+            m_pendingTel.clear();
             m_pacer = LivePacer{};
         }
         m_active.store(true);
@@ -137,6 +226,8 @@ public:
             m_stop = true;
             m_have = false;
             m_pending.clear();
+            m_haveTel = false;
+            m_pendingTel.clear();
         }
         m_cv.notify_all();
         if (m_thread.joinable()) m_thread.join();
@@ -159,6 +250,20 @@ public:
         m_cv.notify_one();
     }
 
+    // The telemetry reading (main.cpp offers one every 5 seconds). The
+    // newest replaces one still waiting. Sent on the same thread, between
+    // pictures; dropped while the relay is being backed off from.
+    void OfferTelemetry(std::string json) {
+        if (!m_active.load() || json.empty()) return;
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            if (m_stop) return;
+            m_pendingTel.swap(json);
+            m_haveTel = true;
+        }
+        m_cv.notify_one();
+    }
+
     // Counters for the log and the status line.
     uint64_t Sent()    const { return m_sent.load(); }
     uint64_t Skipped() const { return m_skipped.load(); }
@@ -166,6 +271,10 @@ public:
     uint64_t Refused() const { return m_refused.load(); }   // metadata found: never sent
     int      LastStatus() const { return m_lastStatus.load(); }
     int      Viewers()    const { return m_viewers.load(); }
+    uint64_t TelemetrySent()    const { return m_telSent.load(); }
+    uint64_t TelemetryFailed()  const { return m_telFailed.load(); }
+    uint64_t TelemetryDropped() const { return m_telDropped.load(); }
+    int      TelemetryLastStatus() const { return m_telLastStatus.load(); }
 
     // For tests: a pacer with other numbers, before Start's reset is
     // overridden. Applied on the next Start.
@@ -181,20 +290,37 @@ private:
         if (m_useTestPacer) { std::lock_guard<std::mutex> lk(m_mutex); m_pacer = m_testPacer; }
         for (;;) {
             std::vector<uint8_t> jpeg;
+            std::string tel;
             {
                 std::unique_lock<std::mutex> lk(m_mutex);
-                m_cv.wait(lk, [&] { return m_stop || m_have; });
+                m_cv.wait(lk, [&] { return m_stop || m_have || m_haveTel; });
                 if (m_stop) break;
-                // Not due yet (the rate, or a back-off): wait, but let a
-                // Stop through at once, and keep taking newer pictures.
                 const int64_t wait = m_pacer.NextAt() - NowMs();
-                if (wait > 0) {
-                    m_cv.wait_for(lk, std::chrono::milliseconds(wait), [&] { return m_stop; });
-                    if (m_stop) break;
-                    continue;
+                if (m_haveTel) {
+                    // A reading goes first: it is small. While backing off
+                    // from a failing relay it is dropped, not queued.
+                    tel.swap(m_pendingTel);
+                    m_haveTel = false;
+                    if (wait > kTelemetryBackoffMs) { m_telDropped.fetch_add(1); continue; }
+                } else {
+                    // Not due yet (the rate, or a back-off): wait, but let
+                    // a Stop or a reading through at once, and keep taking
+                    // newer pictures.
+                    if (wait > 0) {
+                        m_cv.wait_for(lk, std::chrono::milliseconds(wait),
+                                      [&] { return m_stop || m_haveTel; });
+                        if (m_stop) break;
+                        continue;
+                    }
+                    jpeg.swap(m_pending);
+                    m_have = false;
                 }
-                jpeg.swap(m_pending);
-                m_have = false;
+            }
+            if (!tel.empty()) {
+                const int s = m_telTransport ? m_telTransport(tel) : 0;
+                m_telLastStatus.store(s);
+                if (s >= 200 && s < 300) m_telSent.fetch_add(1); else m_telFailed.fetch_add(1);
+                continue;
             }
             if (JpegHasMetadata(jpeg)) { m_refused.fetch_add(1); continue; }
             const int64_t now = NowMs();
@@ -218,7 +344,17 @@ private:
         m_active.store(false);
     }
 
+    // A pause longer than this means the relay is being backed off from
+    // (the normal pace is one picture a second; the first back-off 1 s,
+    // the next 2 s).
+    static constexpr int64_t kTelemetryBackoffMs = 1500;
+
     Transport               m_transport;
+    TelemetryTransport      m_telTransport;
+    std::string             m_pendingTel;
+    bool                    m_haveTel = false;
+    std::atomic<uint64_t>   m_telSent{0}, m_telFailed{0}, m_telDropped{0};
+    std::atomic<int>        m_telLastStatus{0};
     std::thread             m_thread;
     std::mutex              m_mutex;
     std::condition_variable m_cv;

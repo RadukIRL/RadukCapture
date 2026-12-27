@@ -128,8 +128,9 @@ When it is online, these are the requests it can make:
 | `api.open-meteo.com`, `www.7timer.info`, `api.weather.gov` (US sites, alerts) | Weather and the seeing forecast (`SkyWeatherClient`) | **Site latitude and longitude** to two decimals (about 1 km) |
 | A time server (`TimeServer`, default `pool.ntp.org`) | Checking the PC clock | An NTP request |
 | `nominatim.openstreetmap.org` (dashboard only) | Turning an address into coordinates, and back | The address typed, or the coordinates |
+| Your own live view relay (`LivePublishUrl`), **only while `Ctrl+Shift+L` has it on** | The [live view](Live-View) on your website | The finished preview picture once a second (a JPEG with no metadata), the Telemetry deck's feed every 5 seconds, and the site line from the public `LiveSite*` keys (never `SiteLatDeg`/`SiteLonDeg`). The publish token from Windows Credential Manager, as a bearer token. Outbound HTTPS only; off at every start |
 
-Never sent anywhere: frames, recordings, logs, the token, `rig.ini`.
+Never sent anywhere: recordings, logs, `rig.ini`, the dashboard token. Frames leave only to your own relay, while the live view is on.
 
 **On the LAN, never gated by `NetPolicy`:** Ollama on `localhost:11434` (the
 assistant), Leoben if `LeobenUrl` is set (sent `LeobenToken` as a bearer

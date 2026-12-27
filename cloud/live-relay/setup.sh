@@ -91,4 +91,8 @@ if [[ "${PUBLIC}" == 0 ]]; then
 else
   echo "Viewer link:  ${URL}/   (public)"
 fi
-echo "Publish token for StarMachine: gcloud secrets versions access latest --secret live-publish-token"
+echo
+echo "For StarMachine, copy the whole next line into cmd (it stores the publish token):"
+echo "cmdkey /generic:RadukCapture/LiveView/relay /user:relay /pass:$(gcloud secrets versions access latest --secret live-publish-token)"
+echo
+echo "Why a publish was refused, if it was: gcloud run services logs read ${SERVICE} --region ${REGION} --limit 30"
