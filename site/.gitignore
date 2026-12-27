@@ -1,0 +1,3 @@
+# The gallery images are copied in by deploy.sh from ~/radukcapture-site.
+public/jupiter.png
+public/saturn.png
