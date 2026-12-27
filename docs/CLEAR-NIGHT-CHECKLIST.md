@@ -3186,3 +3186,18 @@ the bench already showed, so the night only has to confirm it. The plan is
     seconds of the countdown reaching the pass. Pass: a plane that only
     passes near is never warned of, and the same one is not warned twice.
     Send the log (`[FLIGHTS] Aircraft:` lines).
+
+192. **Your own stacks give the Red Spot where the published fit says**
+    (phase 215.1, added 2026-12-27; on the bench by `grs_measure` with
+    rendered discs and the 2026-12-12 gallery image, not yet on a night's
+    stacks). Indoors, after a Jupiter night with the spot within about
+    50 degrees of the central meridian (the runs of 2026-12-27 at 01:35,
+    01:39 and 01:42 MST, around its 01:34 transit, do), stack two or more
+    runs at least 4 minutes apart with AutoStakkert as usual, then run
+    `RadukCapture.exe --tool grs_measure "<captures folder>"`.
+    Pass: each stack shows "spot at about 22 deg south", the session says
+    mirrored or not "from the run", and each longitude is within 2 degrees
+    of "the published fit says". Note which it said (as the sky or
+    mirrored) and set `GrsImageMirrored` to match. Then run it again with
+    `--write` and restart the app: the log's `[GRS]` line names "your own
+    stacks" in the fit's source.

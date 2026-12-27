@@ -813,6 +813,11 @@ struct RigConfig {
     // source "own". Empty: none.
     //   GrsOwnMeaFolder=D:\WinJUPOS\Measurements
     std::string grsOwnMeaFolder;
+    // Phase 215.1: whether this camera's stacks are mirrored, for
+    // grs_measure (the Red Spot measured from the owner's stacks). Empty:
+    // not known, and a run of stacks 4 minutes or more apart settles it.
+    //   GrsImageMirrored=no
+    std::string grsImageMirrored;
 
     // Phase 228.0: where the dew-heater controller is mounted tonight,
     // "tube" (on the tube's front, which moves the balance forward) or
@@ -958,6 +963,7 @@ struct RigConfig {
         wf("GrsLonSys2", grsLonSys2);
         ws("GrsEpoch", grsEpoch);
         ws("GrsOwnMeaFolder", grsOwnMeaFolder);
+        ws("GrsImageMirrored", grsImageMirrored);   // phase 215.1
         ws("HeaterControllerOn", heaterControllerOn);   // phase 228.0
         wf("GrsDriftDegPerMonth", grsDriftDegPerMonth);
         wf("NeoMagLimit", neoMagLimit);
@@ -1263,6 +1269,7 @@ private:
         cfg.grsLonSys2            = rf("GrsLonSys2", cfg.grsLonSys2);
         cfg.grsEpoch              = rs("GrsEpoch", cfg.grsEpoch);
         cfg.grsOwnMeaFolder       = rs("GrsOwnMeaFolder", cfg.grsOwnMeaFolder);
+        cfg.grsImageMirrored      = rs("GrsImageMirrored", cfg.grsImageMirrored);   // phase 215.1
         cfg.heaterControllerOn    = rs("HeaterControllerOn", cfg.heaterControllerOn);   // phase 228.0
         cfg.grsDriftDegPerMonth   = rf("GrsDriftDegPerMonth", cfg.grsDriftDegPerMonth);
         cfg.neoMagLimit           = (float)rf("NeoMagLimit", cfg.neoMagLimit);
