@@ -142,7 +142,7 @@ inline std::vector<ProfileRow> TargetProfileRows(const ProfileInput& in) {
     // every Mars map and WinJUPOS have it), which pole is tipped toward us,
     // the classical markings in view, and the next to reach the meridian.
     // sky/MarsFace.h, held to JPL Horizons by tests/mars_face.cpp.
-    // UNVERIFIED(item 192): the face these rows name is the one the camera shows on a Mars night
+    // UNVERIFIED(item 193): the face these rows name is the one the camera shows on a Mars night
     if (IsNamed(in.target, "Mars")) {
         namespace M = raduk::sky::mars;
         const M::Face f = M::FaceAt(in.jd);

@@ -30,7 +30,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | 231 | Feature blocks out of `RunApp` (architecture A1.2, backlog 1.11) | Emulator-tested | NEW | gated 1 |
 | 220 | One checklist before REC (roadmap row 13 of the platform review) | Emulator-tested | NEW | gated 1 |
 | 216 | The Moon map as the reference: where a frame is, its angle, a place held | Emulator-tested | NEW | gated 1 |
-| 215 | Jupiter turning on the object panel, from the owner's own images, and the Red Spot's next event always on screen | Emulator-tested | NEW | gated 1 |
+| 215 | Jupiter turning on the object panel, from the owner's own images, and the Red Spot's next event always on screen | Emulator-tested | NEW | gated 2 |
 | 211 | PLANET LOCK holds the Moon, at the Moon's own rate | Emulator-tested | NEW | gated 2 |
 | 209 | POINT SOLVE: the live frame, and an answer you can see | Emulator-tested | NEW | gated 2 |
 | 208 | CHASE: the planet followed back after it leaves the frame, and LOCATE refined | Emulator-tested | NEW | gated 2 |

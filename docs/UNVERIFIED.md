@@ -458,7 +458,7 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 |---|---|---|---|
 | `class CrossingWarner {` |  | `src/net/FlightWatch.h` | the countdown's seconds checked against a plane crossing where the tube points |
 
-## Item 192: Mars shows the face the object panel says
+## Item 193: Mars shows the face the object panel says
 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|

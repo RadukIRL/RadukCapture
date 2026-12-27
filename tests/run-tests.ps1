@@ -160,6 +160,7 @@ $Tests = @(
     @{ Name = "track_limits"; Sources = @() }   # phase 228.0: tonight's stick-slip, creep and azimuth lag, measured
     @{ Name = "app_shell"; Sources = @("src\core\CaptureManager.cpp", "src\core\WriteBuffer.cpp", "src\core\SERWriter.cpp", "src\core\FITSWriter.cpp", "src\core\AVIWriter.cpp", "src\core\USBTrafficManager.cpp", "src\net\WebSocketServer.cpp", "src\net\APEXTelemetry.cpp", "src\net\PreviewStreamer.cpp", "src\gui\Window.cpp") }   # architecture A1.1: RunApp's locals as the shell's members, built in place
     @{ Name = "grs_data"; Sources = @() }   # phase 225.0: the Red Spot from JUPOS's measurements, one timeline
+    @{ Name = "grs_measure"; Sources = @() }   # phase 215.1: the Red Spot measured from the owner's own stacks
     @{ Name = "rig_model_view"; Sources = @() }   # phase 205.0: TOOLS > RIG MODEL
     @{ Name = "database_vault"; Sources = @() }   # phase 206.0: database sizes and checked backups
     @{ Name = "database_vault_sqlite"; Sources = @() }   # phase 206.0: a real backup while the database is written

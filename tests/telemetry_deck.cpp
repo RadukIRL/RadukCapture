@@ -5,6 +5,13 @@
 // spend (core/DeckBudget.h).
 //
 //   telemetry_deck              the checks, and the time each scene takes
+//   (2026-12-27) the deck's feed as JSON (core/DeckJson.h), which the
+//   website's copy of the deck is drawn from: the same labels, the same
+//   picture, only what is new in a later reading, and what the cloud
+//   must refuse.
+//
+//   telemetry_deck --feed DIR   writes the sample night as the live view's
+//                               feed (the relay's test fixtures)
 //   telemetry_deck --dump DIR   also writes each scene as DIR/<scene>.ppm and
 //                               its labels as DIR/<scene>.tsv (the mock-ups
 //                               in docs/images/phase212 are made from these)
@@ -13,6 +20,7 @@
 #include "core/DeckLayout.h"
 #include "core/DeckBudget.h"
 #include "core/FocusHud.h"
+#include "core/DeckJson.h"   // 2026-12-27: the deck on the website
 
 #include <chrono>
 #include <cmath>
@@ -31,7 +39,7 @@ static int fails = 0;
 // two AF runs (one not trusted) and a keeper move; the mount on Saturn with
 // a creep in azimuth; a minute of histograms with a planet in them; a
 // recording under way.
-static deckscene::Data Night() {
+static focusenv::History NightHistory(int dropLast = 0) {
     using namespace raduk::core::focusenv;
     History h;
     const int64_t t0 = 1797732000000LL;   // 2026-12-19 19:00 MST
@@ -47,13 +55,19 @@ static deckscene::Data Night() {
         s.cloudPct = hr > 4.5 ? 20.0 * (hr - 4.5) : 0.0;
         s.focPos = 152600.0 + 60.0 * (13.0 - s.focC) + (hr > 2.0 ? 25.0 : 0.0);
         s.sharpPct = 55.0 + 18.0 * std::sin(hr * 3.0) * std::exp(-hr / 8.0);
+        if (i > 6 * 360 - dropLast) break;
         h.Push(s);
     }
     Marker m1; m1.unixMs = t0 + 30 * 60000; m1.kind = MarkKind::Sweep; m1.from = 152400; m1.to = 152650; m1.ok = true;
     Marker m2; m2.unixMs = t0 + 150 * 60000; m2.kind = MarkKind::Sweep; m2.from = 152650; m2.to = 152780; m2.ok = false;
     Marker m3; m3.unixMs = t0 + 250 * 60000; m3.kind = MarkKind::Keep; m3.from = 152780; m3.to = 152800;
     h.Mark(m1); h.Mark(m2); h.Mark(m3);
+    return h;
+}
 
+static deckscene::Data Night() {
+    const focusenv::History h = NightHistory();
+    const int64_t t0 = 1797732000000LL;
     deckscene::Data d;
     d.panel = focushud::BuildPanel(h);
     // The dock's text lines, as the app's Hud() writes them (a sample).
@@ -158,6 +172,32 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--dump")) dump = argv[i + 1];
         if (!std::strcmp(argv[i], "--deck") && i + 2 < argc) { deckW = std::atoi(argv[i + 1]); deckH = std::atoi(argv[i + 2]); }
         if (!std::strcmp(argv[i], "--zoom")) zoom = std::atoi(argv[i + 1]);
+        // 2026-12-27: the sample night as the feed StarMachine sends, for
+        // the relay's tests (cloud/live-relay/test/fixtures): the whole
+        // night in one reading (full.json), and the same night as a first
+        // reading 5 s short of it (a.json) and the reading after (b.json).
+        if (!std::strcmp(argv[i], "--feed")) {
+            const std::string dir = argv[i + 1];
+            auto put = [&](const char* name, const std::string& text) {
+                FILE* f = std::fopen((dir + "/" + name).c_str(), "wb");
+                if (!f) return false;
+                std::fwrite(text.data(), 1, text.size(), f);
+                std::fclose(f);
+                return true;
+            };
+            const deckscene::Data d = Night();
+            deckscene::Data before = d;
+            before.hist.erase(before.hist.end() - 5, before.hist.end());
+            before.sharp.resize(before.sharp.size() - 5);
+            before.seeing.resize(before.seeing.size() - 5);
+            before.cap.writeHist.resize(before.cap.writeHist.size() - 5);
+            before.trail.pop_back();
+            deckjson::FeedCursor c0, c1, cf;
+            const std::string a = deckjson::FeedJson(NightHistory(1), TempUnit::F, before, 595, 55, {}, c0);
+            const std::string b = deckjson::FeedJson(NightHistory(), TempUnit::F, d, 600, 60, c0, c1);
+            const std::string full = deckjson::FeedJson(NightHistory(), TempUnit::F, d, 600, 60, {}, cf);
+            return put("full.json", full) && put("a.json", a) && put("b.json", b) ? 0 : 1;
+        }
     }
     // The mock-ups: every scene at the size the deck gives it on a screen of
     // deckW x deckH, and the layout, for tools/deck_mockup.py to put together.
@@ -559,6 +599,96 @@ int main(int argc, char** argv) {
             rest = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
             std::printf("  a whole 1920x1080 deck at full size: %.1f ms a frame\n", rest);
         }
+    }
+
+    // ── 2026-12-27: the deck's feed as JSON, for the website ──
+    {
+        const deckscene::Data d = Night();
+        const focusenv::History h = NightHistory();
+        deckjson::FeedCursor cur;
+        const std::string full = deckjson::FeedJson(h, TempUnit::F, d, 600, 60, {}, cur);
+        std::printf("  the full feed (the first reading): %zu bytes\n", full.size());
+        CHECK(cur.valid && cur.ptMs == h.Points().back().unixMs && cur.trailMs == d.trail.back().ms);
+        deckscene::Data back;
+        CHECK(deckjson::FeedToData(full, back));
+        // The panel is rebuilt in the cloud with the app's own BuildPanel.
+        CHECK(back.panel.x.size() == d.panel.x.size());
+        CHECK(back.panel.temp.series.size() == d.panel.temp.series.size());
+        CHECK(back.panel.marks.size() == d.panel.marks.size());
+        CHECK(back.panel.lines.size() == d.panel.lines.size() && back.panel.lines[0].text == d.panel.lines[0].text);
+        CHECK(back.hist.size() == d.hist.size() && back.hist.back().rgb && back.hist.back().r == d.hist.back().r);
+        CHECK(back.trail.size() == d.trail.size() && back.sharp.size() == d.sharp.size());
+        CHECK(back.cap.diskLetter == 'E' && back.cap.recording && back.cap.frames == d.cap.frames);
+        CHECK(back.seeingNow == d.seeingNow && back.cap.retroText == d.cap.retroText);
+        // Every scene draws the same words and the same picture from the feed.
+        const auto L = decklayout::Decide(1600.0f, 900.0f);
+        for (int s = 0; s < decklayout::kScenes; ++s) {
+            const auto v = decklayout::ViewOf(L, L.scene[s]);
+            r3d::Canvas c1, c2; c1.Resize((int)v.w, (int)v.h); c2.Resize((int)v.w, (int)v.h);
+            deckscene::Style st; st.textH = L.textPx; st.smallH = L.titlePx; st.bigH = decklayout::BigPxFor(L, v.w);
+            const auto o1 = deckscene::Draw(s, c1, d, 20.0, {}, st);
+            const auto o2 = deckscene::Draw(s, c2, back, 20.0, {}, st);
+            bool same = o1.labels.size() == o2.labels.size();
+            for (size_t i = 0; same && i < o1.labels.size(); ++i) same = o1.labels[i].text == o2.labels[i].text;
+            CHECK(same);
+            // The picture: the same but for rounding (the feed keeps 4 to 7
+            // significant digits), a level or two at a few pixels' edges.
+            double sum = 0.0;
+            int worst = 0;
+            for (size_t i = 0; i < c1.Pixels().size(); ++i) {
+                const uint32_t pa = c1.Pixels()[i], pb = c2.Pixels()[i];
+                for (int sh = 0; sh <= 16; sh += 8) {
+                    const int dd = std::abs((int)((pa >> sh) & 255) - (int)((pb >> sh) & 255));
+                    sum += dd; worst = (std::max)(worst, dd);
+                }
+            }
+            const double mean = sum / (3.0 * c1.Pixels().size());
+            std::printf("  scene %d from the feed: mean %.3f levels apart, worst %d\n", s, mean, worst);
+            CHECK(mean < 0.25);
+        }
+        // Five seconds later: only what is new travels.
+        deckscene::Data before = d;
+        before.hist.erase(before.hist.end() - 5, before.hist.end());
+        before.sharp.resize(before.sharp.size() - 5);
+        before.seeing.resize(before.seeing.size() - 5);
+        before.cap.writeHist.resize(before.cap.writeHist.size() - 5);
+        before.trail.pop_back();
+        deckjson::FeedCursor c0, c1;
+        deckjson::FeedJson(NightHistory(1), TempUnit::F, before, 595, 55, {}, c0);
+        const std::string delta = deckjson::FeedJson(h, TempUnit::F, d, 600, 60, c0, c1);
+        std::printf("  a reading 5 s later: %zu bytes\n", delta.size());
+        CHECK(delta.size() < 6 * 1024);
+        deckjson::Value dv;
+        CHECK(deckjson::Parse(delta, dv));
+        CHECK(dv.Get("full") && !dv.Get("full")->b);
+        CHECK(dv.Get("pts")->a.size() == 1 && dv.Get("marks")->a.empty());
+        CHECK(dv.Get("hist")->a.size() == 5 && dv.Get("sharp")->a.size() == 5 && dv.Get("trail")->a.size() == 1);
+        CHECK(c1.ptMs == h.Points().back().unixMs);
+        // A history that went back (a clock sync) is sent whole again.
+        deckjson::FeedCursor ahead = c1;
+        ahead.ptMs += 3600000;
+        deckjson::FeedCursor c2;
+        CHECK(deckjson::FeedJson(h, TempUnit::F, d, 600, 60, ahead, c2).find("\"full\":true") != std::string::npos);
+        // SKY AND MOUNT's bearing travels, so the website's dome stands where the app's does.
+        {
+            deckjson::FeedCursor cy;
+            const float yaw = deckscene::SkyYawFor(deckscene::SkyStandBearing(-1.0, 225.0));
+            float got = 0.0f;
+            deckscene::Data dy;
+            CHECK(deckjson::FeedToData(deckjson::FeedJson(h, TempUnit::F, d, 600, 60, {}, cy, yaw), dy, &got));
+            CHECK(std::fabs(got - yaw) < 0.01f);
+        }
+        // The header clock from the reading's own time and offset.
+        CHECK(deckjson::ClockAt(1797732000000LL, -7 * 60) == L"19:00");
+        // What the cloud refuses: not JSON, not an object, trailing junk, too deep.
+        deckscene::Data bad;
+        CHECK(!deckjson::FeedToData("", bad));
+        CHECK(!deckjson::FeedToData("[1,2]", bad));
+        CHECK(!deckjson::FeedToData("{\"full\":true} x", bad));
+        CHECK(!deckjson::FeedToData(std::string(100, '[') + std::string(100, ']'), bad));
+        // Unknown keys are ignored, missing ones are the defaults.
+        CHECK(deckjson::FeedToData("{\"what\":[1,{\"a\":null}]}", bad) && bad.hist.empty() && !bad.poseValid);
+        SetTempUnit(TempUnit::F);
     }
 
     std::printf("telemetry_deck: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
