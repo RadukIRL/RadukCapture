@@ -1,0 +1,237 @@
+#pragma once
+// ============================================================
+// LivePublisher.h -- the live view's publisher (LV1, 2026-12-26)
+//
+// docs/LIVE-VIEW-SPEC.md 4.3, first cut. Posts the browser preview's
+// finished JPEG (PreviewStreamer's tap: the app window's picture since
+// the same day) to the live view relay on Google Cloud, one HTTPS POST
+// a picture, outbound only. No port is opened here, nothing listens.
+//
+// Rules, in order:
+//   OFF AT EVERY START. Nothing runs until the owner turns it on
+//     (Ctrl+Shift+L). Turning it off stops the thread at once.
+//   IT READS NOTHING BACK BUT A STATUS CODE and the X-Viewers number.
+//     The relay cannot ask this app to do anything: there is no code
+//     here that would act on a reply.
+//   NEWEST WINS, NOTHING QUEUES. One pending picture; a slow uplink
+//     costs pictures, never camera frames. Off the capture thread and
+//     the recording path: the only cost to the render loop is the tap's
+//     copy of a finished JPEG, once a second.
+//   CAPPED. One picture a second, and a byte budget (2 Mbit/s averaged
+//     over 10 s) on top. 429 slows it down; any other failure backs off,
+//     up to 30 s.
+//   NO METADATA LEAVES. A JPEG with an APP1..APP15 or comment segment
+//     (EXIF, XMP: places a location can hide) is not sent. WIC writes
+//     only JFIF's APP0, so this should never trigger; it is the check.
+//   THE TOKEN lives in Windows Credential Manager
+//     (RadukCapture/LiveView/relay), never in rig.ini, a log or the repo.
+//
+// Header-only on purpose: main.cpp (the composition root) is the one
+// includer, and tests/live_publisher.cpp tests the pacing, the metadata
+// check and the thread against a fake transport, with no network.
+// ============================================================
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace raduk::net {
+
+// ── Pure parts ───────────────────────────────────────────────
+
+// True if the JPEG carries anything but image data and JFIF's APP0.
+// Also true for anything that is not a well-formed JPEG header, so a
+// bad buffer is never sent either.
+inline bool JpegHasMetadata(const std::vector<uint8_t>& b) {
+    if (b.size() < 4 || b[0] != 0xFF || b[1] != 0xD8) return true;
+    size_t i = 2;
+    while (i + 4 <= b.size()) {
+        if (b[i] != 0xFF) return true;
+        const uint8_t m = b[i + 1];
+        if (m == 0xDA) return false;                       // start of scan
+        if ((m >= 0xE1 && m <= 0xEF) || m == 0xFE) return true;
+        const size_t len = ((size_t)b[i + 2] << 8) | b[i + 3];
+        if (len < 2) return true;
+        i += 2 + len;
+    }
+    return true;
+}
+
+// When to send. Times in ms on any steady clock.
+struct LivePacer {
+    int64_t  minIntervalMs = 1000;            // one picture a second
+    uint64_t budgetBytes   = 2500000;         // 2 Mbit/s over...
+    int64_t  budgetWindowMs = 10000;          // ...10 s
+    int64_t  maxBackoffMs  = 30000;
+
+    int64_t  lastSentMs    = -1000000;
+    int64_t  backoffUntil  = 0;
+    int64_t  backoffMs     = 0;
+    std::deque<std::pair<int64_t, uint64_t>> window;   // (time, bytes) of sends
+
+    uint64_t InWindow(int64_t now) {
+        while (!window.empty() && now - window.front().first >= budgetWindowMs) window.pop_front();
+        uint64_t s = 0;
+        for (const auto& w : window) s += w.second;
+        return s;
+    }
+    // Earliest time a send may start.
+    int64_t NextAt() const { return (std::max)(lastSentMs + minIntervalMs, backoffUntil); }
+    bool Due(int64_t now) const { return now >= NextAt(); }
+    // Whether `bytes` more stays inside the budget.
+    bool Fits(int64_t now, uint64_t bytes) { return InWindow(now) + bytes <= budgetBytes; }
+    void Sent(int64_t now, uint64_t bytes) {
+        lastSentMs = now;
+        window.emplace_back(now, bytes);
+    }
+    // After the relay answered `status` (0 = no answer at all).
+    void Answered(int64_t now, int status) {
+        if (status >= 200 && status < 300) { backoffMs = 0; backoffUntil = 0; return; }
+        if (status == 429) backoffMs = 2000;
+        else backoffMs = backoffMs ? (std::min)(backoffMs * 2, maxBackoffMs) : 1000;
+        backoffUntil = now + backoffMs;
+    }
+};
+
+// ── The thread ───────────────────────────────────────────────
+
+class LivePublisher {
+public:
+    // Sends one JPEG; returns the HTTP status (0 when nothing answered)
+    // and sets `viewers` from the reply's X-Viewers, or -1.
+    using Transport = std::function<int(const std::vector<uint8_t>& jpeg, int& viewers)>;
+
+    LivePublisher() = default;
+    ~LivePublisher() { Stop(); }
+    LivePublisher(const LivePublisher&) = delete;
+    LivePublisher& operator=(const LivePublisher&) = delete;
+
+    void Start(Transport t) {
+        Stop();
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_transport = std::move(t);
+            m_stop = false;
+            m_have = false;
+            m_pacer = LivePacer{};
+        }
+        m_active.store(true);
+        m_thread = std::thread(&LivePublisher::Run, this);
+    }
+
+    // The kill switch: returns once the thread is gone. A POST in flight
+    // finishes or times out first (the transport's own timeouts).
+    void Stop() {
+        m_active.store(false);
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_stop = true;
+            m_have = false;
+            m_pending.clear();
+        }
+        m_cv.notify_all();
+        if (m_thread.joinable()) m_thread.join();
+    }
+
+    bool Active() const { return m_active.load(); }
+
+    // Called with every finished preview JPEG (twice a second). Copies it
+    // only while active; the newest replaces whatever is waiting.
+    void Offer(const std::vector<uint8_t>& jpeg) {
+        if (!m_active.load() || jpeg.empty()) return;
+        std::vector<uint8_t> copy(jpeg);
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            if (m_stop) return;
+            if (m_have) m_skipped.fetch_add(1);
+            m_pending.swap(copy);
+            m_have = true;
+        }
+        m_cv.notify_one();
+    }
+
+    // Counters for the log and the status line.
+    uint64_t Sent()    const { return m_sent.load(); }
+    uint64_t Skipped() const { return m_skipped.load(); }
+    uint64_t Failed()  const { return m_failed.load(); }
+    uint64_t Refused() const { return m_refused.load(); }   // metadata found: never sent
+    int      LastStatus() const { return m_lastStatus.load(); }
+    int      Viewers()    const { return m_viewers.load(); }
+
+    // For tests: a pacer with other numbers, before Start's reset is
+    // overridden. Applied on the next Start.
+    void SetPacerForTest(const LivePacer& p) { m_testPacer = p; m_useTestPacer = true; }
+
+private:
+    static int64_t NowMs() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    void Run() {
+        if (m_useTestPacer) { std::lock_guard<std::mutex> lk(m_mutex); m_pacer = m_testPacer; }
+        for (;;) {
+            std::vector<uint8_t> jpeg;
+            {
+                std::unique_lock<std::mutex> lk(m_mutex);
+                m_cv.wait(lk, [&] { return m_stop || m_have; });
+                if (m_stop) break;
+                // Not due yet (the rate, or a back-off): wait, but let a
+                // Stop through at once, and keep taking newer pictures.
+                const int64_t wait = m_pacer.NextAt() - NowMs();
+                if (wait > 0) {
+                    m_cv.wait_for(lk, std::chrono::milliseconds(wait), [&] { return m_stop; });
+                    if (m_stop) break;
+                    continue;
+                }
+                jpeg.swap(m_pending);
+                m_have = false;
+            }
+            if (JpegHasMetadata(jpeg)) { m_refused.fetch_add(1); continue; }
+            const int64_t now = NowMs();
+            {
+                std::lock_guard<std::mutex> lk(m_mutex);
+                if (!m_pacer.Fits(now, jpeg.size())) { m_skipped.fetch_add(1); continue; }
+                m_pacer.Sent(now, jpeg.size());
+            }
+            int viewers = -1;
+            const int status = m_transport ? m_transport(jpeg, viewers) : 0;
+            m_lastStatus.store(status);
+            if (status >= 200 && status < 300) {
+                m_sent.fetch_add(1);
+                if (viewers >= 0) m_viewers.store(viewers);
+            } else {
+                m_failed.fetch_add(1);
+            }
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_pacer.Answered(NowMs(), status);
+        }
+        m_active.store(false);
+    }
+
+    Transport               m_transport;
+    std::thread             m_thread;
+    std::mutex              m_mutex;
+    std::condition_variable m_cv;
+    std::vector<uint8_t>    m_pending;
+    bool                    m_have = false;
+    bool                    m_stop = false;
+    LivePacer               m_pacer;
+    LivePacer               m_testPacer;
+    bool                    m_useTestPacer = false;
+    std::atomic<bool>       m_active{false};
+    std::atomic<uint64_t>   m_sent{0}, m_skipped{0}, m_failed{0}, m_refused{0};
+    std::atomic<int>        m_lastStatus{0};
+    std::atomic<int>        m_viewers{-1};
+};
+
+} // namespace raduk::net
