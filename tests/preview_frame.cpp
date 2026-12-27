@@ -380,7 +380,7 @@ int main() {
         Check(!FromRgba(nullptr, 64, 64, p) && p.bgr.empty(), "a null picture is refused");
         Check(!FromRgba(crop.data(), 1, 4, p), "  and one a pixel wide");
 
-        std::atomic<int> sunk{0};
+        std::atomic<int> sunk{0}, tapped{0};
         std::mutex lastMu;
         std::vector<uint8_t> last;
         PreviewStreamer ps;
@@ -388,6 +388,8 @@ int main() {
             { std::lock_guard<std::mutex> lk(lastMu); last = j; }
             sunk++;
         });
+        // The live view's tap: a second consumer of the same JPEG.
+        ps.SetTap([&](const std::vector<uint8_t>& j) { if (!j.empty()) tapped++; });
         Check(ps.RgbaDue() && !ps.PresentedFlowing(), "before any picture: due, and nothing flowing");
         Check(!ps.SubmitRgba(nullptr, 64, 64), "SubmitRgba refuses a null picture");
         {
@@ -409,6 +411,9 @@ int main() {
         Check(dec && bgr.size() > 3 && bgr[2] > 200 && bgr[0] < 100,
               "  and red: R first in, R where it belongs out",
               dec && bgr.size() > 3 ? "R " + std::to_string(bgr[2]) + " B " + std::to_string(bgr[0]) : "");
+        Check(tapped.load() == sunk.load() && tapped.load() == 1, "  and the tap got the same picture");
+        ps.SetTap({});
+        Check(true, "clearing the tap is harmless");
     }
 
     printf("\n%s\n", g_fail == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");

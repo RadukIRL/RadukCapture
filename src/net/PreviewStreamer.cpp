@@ -203,6 +203,10 @@ void PreviewStreamer::Run() {
         m_encoded.fetch_add(1);
         m_lastBytes.store(jpeg.size());
         if (m_sink) m_sink(jpeg);
+        {
+            std::lock_guard<std::mutex> lk(m_tapMutex);
+            if (m_tap) m_tap(jpeg);
+        }
     }
     if (SUCCEEDED(co)) CoUninitialize();
 }

@@ -597,6 +597,13 @@ struct RigConfig {
     std::string leobenUrl;
     std::string leobenToken;
 
+    // The live view relay (2026-12-26, docs/LIVE-VIEW-SPEC.md, LV1):
+    //   LivePublishUrl=https://<relay>/publish
+    // Hand-set, never written by Save(). Not a secret: the publish token
+    // is in Windows Credential Manager (RadukCapture/LiveView/relay),
+    // never here. Empty = the live view cannot be turned on.
+    std::string livePublishUrl;
+
     // Phase 165.2: where the weather comes from. internal = RadukCapture
     // fetches it itself (Open-Meteo, 7Timer, NWS; through the Offline
     // switch, never without a site); leoben = Leoben only, as before;
@@ -1291,6 +1298,7 @@ private:
         cfg.wsLanOpen   = rs("WsLanOpen", "0") == "1";
         cfg.leobenUrl   = rs("LeobenUrl", "");
         cfg.leobenToken = rs("LeobenToken", "");
+        cfg.livePublishUrl = rs("LivePublishUrl", "");
         cfg.weatherSource = rs("WeatherSource", "");
         cfg.skyHorizon    = rs("SkyHorizon", "");
         cfg.skySlewAltMax = rs("SkySlewAltMax", "");
