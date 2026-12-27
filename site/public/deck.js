@@ -112,12 +112,103 @@
     return parts.join('  \u00B7  ');
   }
 
+  // ── The viewer's status strip, under the picture (2026-12-27) ──
+  // The owner: "the viewer on the website should be just like the viewer on
+  // my monitor. Show the name of the planet and telemetry from the capture
+  // at the bottom of the view." The fields, their colours and priorities
+  // come from the app (core/StatusLine.h, colours from its Theme); this
+  // draws them the way gui/StatusBar.h does: the green light, fields with a
+  // separator between, the clock and the [planet] at the right, and the
+  // least important given up first when the strip is too narrow
+  // (core/StatusFit.h FitByPriority).
+  var strip = null, stripOffset = null;
+  var STRIP_GAP = 18, STRIP_ID_CLOCK = 11, STRIP_ID_MODE = 1;
+  function fitByPriority(widths, prio, gap, avail) {
+    var keep = widths.map(function () { return true; });
+    function total() {
+      var t = 0, k = 0;
+      for (var i = 0; i < widths.length; i++) if (keep[i]) { t += widths[i]; k++; }
+      return t + (k > 1 ? gap * (k - 1) : 0);
+    }
+    while (total() > avail) {
+      var drop = -1;
+      for (var i = 0; i < widths.length; i++) {
+        if (!keep[i]) continue;
+        if (drop < 0 || prio[i] >= prio[drop]) drop = i;
+      }
+      if (drop < 0) break;
+      keep[drop] = false;
+    }
+    return keep;
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  // core/ClockText.h ClockLineFrom, at the PC's offset, ticking here.
+  function clockLine(offsetMin) {
+    var now = new Date();
+    var l = new Date(now.getTime() + offsetMin * 60000);
+    return pad2(l.getUTCHours()) + ':' + pad2(l.getUTCMinutes()) + ':' + pad2(l.getUTCSeconds()) +
+           '  \u00B7  ' + pad2(now.getUTCHours()) + ':' + pad2(now.getUTCMinutes()) + ' UTC';
+  }
+  function drawStrip() {
+    var c = document.getElementById('stripcanvas');
+    if (!c) return;
+    if (!strip || !strip.length) { c.style.display = 'none'; return; }
+    var cssW = c.clientWidth || c.parentNode.clientWidth || 800;
+    var dpr = window.devicePixelRatio || 1, H = 32;
+    c.width = Math.round(cssW * dpr); c.height = Math.round(H * dpr);
+    var ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#191B1F'; ctx.fillRect(0, 0, cssW, H);
+    ctx.strokeStyle = '#2B2E33'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, 0.5); ctx.lineTo(cssW, 0.5); ctx.stroke();
+    ctx.font = '400 14px RCMono';
+    ctx.textBaseline = 'middle';
+    var fields = strip.map(function (f) {
+      var text = f[4] === STRIP_ID_CLOCK && stripOffset !== null ? clockLine(stripOffset) : f[0];
+      return { text: text, rgb: '#' + f[1], prio: f[2], right: f[3], id: f[4] };
+    });
+    // The light: green, or amber in the emulator (the mode field's colour).
+    var mode = fields.filter(function (f) { return f.id === STRIP_ID_MODE; })[0];
+    var x = 8;
+    ctx.fillStyle = mode ? mode.rgb : '#7DB38E';
+    ctx.beginPath(); ctx.arc(x + 5, H / 2, 4, 0, Math.PI * 2); ctx.fill();
+    x += 14;
+    var widths = fields.map(function (f) { return ctx.measureText(f.text).width + 2; });
+    var keep = fitByPriority(widths, fields.map(function (f) { return f.prio; }), STRIP_GAP, (cssW - 8) - x);
+    var rx = cssW - 8;
+    for (var i = fields.length - 1; i >= 0; i--) {
+      if (!keep[i] || !fields[i].right) continue;
+      rx -= widths[i];
+      ctx.fillStyle = fields[i].rgb; ctx.fillText(fields[i].text, rx, H / 2);
+      rx -= STRIP_GAP;
+    }
+    var first = true;
+    for (var j = 0; j < fields.length; j++) {
+      if (!keep[j] || fields[j].right) continue;
+      if (!first) {
+        var sx = x + STRIP_GAP / 2 - 4 + 4;
+        ctx.strokeStyle = '#2B2E33';
+        ctx.beginPath(); ctx.moveTo(sx + 0.5, 6); ctx.lineTo(sx + 0.5, H - 6); ctx.stroke();
+        x += STRIP_GAP;
+      }
+      ctx.fillStyle = fields[j].rgb; ctx.fillText(fields[j].text, x, H / 2);
+      x += widths[j];
+      first = false;
+    }
+    c.style.display = 'block';
+  }
+  setInterval(function () { if (strip) loadFonts().then(drawStrip); }, 1000);
+  window.addEventListener('resize', function () { if (strip) drawStrip(); });
+
   var shownAt = 0, url = null;
   function show(msg) {
     var box = document.getElementById('deck');
     var canvas = document.getElementById('deckcanvas');
     var site = document.getElementById('site');
     if (!box || !canvas) return;
+    strip = Array.isArray(msg.strip) ? msg.strip : null;
+    stripOffset = typeof msg.offsetMin === 'number' ? msg.offsetMin : null;
+    loadFonts().then(drawStrip);
     var line = siteLine(msg.site);
     if (site) { site.textContent = line; site.style.display = line ? 'block' : 'none'; }
     shownAt = Date.now();
@@ -143,7 +234,10 @@
   }
   function hideIfStale(maxAgeMs) {
     var box = document.getElementById('deck');
-    if (box && shownAt && Date.now() - shownAt > maxAgeMs) { box.style.display = 'none'; shownAt = 0; }
+    if (box && shownAt && Date.now() - shownAt > maxAgeMs) {
+      box.style.display = 'none'; shownAt = 0;
+      strip = null; drawStrip();
+    }
   }
 
   window.RadukDeck = { show: show, hideIfStale: hideIfStale, siteLine: siteLine };

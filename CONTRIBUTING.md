@@ -34,6 +34,14 @@ CI runs `python tools/deck_sync.py --check`, which fails when the relay's
 copy of the deck code, the page's fonts, or the JSON's fields are out of
 step with the app.
 
+The same holds for the viewer's status strip (the planet's name and the
+capture's numbers along the bottom): its fields come from
+`src/core/StatusLine.h`, which both `gui/StatusBar.h` and the live page's
+strip (`site/public/deck.js`) draw from, in the app's Theme colours sent
+with each reading. Change a field there and both change. If you change how
+the strip is drawn (its light, separators, sizes), change `deck.js` to
+match.
+
 ## Other rules
 
 - Never commit a token, password or key. The repository is public.

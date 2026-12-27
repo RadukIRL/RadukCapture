@@ -118,12 +118,16 @@ inline std::string LiveSiteJson(const LiveSite& s) {
 // this reading; base is the reading the relay must already hold for a
 // feed that carries only what is new (the relay answers 409 when it does
 // not, and the next reading is full).
+// stripJson: the viewer's status strip (core/StatusLine.h ToJson), so the
+// live page's strip under the picture is the app's ("the viewer on the
+// website should be just like the viewer on my monitor"); "" for none.
 inline std::string MakeLiveTelemetryJson(int64_t utcUnix, const LiveSite& site, uint64_t seq, uint64_t base,
-                                         const std::string& feedJson) {
+                                         const std::string& feedJson, const std::string& stripJson = std::string()) {
     std::string o = "{\"v\":3,\"seq\":" + std::to_string(seq) + ",\"base\":" + std::to_string(base);
     if (utcUnix > 0) o += ",\"utc\":\"" + IsoUtc(utcUnix) + "\"";
     const std::string s = LiveSiteJson(site);
     if (!s.empty()) o += ",\"site\":" + s;
+    if (!stripJson.empty()) o += ",\"strip\":" + stripJson;
     if (!feedJson.empty()) o += ",\"feed\":" + feedJson;
     return o + "}";
 }

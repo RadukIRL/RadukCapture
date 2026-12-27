@@ -119,6 +119,23 @@ const FEED_CAPS = { pts: 4320, marks: 200, hist: 60, sharp: 600, seeing: 600, wr
 const TRAIL_MS = 30 * 60000;
 const FEED_ARRAYS = ['pts', 'marks', 'hist', 'sharp', 'seeing', 'writeHist', 'trail', 'aux', 'lines'];
 
+// The viewer's status strip (core/StatusLine.h ToJson): [[text, "RRGGBB",
+// prio, right, id], ...]. Only that shape, short printable text, at most 24
+// fields; anything else drops the strip.
+function cleanStrip(s) {
+  if (!Array.isArray(s) || s.length > 24) return null;
+  const out = [];
+  for (const f of s) {
+    if (!Array.isArray(f) || f.length < 5) return null;
+    const [text, rgb, prio, right, id] = f;
+    if (typeof text !== 'string' || !/^[0-9A-F]{6}$/.test(rgb) || !Number.isInteger(prio) ||
+        typeof right !== 'boolean' || !Number.isInteger(id)) return null;
+    const t = text.replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 96);
+    out.push([t, rgb, prio, right, id]);
+  }
+  return out;
+}
+
 // What StarMachine posts: {"v":3,"seq":N,"base":M,"utc":...,"site":{...},
 // "feed":{...}}. Returns null for anything else. Only these top-level keys
 // are kept; the feed is checked for shape here and read field by field by
@@ -137,6 +154,7 @@ function takeTelemetry(text) {
     seq: o.seq, base: o.base,
     utc: typeof o.utc === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(o.utc) ? o.utc : null,
     site: cleanSite(o.site),
+    strip: cleanStrip(o.strip),
     feed: f || null,
   };
 }
@@ -231,7 +249,8 @@ function createRelay(cfg = config(), opts = {}) {
     if (!state.feed) {
       // A site line with no deck: still something to show.
       state.renderedVersion = v;
-      state.deckMsg = JSON.stringify({ type: 'deck', at: new Date(state.telemetryAt).toISOString(), utc: t.utc, site: t.site });
+      state.deckMsg = JSON.stringify({ type: 'deck', at: new Date(state.telemetryAt).toISOString(), utc: t.utc,
+                                       site: t.site, strip: t.strip });
       state.deckAt = Date.now();
       state.deckVersion++;
       return;
@@ -244,6 +263,7 @@ function createRelay(cfg = config(), opts = {}) {
         state.counts.rendered++;
         state.deckMsg = JSON.stringify({
           type: 'deck', at: new Date(state.telemetryAt).toISOString(), utc: t.utc, site: t.site,
+          strip: t.strip, offsetMin: state.feed && Number.isInteger(state.feed.offsetMin) ? state.feed.offsetMin : null,
           meta: out.meta, jpeg: Buffer.from(out.jpeg).toString('base64'),
         });
         state.deckAt = Date.now();
@@ -507,4 +527,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createRelay, config, checkJpeg, safeEqual, takeTelemetry, cleanSite, mergeFeed, runRenderer, FEED_CAPS };
+module.exports = { createRelay, config, checkJpeg, safeEqual, takeTelemetry, cleanSite, cleanStrip, mergeFeed, runRenderer, FEED_CAPS };

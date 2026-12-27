@@ -9,7 +9,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
-const { createRelay, config, checkJpeg, takeTelemetry, cleanSite, mergeFeed } = require('../server.js');
+const { createRelay, config, checkJpeg, takeTelemetry, cleanSite, cleanStrip, mergeFeed } = require('../server.js');
 const { execFileSync } = require('child_process');
 
 const SAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.jpg'));
@@ -225,9 +225,11 @@ function telemetry(base, body, token = TOKEN) {
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
+const STRIP = [['LIVE', '7DB38E', 1, false, 1], ['38.2 FPS', '8FA7C4', 2, false, 4],
+               ['22:41:00  \u00B7  05:41 UTC', 'E2E2DF', 2, true, 11], ['[Jupiter]', '8FA7C4', 6, true, 12]];
 function reading(seq, base, feed) {
   return '{"v":3,"seq":' + seq + ',"base":' + base + ',"utc":"2026-12-27T05:00:00Z","site":' +
-         JSON.stringify(SITE) + ',"feed":' + feed + '}';
+         JSON.stringify(SITE) + ',"strip":' + JSON.stringify(STRIP) + ',"feed":' + feed + '}';
 }
 const fakeRender = (calls) => async (feedJson) => {
   calls.push(feedJson);
@@ -295,11 +297,20 @@ test('only the allowed site keys reach a viewer, rounded', () => {
     v: 3, seq: 1, base: 0, utc: 'yesterday', host: 'STARMACHINE', path: 'D:\\\\x',
     site: { name: 'Anthem, AZ<script>', lat: 33.8560429, lon: -112.1167467, elev_m: 567.84, bortle: 6, station: 'KDVT', street: 'x' },
   }));
-  assert.deepStrictEqual(Object.keys(t).sort(), ['base', 'feed', 'seq', 'site', 'utc']);
+  assert.deepStrictEqual(Object.keys(t).sort(), ['base', 'feed', 'seq', 'site', 'strip', 'utc']);
   assert.strictEqual(t.utc, null, 'a utc that is not ISO is dropped');
   assert.deepStrictEqual(t.site, { name: 'Anthem, AZscript', lat: 33.86, lon: -112.12, elev_m: 570, bortle: 6 });
   assert.strictEqual(cleanSite({ name: '' }), null);
   assert.deepStrictEqual(cleanSite({ name: 'X', lat: 200, bortle: 11, elev_m: 'high' }), { name: 'X' });
+});
+
+test('the strip keeps only its own shape', () => {
+  assert.deepStrictEqual(cleanStrip(STRIP), STRIP);
+  assert.deepStrictEqual(cleanStrip([['a<b>\u0007c', 'E2E2DF', 1, false, 0]]), [['abc', 'E2E2DF', 1, false, 0]]);
+  assert.strictEqual(cleanStrip([['x', 'red', 1, false, 0]]), null);
+  assert.strictEqual(cleanStrip([['x', 'E2E2DF', 1, 'no', 0]]), null);
+  assert.strictEqual(cleanStrip(Array(25).fill(['x', 'E2E2DF', 1, false, 0])), null);
+  assert.strictEqual(cleanStrip('LIVE'), null);
 });
 
 test('the deck is drawn only while someone watches, and every viewer gets it', async () => {
@@ -317,6 +328,8 @@ test('the deck is drawn only while someone watches, and every viewer gets it', a
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(JSON.parse(calls[0]).full, true, 'the renderer gets the whole feed');
     assert.deepStrictEqual(d.site, SITE);
+    assert.deepStrictEqual(d.strip, STRIP, 'the viewer\'s strip, planet name and all');
+    assert.strictEqual(d.offsetMin, -420, 'the PC\'s offset, for the strip\'s clock');
     assert.strictEqual(Buffer.from(d.jpeg, 'base64').equals(SAMPLE), true);
     // The next reading: drawn again from the kept history, and sent again.
     await telemetry(r.base, reading(2, 1, PART_B));

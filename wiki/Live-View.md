@@ -18,6 +18,11 @@ star party you can hand people the address.
   the same five panels the app's Telemetry deck shows, with the app's own
   deck code, while someone is watching. The live page shows them below the
   picture, in the app's fonts.
+- **The viewer's status strip** goes with it too: under the picture, the
+  live page shows the strip that runs along the bottom of the viewer, built
+  by the same code (`src/core/StatusLine.h`): the planet's name in brackets,
+  the frame rate, drops, format, the mount's RA and Dec, the focuser and its
+  battery, the temperatures and the clock, in the app's colours.
 - **The viewer's badge** tells the people around the scope, and you, whether
   the page is live: a red light and `Live on RadukCapture.com`, with how many
   are watching, while the relay is taking pictures; a grey light and

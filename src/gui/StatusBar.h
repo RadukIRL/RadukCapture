@@ -19,6 +19,7 @@
 #include "../core/EafLink.h"   // phase 222: the battery's shade
 #include "../core/ClockText.h"
 #include "../core/StatusFit.h"   // 2026-11-24: fields fit by priority
+#include "../core/StatusLine.h"  // 2026-12-27: the fields, shared with the live page
 #include <vector>
 #include "Tooltips.h"   // phase 181.3
 
@@ -225,62 +226,14 @@ public:
         x += 14.0f;
 
         // Phase 181.3: each field carries its tip's key, and where it was
-        // drawn is kept for KeyAt (the strip's hover tips).
+        // drawn is kept for KeyAt (the strip's hover tips). 2026-12-27: the
+        // fields come from core/StatusLine.h, which the live page's strip
+        // draws from too (the owner: "the viewer on the website should be
+        // just like the viewer on my monitor").
         struct Field { std::wstring text; ID2D1SolidColorBrush* brush; int prio; bool right; const char* key; };
         std::vector<Field> f;
-        wchar_t buf[256];
-        if (m_solar)
-            f.push_back({ L"SOLAR SESSION", m_redBrush, 0, false, Tooltips::TipKey("status.solar") });
-        f.push_back({ m_emulator ? L"EMU" : L"LIVE", m_emulator ? m_amberBrush : m_greenBrush, 1, false, Tooltips::TipKey("status.mode") });
-        if (!m_flightsText.empty()) {
-            // Priority 2, beside FPS: kept at every width but the narrowest.
-            swprintf(buf, 64, L"%hs", m_flightsText.c_str());
-            f.push_back({ buf, m_flightsLight == 1 ? m_greenBrush : m_flightsLight == 2 ? m_redBrush : m_dimBrush,
-                          2, false, Tooltips::TipKey("status.flights") });
-        }
-        if (!m_liveText.empty()) {
-            // Priority 2 too: while sharing, whether it works matters.
-            swprintf(buf, 64, L"%hs", m_liveText.c_str());
-            f.push_back({ buf, m_liveLight == 1 ? m_greenBrush : m_liveLight == 2 ? m_redBrush : m_amberBrush,
-                          2, false, Tooltips::TipKey("status.live") });
-        }
-        if (!m_dockFps) {   // 207.0b: once on the view
-            swprintf(buf, 64, L"%.1f FPS", m_fps);
-            f.push_back({ buf, (m_fps > 30) ? m_accentBrush : m_amberBrush, 2, false, Tooltips::TipKey("status.fps") });
-        }
-        swprintf(buf, 64, L"DROPS %d", m_drops);
-        f.push_back({ buf, (m_drops == 0) ? m_dimBrush : m_amberBrush, m_drops > 0 ? 3 : 6, false, Tooltips::TipKey("status.drops") });
-        swprintf(buf, 64, (m_bitDepth == 16) ? L"%dx%d RAW16" : L"%dx%d RAW8", m_roiW, m_roiH);
-        f.push_back({ buf, m_textBrush, 7, false, Tooltips::TipKey("status.format") });
-        if (m_mountConn) {
-            swprintf(buf, 256, L"RA %hs  DEC %hs  %hs", m_ra.c_str(), m_dec.c_str(), m_tracking.c_str());
-            f.push_back({ buf, m_textBrush, 3, false, Tooltips::TipKey("status.mount") });
-        }
-        if (m_eafPos >= 0 && (!m_panelFocus || m_eafMoving)) {   // 207.0: once on the view
-            if (m_panelFocus) swprintf(buf, 64, L"EAF MOVING");
-            else swprintf(buf, 64, L"EAF %d%s", m_eafPos, m_eafMoving ? L"  MOVING" : L"");
-            f.push_back({ buf, m_eafMoving ? m_amberBrush : m_textBrush, 4, false, Tooltips::TipKey("status.focuser") });
-        }
-        // Phase 222: the battery, so the owner knows when to plug it in;
-        // BT while it runs on Bluetooth. Only from a reading, never guessed.
-        if (!m_eafLink.empty() && (m_eafBattery >= 0 || m_eafLink == "Bluetooth")) {
-            const bool bt = m_eafLink == "Bluetooth";
-            if (m_eafBattery >= 0) swprintf(buf, 64, L"EAF %ls %d%%", bt ? L"BT" : L"BAT", m_eafBattery);
-            else                   swprintf(buf, 64, L"EAF BT");
-            const int shade = raduk::core::EafBatteryShade(m_eafBattery);
-            f.push_back({ buf, shade == 2 ? m_redBrush : shade == 1 ? m_amberBrush : (bt ? m_accentBrush : m_textBrush),
-                          shade > 0 ? 2 : 4, false, Tooltips::TipKey("status.eafbattery") });
-        }
-        if (!m_panelTemps) {   // 207.0: the panel's TEMP keys say these when it shows
-            std::wstring t = L"CAM " + raduk::core::Temp(m_sensorTemp);   // 2026-12-15: the unit in Settings
-            if (m_eafPos >= 0) t += L"   FOC " + raduk::core::Temp(m_eafTemp);
-            f.push_back({ t, m_dimBrush, 5, false, Tooltips::TipKey("status.temps") });
-        }
-        f.push_back({ raduk::core::ClockLine(), m_textBrush, 2, true, Tooltips::TipKey("status.clock") });
-        if (!m_profileName.empty()) {
-            swprintf(buf, 128, L"[%hs]", m_profileName.c_str());
-            f.push_back({ buf, m_accentBrush, 6, true, Tooltips::TipKey("status.profile") });
-        }
+        for (const auto& sf : raduk::core::statusline::Build(Inputs()))
+            f.push_back({ sf.text, BrushFor(sf.tone), sf.prio, sf.right, KeyFor(sf.id) });
         m_hits.clear();
 
         std::vector<float> widths; std::vector<int> prios;
@@ -309,9 +262,60 @@ public:
         }
     }
 
+    // 2026-12-27: what the strip shows, as core/StatusLine.h's inputs, for
+    // the strip itself and the live page's copy of it.
+    raduk::core::statusline::Inputs Inputs() const {
+        raduk::core::statusline::Inputs in;
+        in.solar = m_solar; in.emulator = m_emulator;
+        in.flightsText = m_flightsText; in.flightsLight = m_flightsLight;
+        in.liveText = m_liveText; in.liveLight = m_liveLight;
+        in.dockFps = m_dockFps; in.fps = m_fps; in.drops = m_drops;
+        in.roiW = m_roiW; in.roiH = m_roiH; in.bitDepth = m_bitDepth;
+        in.mountConn = m_mountConn; in.ra = m_ra; in.dec = m_dec; in.tracking = m_tracking;
+        in.eafPos = m_eafPos; in.eafMoving = m_eafMoving;
+        in.panelFocus = m_panelFocus; in.panelTemps = m_panelTemps;
+        in.eafLink = m_eafLink; in.eafBattery = m_eafBattery;
+        in.sensorTemp = m_sensorTemp; in.eafTemp = m_eafTemp;
+        in.clock = raduk::core::ClockLine();
+        in.profileName = m_profileName;
+        return in;
+    }
+
     // Phase 181.3: the tip key of the field drawn at x (DIPs), or nullptr.
     const char* KeyAt(float x) const {
         for (const auto& hr : m_hits) if (x >= hr.l && x < hr.r) return hr.key;
+        return nullptr;
+    }
+
+    ID2D1SolidColorBrush* BrushFor(raduk::core::statusline::Tone t) const {
+        using T = raduk::core::statusline::Tone;
+        switch (t) {
+            case T::Accent: return m_accentBrush;
+            case T::Dim:    return m_dimBrush;
+            case T::Green:  return m_greenBrush;
+            case T::Amber:  return m_amberBrush;
+            case T::Red:    return m_redBrush;
+            default:        return m_textBrush;
+        }
+    }
+    // The tips' keys, written out here so tools/help_tips.py sees each one used.
+    static const char* KeyFor(raduk::core::statusline::Id id) {
+        using I = raduk::core::statusline::Id;
+        switch (id) {
+            case I::Solar:      return Tooltips::TipKey("status.solar");
+            case I::Mode:       return Tooltips::TipKey("status.mode");
+            case I::Flights:    return Tooltips::TipKey("status.flights");
+            case I::Live:       return Tooltips::TipKey("status.live");
+            case I::Fps:        return Tooltips::TipKey("status.fps");
+            case I::Drops:      return Tooltips::TipKey("status.drops");
+            case I::Format:     return Tooltips::TipKey("status.format");
+            case I::Mount:      return Tooltips::TipKey("status.mount");
+            case I::Focuser:    return Tooltips::TipKey("status.focuser");
+            case I::EafBattery: return Tooltips::TipKey("status.eafbattery");
+            case I::Temps:      return Tooltips::TipKey("status.temps");
+            case I::Clock:      return Tooltips::TipKey("status.clock");
+            case I::Profile:    return Tooltips::TipKey("status.profile");
+        }
         return nullptr;
     }
 

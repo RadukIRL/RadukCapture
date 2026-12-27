@@ -15110,9 +15110,19 @@ static int RunApp(bool useEmulator) {
                                  livePublisher.TelemetryDropped();
                 liveFeedOkAt = livePublisher.TelemetrySent();
                 liveFeedInFlight = true;
+                // The viewer's status strip for the page's strip under the
+                // picture (2026-12-27, the owner: "the viewer on the website
+                // should be just like the viewer on my monitor"). The page has
+                // no dock or panel, so the strip carries the frame rate, the
+                // focuser and the temperatures that those carry here.
+                auto stripIn = statusBar.Inputs();
+                stripIn.dockFps = false; stripIn.panelFocus = false; stripIn.panelTemps = false;
+                const uint32_t toneRgb[6] = { Theme::TEXT, Theme::ACCENT, Theme::TEXT_DIM,
+                                              Theme::GREEN, Theme::AMBER, Theme::RED };
                 livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
                     (int64_t)std::time(nullptr), site, liveFeedPending.seq,
-                    liveFeedSent.valid ? liveFeedSent.seq : 0, feed));
+                    liveFeedSent.valid ? liveFeedSent.seq : 0, feed,
+                    raduk::core::statusline::ToJson(raduk::core::statusline::Build(stripIn), toneRgb)));
             }
         }
         {   // The status strip's SHARING field: hidden while the live view is off.

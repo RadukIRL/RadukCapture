@@ -304,6 +304,10 @@ processing for each, are in the **[Gallery](gallery)**.
   cloud by the app's own deck code from a reading of about 5 KB every
   5 seconds. CI keeps the website's panels and the app's the same
   (`CONTRIBUTING.md`)
+- **The viewer's status strip on the live page**: under the picture, the
+  same strip as along the bottom of the viewer, from the same code: the
+  planet's name, frame rate, drops, format, mount, focuser, temperatures and
+  the clock, in the app's colours
 - **A badge on the viewer for the people around the scope**: a red light and
   "Live on RadukCapture.com", with the viewer count, while the page is live;
   a grey light and "no active live session on RadukCapture.com" otherwise.

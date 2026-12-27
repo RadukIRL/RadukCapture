@@ -232,6 +232,9 @@ int main() {
         Check(full == std::string("{\"v\":3,\"seq\":7,\"base\":6,\"utc\":\"2026-12-27T04:00:00Z\",\"site\":") + sj +
                       ",\"feed\":{\"full\":false}}",
               "the reading: version, sequence, base, UTC, site, feed", full);
+        const std::string withStrip = MakeLiveTelemetryJson(1798344000, LiveSite{}, 2, 1, "{}", "[[\"LIVE\",\"7DB38E\",1,false,1]]");
+        Check(withStrip == "{\"v\":3,\"seq\":2,\"base\":1,\"utc\":\"2026-12-27T04:00:00Z\",\"strip\":[[\"LIVE\",\"7DB38E\",1,false,1]],\"feed\":{}}",
+              "  with the viewer's strip", withStrip);
 
         std::mutex mu;
         std::vector<std::string> tel;
