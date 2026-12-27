@@ -202,7 +202,13 @@ times between 03:21 and 03:42, the motor 20 to 76% short of its command.
   the way down after the meridian, not to lift it, since the climb was
   clean and the losses came only on the descent (Inferred).
 - The owner's theory: "I suspect it's the mount at its limit. It was
-  having a hard time lifting from parallel with horizon." (Owner.)
+  having a hard time lifting from parallel with horizon." And: "The mount
+  could not handle being front heavy." (Owner.)
+
+**Setup that night (Owner):** at setup on 2026-12-26 the mount could not
+lift the nose with the dew heater ring forward, so the owner slid the ring
+back, and it stayed there all night. The fore-aft balance with the full
+imaging load (camera, EAF, dew ring) was not measured.
 
 The factors that fit either are the load on the altitude axis near the
 mount's limit, the balance (1.4), and the altitude clutch's tension
@@ -214,8 +220,10 @@ motor was driving, which slack alone cannot do (Inferred).
 second night's data confirms the cause. Recording on the full sensor lets
 CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
 lines log each let-go with the heater controller's mounting, which a second
-night needs beside the balance and the clutch tension; the owner checks
-both at the next meridian crossing (backlog 0.10). Backlog 0.11 would
+night needs beside the balance and the clutch tension. The owner's check
+(backlog 0.10): measure the fore-aft balance in daylight with the full
+imaging load, then compare a slightly tail-heavy setup at the next meridian
+crossing, with the clutch tension noted. Backlog 0.11 would
 detect the zone and show an "Altitude gear settling" state, off by default
 and with no change to the guiding loop, once a second night confirms its
 thresholds.
