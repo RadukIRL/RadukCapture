@@ -15,6 +15,7 @@
 #include "core/FocusHud.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -382,6 +383,54 @@ int main(int argc, char** argv) {
             bool said = false;
             for (const auto& l : o.labels) said |= l.text == L"No mount position";
             CHECK(said);
+        }
+        // 2026-12-27, the owner: "The directions should stay where I set
+        // them. They should default to how the computer and mount are
+        // positioned as reported on the startup check". The compass stands
+        // still whatever the time (no sway), and it is seen from the bearing
+        // the owner set, else the startup check's, else north.
+        {
+            CHECK(deckscene::SkyStandBearing(-1.0, -1.0) == 0.0);
+            CHECK(deckscene::SkyStandBearing(-1.0, 90.0) == 90.0);
+            CHECK(deckscene::SkyStandBearing(200.0, 90.0) == 200.0);
+            CHECK(deckscene::SkyStandBearing(0.0, 90.0) == 0.0);     // 0 is a set bearing (north)
+            CHECK(deckscene::SkyStandBearing(-1.0, 360.0) == 0.0);
+            for (double b : { 0.0, 37.0, 90.0, 180.0, 271.0, 359.0 })
+                CHECK(std::fabs(deckscene::SkyBearingOfYaw(deckscene::SkyYawFor(b)) - b) < 1e-3);
+            CHECK(std::fabs(deckscene::SkyBearingOfYaw(-90.0f - 720.0f) - 90.0) < 1e-3);   // a drag of turns
+            auto where = [&](const deckscene::Out& o, const wchar_t* n, float& x, float& y) {
+                for (const auto& l : o.labels) if (l.text == n) { x = l.x; y = l.y; return true; }
+                return false;
+            };
+            for (double b : { 0.0, 90.0, 180.0, 270.0 }) {
+                deckscene::View v; v.yaw = deckscene::SkyYawFor(b); v.sway = true;
+                r3d::Canvas c1, c2; c1.Resize(W, H); c2.Resize(W, H);
+                const auto o1 = deckscene::DrawSky(c1, d, 0.0, v, st);
+                const auto o2 = deckscene::DrawSky(c2, d, 31.0, v, st);   // a quarter of the old sway's period
+                const wchar_t* nm[4] = { L"N", L"E", L"S", L"W" };
+                float nearY = -1e9f, farY = 1e9f; int nearK = -1, farK = -1;
+                for (int k = 0; k < 4; ++k) {
+                    float x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+                    const bool a = where(o1, nm[k], x1, y1), bb = where(o2, nm[k], x2, y2);
+                    CHECK(a && bb);
+                    CHECK(x1 == x2 && y1 == y2);   // the directions did not move
+                    if (y1 > nearY) { nearY = y1; nearK = k; }
+                    if (y1 < farY) { farY = y1; farK = k; }
+                }
+                // Seen from bearing b: the letter for b is nearest (lowest on
+                // the screen), the opposite one farthest.
+                const int kb = (int)(b / 90.0 + 0.5) % 4;
+                CHECK(nearK == kb);
+                CHECK(farK == (kb + 2) % 4);
+            }
+            // Seen from the north (the old default): east on the left.
+            {
+                deckscene::View v; v.yaw = deckscene::SkyYawFor(0.0);
+                r3d::Canvas c; c.Resize(W, H);
+                const auto o = deckscene::DrawSky(c, d, 0.0, v, st);
+                float ex = 0, ey = 0, wx = 0, wy = 0;
+                CHECK(where(o, L"E", ex, ey) && where(o, L"W", wx, wy) && ex < wx);
+            }
         }
         // Nothing collected yet: each scene says so instead of drawing nothing.
         {

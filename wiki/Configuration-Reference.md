@@ -105,6 +105,7 @@ will then show blank rather than overwrite them.
 | `WrapLimitDeg` | 360 | Cumulative azimuth travel before the [cord-wrap warning](Mount-Control#cord-wrap) |
 | `KeepOutStartDeg` / `KeepOutEndDeg` | 0 / 0 | Obstruction sector, **clockwise from start to end**. Equal values = none |
 | `ObserverBearingDeg` | −1 | Mount → observer, degrees true. Used by the [align helper](Mount-Control#align-helper). `−1` means unasked; **0 is a legal bearing** (due north) |
+| `DeckSkyBearingDeg` | −1 | Mount → eye, degrees true, for the telemetry deck's Sky and mount panel. Set by dragging the panel round; `−1` (or a double-click on the panel) means seen from `ObserverBearingDeg`, else from the north |
 
 > Equal keep-out values mean no arc, which is the default: most sites do not
 > need one, and **an accidental sector would be worse than none.**
