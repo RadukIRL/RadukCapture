@@ -31,6 +31,11 @@
 //   NEXT           the next moon or shadow events
 //   FETCHED        how old those events are (phase 223.0, core/DataAge.h)
 //
+//  Backlog 1.19 (Mars readiness): for Mars, CENTRAL MERIDIAN (west
+//  longitude), TILT (which pole and cap face us), IN VIEW (the classical
+//  markings, nearest the middle first) and NEXT ON THE MERIDIAN, from
+//  sky/MarsFace.h.
+//
 //  Phase 225: the Red Spot's longitude comes from a database of published
 //  measurements (sky/GrsData.h) when there is one, and the transit time is
 //  sky::jupiter::NextGrs, the same call the main view's dock line makes.
@@ -38,6 +43,7 @@
 
 #include "../sky/GrsData.h"
 #include "../sky/JupiterPlan.h"
+#include "../sky/MarsFace.h"
 #include "DataAge.h"
 #include "../sky/SkyObject.h"
 
@@ -129,6 +135,46 @@ inline std::vector<ProfileRow> TargetProfileRows(const ProfileInput& in) {
             std::snprintf(b, sizeof(b), "%.0f%% of the disc (phase angle %.0f\xC2\xB0)",
                           ph.illuminated * 100.0, ph.phaseAngleDeg);
             rows.push_back({ "LIT", b });
+        }
+    }
+
+    // Backlog 1.19: Mars's face. The central meridian (west longitude, as
+    // every Mars map and WinJUPOS have it), which pole is tipped toward us,
+    // the classical markings in view, and the next to reach the meridian.
+    // sky/MarsFace.h, held to JPL Horizons by tests/mars_face.cpp.
+    // UNVERIFIED(item 192): the face these rows name is the one the camera shows on a Mars night
+    if (IsNamed(in.target, "Mars")) {
+        namespace M = raduk::sky::mars;
+        const M::Face f = M::FaceAt(in.jd);
+        if (f.valid) {
+            std::snprintf(b, sizeof(b), "%.1f\xC2\xB0 W, turning %.1f\xC2\xB0 an hour", f.cmDeg, M::kCmDegPerHour);
+            rows.push_back({ "CENTRAL MERIDIAN", b });
+            rows.push_back({ "TILT", M::TiltWords(f) });
+            const auto v = M::FeaturesInView(f);
+            std::string t;
+            for (size_t i = 0; i < v.size() && i < 4; ++i) {
+                if (!t.empty()) t += "; ";
+                t += v[i].feature->name;
+                if (i == 0 && v[i].fromCentreDeg < 25.0) t += " near the middle";
+                else if (v[i].lonFromCmDeg > 35.0)       t += " coming into view";
+                else if (v[i].lonFromCmDeg < -35.0)      t += " leaving";
+                else if (v[i].fromCentreDeg > 50.0)      t += " low on the limb";
+            }
+            if (!t.empty()) rows.push_back({ "IN VIEW", t });
+            // The next marking to reach the meridian, at least 10 minutes off.
+            const M::Feature* next = nullptr;
+            double hours = 1e9;
+            for (const M::Feature& ft : M::Features()) {
+                double dl = std::fmod(ft.lonW - f.cmDeg + 720.0, 360.0);
+                const double h = dl / M::kCmDegPerHour;
+                if (h * 60.0 < 10.0) continue;
+                if (h < hours) { hours = h; next = &ft; }
+            }
+            if (next) {
+                const double at = in.jd + hours / 24.0;
+                rows.push_back({ "NEXT ON THE MERIDIAN",
+                                 std::string(next->name) + " " + raduk::sky::jupiter::HhMm(at) + " UTC, " + InHowLong(in.jd, at) });
+            }
         }
     }
 

@@ -140,6 +140,7 @@
 #include "core/PhemuDesk.h"       // phase 141.0: Galilean mutual events
 #include "core/JupiterDesk.h"     // phase 137: moon and shadow transits, the Red Spot
 #include "sky/JupiterPlan.h"      // phase 144: what is on the disc, for Autorun and the assistant
+#include "sky/MarsFace.h"         // backlog 1.19: which face of Mars is turned to us
 #include "core/GrsDesk.h"          // phase 225: the Red Spot measurement database (JUPOS)
 #include "sky/JupiterTimeline.h"  // phase 225: the Red Spot, the moons and the mutual events in one list
 #include "core/AfReadiness.h"     // phase 139.3
@@ -886,6 +887,16 @@ static void EmuApplyApparentSize(raduk::core::ASICamera* cam) {
         }
     } else {
         cam->SetPlanetPhase(0.0f, 90.0f);
+    }
+    // Backlog 1.19: and the face of Mars the sky shows tonight, so the
+    // emulator's markings and cap are where the object panel says.
+    if (resolved == std::string("Mars")) {
+        const auto mf = raduk::sky::mars::FaceAt(jd);
+        if (mf.valid) {
+            cam->SetMarsFace((float)mf.cmDeg, (float)mf.latDeg, (float)mf.polePADeg);
+            Log("[EMU] Mars central meridian %.1f W, sub-Earth latitude %+.1f, north pole at PA %.1f\n",
+                mf.cmDeg, mf.latDeg, mf.polePADeg);
+        }
     }
     if (resolved == std::string("Moon")) {
         double mra = 0.0, mdec = 0.0, phase = 0.0;

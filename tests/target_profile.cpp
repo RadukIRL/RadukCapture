@@ -5,6 +5,8 @@
 //   2. Any target: where it is in words, rising or setting; nothing when
 //      the sky position is not known.
 //   3. Mercury, Venus, Mars: how much of the disc is lit; not for Saturn.
+//   3b. Mars (backlog 1.19): central meridian, tilt, markings in view, the
+//      next on the meridian; none of it for Jupiter or Saturn.
 //   4. Jupiter: the central meridians (Meeus, as 137 computes them); the
 //      Red Spot on the meridian now, or its next transit, the first the
 //      site sees; a stale longitude said in amber.
@@ -80,6 +82,32 @@ int main() {
         Check(Find(TargetProfileRows(in), "LIT") != nullptr, "Venus too");
         in.target = "Saturn";
         Check(Find(TargetProfileRows(in), "LIT") == nullptr, "not Saturn (always above 99%)");
+    }
+
+    printf("  3b. Mars's face (backlog 1.19)\n");
+    {
+        // Opposition night, 2027-02-19 09:00 UT: Horizons has CM 295.115 W,
+        // latitude +20.40 (tests/mars_face.cpp holds the comparison).
+        const double jdOpp = 2461455.875;
+        ProfileInput in; in.target = "Mars"; in.jd = jdOpp;
+        auto r = TargetProfileRows(in);
+        const auto* cm = Find(r, "CENTRAL MERIDIAN");
+        Check(cm && cm->text.rfind("295.1\xC2\xB0 W", 0) == 0, "Mars: the central meridian in west longitude", cm ? cm->text : "");
+        const auto* t = Find(TargetProfileRows(in), "TILT");
+        Check(t && t->text.find("north pole tipped 20") != std::string::npos, "Mars: the north pole toward us", t ? t->text : "");
+        const auto* v = Find(TargetProfileRows(in), "IN VIEW");
+        Check(v && v->text.rfind("Syrtis Major near the middle", 0) == 0 && v->text.find("Hellas") != std::string::npos,
+              "Mars: Syrtis Major in the middle, Hellas in view", v ? v->text : "");
+        const auto* n = Find(TargetProfileRows(in), "NEXT ON THE MERIDIAN");
+        // Next west of 295 by longitude: Sinus Meridiani at 0 (360), 65
+        // degrees on, about 4 h 27 min.
+        Check(n && n->text.rfind("Sinus Meridiani 13:", 0) == 0 && n->text.find("in 4 h") != std::string::npos,
+              "Mars: the next marking on the meridian", n ? n->text : "");
+        in.target = "Jupiter"; in.eventsCoverToJd = jdOpp + 1;
+        Check(Find(TargetProfileRows(in), "TILT") == nullptr && Find(TargetProfileRows(in), "IN VIEW") == nullptr,
+              "Jupiter gets no Mars rows");
+        in.target = "Saturn";
+        Check(Find(TargetProfileRows(in), "CENTRAL MERIDIAN") == nullptr, "Saturn gets no central meridian");
     }
 
     printf("  4. Jupiter: meridians and the Red Spot\n");
