@@ -312,7 +312,7 @@ processing for each, are in the **[Gallery](gallery)**.
 | Celestron NexStar 8SE, StarSense hand control | Direct serial protocol, or ASCOM (CPWI preferred) |
 | Celestron T-Adapter for 8" SCT (part #93644) | In the owner's imaging train, in place of the stock visual back. It changes where the camera sits, so the true focal length can differ slightly from the nominal 2032 mm; a plate solve measures it |
 | Celestron Smart DewHeater Controller 2x | Mounted on the owner's tube. The DEW tab reads and drives it over its own USB-C port: the dew ring on heater 1, a camera strap on heater 2, its own air temperature and humidity on the temperature panels and in telemetry. The check on the owner's unit is clear-night item 173. The 4x is not supported yet. Where it is mounted (`HeaterControllerOn` in rig.ini) is logged with each night's tracking limits, since its weight on the tube may change the altitude figures |
-| Dew heater ring for the 8SE | In the owner's imaging train, on heater 1 of the controller with its thermistor. RadukCapture controls it only through the controller |
+| Celestron Dew Heater Ring - 8" | In the owner's imaging train, on heater 1 of the controller with its thermistor. RadukCapture controls it only through the controller |
 | Celestron Vibration Suppression Pads for telescope tripods | In the owner's setup, under the tripod legs. Passive, so there is nothing for RadukCapture to control |
 | Other ASCOM telescopes | Through the ASCOM path; tested against the ASCOM telescope simulator |
 | ASTAP | Plate solving and mount sync |
