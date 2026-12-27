@@ -26,7 +26,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | 176 | GoTo that is still right two hours later (pointing over time) | Failed on the sky | NEW | written 10; failed at the scope 2026-12-11 |
 | 175 | PLANET LOCK through the meridian (feed-forward sky rates) | Failed on the sky | NEW | written 4; failed at the scope 2026-12-12 |
 | 77 | AutoStakkert handoff | Rig-tested |  | measured rig 1 |
-| 232 | Mars readiness for the 2027 opposition (backlog 1.19): its face, small-window capture, tracking and focus on a 14" disc | Emulator-tested | NEW | gated 1 |
+| 232 | Mars readiness for the 2027 opposition (backlog 1.19): its face, small-window capture, tracking and focus on a 14" disc | Emulator-tested | NEW | gated 2 |
 | 231 | Feature blocks out of `RunApp` (architecture A1.2, backlog 1.11) | Emulator-tested | NEW | gated 1 |
 | 220 | One checklist before REC (roadmap row 13 of the platform review) | Emulator-tested | NEW | gated 1 |
 | 216 | The Moon map as the reference: where a frame is, its angle, a place held | Emulator-tested | NEW | gated 1 |

@@ -3202,3 +3202,19 @@ the bench already showed, so the night only has to confirm it. The plan is
     from where the panel put it, and send the log (`[EMU]` lines do not
     count: this is the real camera).
 
+193. **480 x 360 holds Mars and runs faster than 640 x 480** (phase
+    232.1, backlog 1.19, added 2026-12-27; on the bench by `disc_window`
+    and `rec_checklist`; the frame rates are inferred from the camera's
+    quoted figures, not measured). On a Mars night, GoTo Mars, let PLANET
+    LOCK reach LOCKED and press `E`. Pass: the Frame line names 480 x 360,
+    or says OK if the profile is already that size. Set exposure 2.5 ms,
+    gain 250 (or let auto-exposure settle), then record 30 s at each of
+    1280 x 960, 640 x 480 and 480 x 360 (the toolbar's buttons), with the
+    lock on. Note the frame rate each run reached (`[CAPTURE]` lines, or
+    `tools\ser_record.py`), whether the planet stayed in the 480 x 360
+    frame for the whole run, and whether its histogram peak sat between
+    50 and 70% without clipping in red. Pass: 480 x 360 runs at least as
+    fast as 640 x 480, both faster than 1280 x 960, and the planet never
+    leaves the small frame. If a jolt took it out, note when (the log's
+    `[LIMITS]` let-go lines).
+

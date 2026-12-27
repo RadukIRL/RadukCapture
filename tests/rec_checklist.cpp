@@ -56,6 +56,12 @@ int main() {
         {"the limb near the left edge", [](In& i) { i.cx = 112; }, "Frame", State::Warn, "from the edge"},
         {"the disc cut by the bottom edge", [](In& i) { i.cy = 430; }, "Frame", State::Warn, "is cut by the edge"},
         {"a big box round a small planet", [](In& i) { i.w = 1920; i.h = 1080; i.cx = 960; i.cy = 540; i.targetFramePct = 0.1f; }, "Frame", State::Note, "smaller frame"},
+        // Phase 232.1: with the scale known, the frame a disc needs is named.
+        // Mars at opposition, 68 px (0.203"/px), in 640 x 480: 480 x 360.
+        {"Mars in 640 x 480: 480 x 360 named", [](In& i) { i.plateArcsecPx = 0.203; i.targetFramePct = 100.0f * 3.14159265f * 34 * 34 / (640 * 480); }, "Frame", State::Note, "480 x 360 holds it with 30\" each side"},
+        {"Jupiter in 640 x 480 with the scale known: OK", [](In& i) { i.plateArcsecPx = 0.203; }, "Frame", State::Good, "clear of the edge"},
+        {"Mars in 480 x 360: OK", [](In& i) { i.plateArcsecPx = 0.203; i.w = 480; i.h = 360; i.cx = 240; i.cy = 180; i.frameBytes = 480.0 * 360; i.targetFramePct = 100.0f * 3.14159265f * 34 * 34 / (480 * 360); }, "Frame", State::Good, "clear of the edge"},
+        {"Mars in 1280 x 960: 480 x 360 named", [](In& i) { i.plateArcsecPx = 0.203; i.w = 1280; i.h = 960; i.cx = 640; i.cy = 480; i.frameBytes = 1280.0 * 960; i.targetFramePct = 100.0f * 3.14159265f * 34 * 34 / (1280 * 960); }, "Frame", State::Note, "480 x 360"},
         {"soft focus", [](In& i) { i.focus = FocusState::Soft; i.focusRatio = 0.7f; }, "Focus", State::Warn, "SOFT: 70%"},
         {"out of focus", [](In& i) { i.focus = FocusState::Out; i.focusRatio = 0.4f; }, "Focus", State::Warn, "OUT: 40%"},
         {"the focuser moving", [](In& i) { i.focuserMoving = true; }, "Focus", State::Warn, "moving"},

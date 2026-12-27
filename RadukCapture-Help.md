@@ -591,7 +591,7 @@ are set through the profile editor, which accepts up to 60 s.
   - `AE ADV` — Advisory mode: suggests gain/exposure changes but does not apply them.
   - `AE AUTO` — Automatically adjusts gain and exposure to bring the planet's highlights to 185–215 DN. It raises exposure to about 20 ms, then gain, so a dim target keeps a short exposure. The sliders follow what it sets.
   - It measures the planet itself, not the whole frame (phase 140.1): the brightest part of whatever stands clear of the sky, and how much of *that* is clipped. It used to read the whole frame, which on a small planet is mostly sky, so it kept adding light. With nothing in the frame it holds and shows `AE: held for no target in the frame`.
-  - Each planet has an **exposure band** (phase 140.2), a shortest and longest exposure. AUTO lengthens the exposure up to the band's longest before it adds gain, and to dim it lowers gain first and shortens the exposure no further than the band's shortest: gain brightens the picture, but only exposure collects light. Starting bands: Jupiter 4-12 ms, Saturn 8-25, Mars 3-10, Venus 1-5, Mercury 1-8, Uranus 10-50, Neptune 15-50, the Moon 1-10. They are starting points, not measurements; set your own in the profile's `.ini` under `[exposure_band]` (`floor_ms`, `ceiling_ms`) after the exposure ladder on a clear night.
+  - Each planet has an **exposure band** (phase 140.2), a shortest and longest exposure. AUTO lengthens the exposure up to the band's longest before it adds gain, and to dim it lowers gain first and shortens the exposure no further than the band's shortest: gain brightens the picture, but only exposure collects light. Starting bands: Jupiter 4-12 ms, Saturn 8-25, Mars 1.5-5 (3-10 before phase 232.1), Venus 1-5, Mercury 1-8, Uranus 10-50, Neptune 15-50, the Moon 1-10. They are starting points, not measurements; set your own in the profile's `.ini` under `[exposure_band]` (`floor_ms`, `ceiling_ms`) after the exposure ladder on a clear night.
 
 Every slider has a box beside it. Type a value and press Enter; Escape restores the current value, and a value out of range clamps and shows the clamp.
 
@@ -2003,6 +2003,31 @@ drifting in and out as it swings around.
 > the loop runs. Crop for frame rate when you want frame rate, not
 > because the display cannot keep up.
 
+### Mars at the 2027 opposition (phase 232, backlog 1.19)
+
+Mars is at opposition on February 19, 2027, 13.8" across: 68 pixels on
+this rig, a third of Jupiter's width. Its surface is about three times
+brighter per square arcsecond than Jupiter's (JPL Horizons), so it wants
+short frames, and with short frames the frame's height sets how fast the
+camera runs.
+
+- **The Mars profile** (when `mars.ini` is made new) is 480 x 360 at
+  2.5 ms and gain 250, 20,000 frames (about 80 s at 250 fps), exposure
+  band 1.5 to 5 ms. A `mars.ini` you already have keeps your settings.
+- **Before REC** names the frame the disc needs. 480 x 360 leaves about
+  30" each side of Mars; the ROI follower moves the window after the
+  planet, so the room is for a jolt or the seeing, not a slow drift.
+- **A gain outside the target's range is said once** when the profile is
+  applied, the way an exposure outside it already was: `Mars: gain 120 is
+  outside the 182-450 range automation uses for it ... under 182 the
+  camera is out of its low-noise HCG mode. Applied as asked.` Nothing is
+  changed for you.
+- **Autofocus on Mars** starts from 2.5 ms at gain 250 (it was 4 ms at
+  300). Mars's automation range now goes down to 1 ms.
+
+Sky checks: clear-night items 192 (the face) and 193 (the frame and the
+rate).
+
 ### The object panel's profile: the target at a glance (phase 221.0)
 
 Under the object panel's figures and sentences, a short table says the
@@ -2741,7 +2766,7 @@ star near it first. Not yet sky tested (clear-night item 97).
 |---|---|---|---|
 | Mercury | 2 ms | 150 | bright and low in twilight |
 | Venus | 1 ms | 100 | brilliant: about a millisecond at low gain |
-| Mars | 4 ms | 300 | small and bright near opposition; scaled from Jupiter |
+| Mars | 2.5 ms | 250 | about three times Jupiter's surface brightness near the 2027 opposition (JPL Horizons), so Jupiter's figure scaled to about the same signal (phase 232.1; it was 4 ms at 300, about 2.4 times as bright) |
 | Jupiter | 5 ms | 300 | 10 ms at f/20 (BAA 2025) is about 5 ms on this f/10 rig |
 | Saturn | 12 ms | 350 | dimmer than Jupiter, so longer (Sky at Night); scaled, not measured |
 | Uranus | 15 ms | 400 | 10-20 ms with high gain (Sky at Night) |
@@ -2951,7 +2976,7 @@ A `_quality.txt` file is written alongside each SER with per-frame sharpness sco
 
 | Line | What it reads |
 |---|---|
-| **Frame** | The target in the recording's frame: missing, close to an edge, cut by it, or in a frame so large that a smaller one would run faster |
+| **Frame** | The target in the recording's frame: missing, close to an edge, cut by it, or in a frame so large that a smaller one would run faster. From phase 232.1 it names the toolbar frame the disc needs: for Mars at opposition (68 px), `480 x 360 holds it with 30" each side and runs faster` |
 | **Tracking** | PLANET LOCK holding, still searching, or off; the mount tracking or not |
 | **Focus** | FOCUSED, SOFT or OUT against the sharpness just after the last autofocus on this target; not known without one |
 | **Exposure** | How bright the target peaks, and how much of it is clipped |

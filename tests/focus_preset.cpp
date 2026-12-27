@@ -59,7 +59,18 @@ int main() {
     FocusPreset s = FocusPresetFor("Saturn", "planet", "Saturn:15:400, jupiter : 6 : 320");
     Check(s.exposureMs == 15.0 && s.gain == 400, "and the other body's own override");
     FocusPreset m = FocusPresetFor("Mars", "planet", "Saturn:15:400");
-    Check(m.exposureMs == 4.0 && m.gain == 300, "a body not named keeps its built-in figure");
+    Check(m.exposureMs == 2.5 && m.gain == 250, "a body not named keeps its built-in figure");
+    {
+        // Phase 232.1: Mars's surface is about 3x Jupiter's per square
+        // arcsecond near the 2027 opposition (JPL Horizons S-brt 4.25 against
+        // 5.46), so its preset should give about Jupiter's signal:
+        // exposure x 10^(gain/200) x surface brightness, ZWO gain in 0.1 dB.
+        const FocusPreset j = BuiltInFocusPreset("Jupiter"), ma = BuiltInFocusPreset("Mars");
+        const double ratio = (ma.exposureMs * std::pow(10.0, ma.gain / 200.0) * std::pow(10.0, 0.4 * (5.46 - 4.25))) /
+                             (j.exposureMs  * std::pow(10.0, j.gain  / 200.0));
+        char d[48]; std::snprintf(d, sizeof d, "Mars/Jupiter signal %.2f", ratio);
+        Check(ratio > 0.7 && ratio < 1.3, "Mars's preset gives about Jupiter's signal on its brighter surface", d);
+    }
 
     FocusPreset far = FocusPresetFor("Saturn", "planet", "Saturn:50:600");
     Check(far.exposureMs == 20.0 && far.gain == 450 && far.note.find("held to the target's range") != std::string::npos,
