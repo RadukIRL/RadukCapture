@@ -19067,7 +19067,12 @@ static int RunToolFromCommandLine() {
     else if (name == "quick_stack")      rc = tl::RunQuickStack(args, o);
     else if (name == "stack_compare")    rc = tl::RunStackCompare(args, o);
     else if (name == "stack_harness")    rc = tl::RunStackHarness(args, o);
-    else o.text = "unknown tool " + name + ": fits2ser, ser_drop_audit, phemu_lightcurve, focus_replay, stack_replay, tier_move, quick_stack, stack_compare or stack_harness\n";
+    else if (name == "grs_measure") {    // phase 215.1: the Red Spot from the owner's stacks
+        raduk::core::grstool::AppDefaults().dataFolder = raduk::core::GrsDesk::Folder();
+        raduk::core::grstool::AppDefaults().mirrored   = raduk::core::RigConfig::Get().grsImageMirrored;
+        rc = tl::RunGrsMeasure(args, o);
+    }
+    else o.text = "unknown tool " + name + ": fits2ser, ser_drop_audit, phemu_lightcurve, focus_replay, stack_replay, tier_move, quick_stack, stack_compare, stack_harness or grs_measure\n";
     // A GUI program has no console of its own: write to the inherited
     // handle when there is one, else to the console it was started from.
     HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
