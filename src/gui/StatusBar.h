@@ -175,6 +175,11 @@ public:
     // light: 0 off (switched off in rig.ini), 1 green, 2 red.
     void SetFlights(const std::string& text, int light) { m_flightsText = text; m_flightsLight = light; }
 
+    // 2026-12-26, the owner: "Add it to the display": the live view's
+    // state and viewer count while it is on (MakeLiveIndicator). Empty
+    // text hides it. light: 1 green, 2 red, 3 amber.
+    void SetLiveView(const std::string& text, int light) { m_liveText = text; m_liveLight = light; }
+
     // Draw the status bar — call inside BeginDraw/EndDraw
     // y = top of status bar in window coords (windowHeight - STATUS_BAR_HEIGHT)
     void Draw(int windowWidth, int windowHeight) {
@@ -232,6 +237,12 @@ public:
             swprintf(buf, 64, L"%hs", m_flightsText.c_str());
             f.push_back({ buf, m_flightsLight == 1 ? m_greenBrush : m_flightsLight == 2 ? m_redBrush : m_dimBrush,
                           2, false, Tooltips::TipKey("status.flights") });
+        }
+        if (!m_liveText.empty()) {
+            // Priority 2 too: while sharing, whether it works matters.
+            swprintf(buf, 64, L"%hs", m_liveText.c_str());
+            f.push_back({ buf, m_liveLight == 1 ? m_greenBrush : m_liveLight == 2 ? m_redBrush : m_amberBrush,
+                          2, false, Tooltips::TipKey("status.live") });
         }
         if (!m_dockFps) {   // 207.0b: once on the view
             swprintf(buf, 64, L"%.1f FPS", m_fps);
@@ -371,6 +382,8 @@ private:
     bool        m_dockFps     = false;   // 207.0b: the dock's FRAMES line shows FPS
     std::string m_flightsText;           // phase 204.0
     int         m_flightsLight = 0;
+    std::string m_liveText;              // live view, 2026-12-26
+    int         m_liveLight = 0;
     // Right edge the left-to-right run may not cross. Set per Draw, since
     // it depends on the bar width and whether a profile label is shown.
     float       m_rightLimit  = 1e9f;

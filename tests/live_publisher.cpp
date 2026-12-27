@@ -78,6 +78,19 @@ int main() {
               "a failure is said in words, with the WinHTTP error when nothing answered");
     }
 
+    printf("\n1c. The status strip's SHARING field\n");
+    {
+        Check(MakeLiveIndicator(false, 204, 5, 3).text.empty(), "off: hidden");
+        auto a = MakeLiveIndicator(true, 0, 0, -1);
+        Check(a.text == "SHARING..." && a.light == 3, "on, no answer yet: amber", a.text);
+        auto g = MakeLiveIndicator(true, 204, 10, 3);
+        Check(g.text == "SHARING 3 viewers" && g.light == 1, "working: green with the viewer count", g.text);
+        Check(MakeLiveIndicator(true, 204, 10, 1).text == "SHARING 1 viewer", "  one viewer, singular");
+        auto r = MakeLiveIndicator(true, 401, 0, -1);
+        Check(r.text == "SHARING: TOKEN REFUSED" && r.light == 2, "a refused token: red, said plainly", r.text);
+        Check(MakeLiveIndicator(true, 0, 4, 2).text == "SHARING: NO ANSWER", "  no answer after it had worked");
+    }
+
     printf("\n2. Pacing\n");
     {
         LivePacer p;

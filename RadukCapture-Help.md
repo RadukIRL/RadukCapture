@@ -5167,6 +5167,7 @@ are drawn rather than made of controls.
 - `status.drops` **DROPS**: frames lost because the disk or the buffer could not keep up. It should stay at 0 while recording. More: Frames dropping (LOST > 0)
 - `status.format` **Format**: the frame size and bit depth being captured. More: Getting the field back (capture format)
 - `status.mount` **Mount**: where the mount says it points, and whether it is tracking. More: TELESCOPE
+- `status.live` **SHARING**: the live view (`Ctrl+Shift+L`) while it is on. Green, `SHARING 3 viewers`, while the relay takes pictures, with how many people are watching; amber, `SHARING...`, until the relay first answers; red, with the reason (`TOKEN REFUSED`, `TOO LARGE`, `NO ANSWER`, or the HTTP code), when it does not, and the log says more. Hidden while the live view is off. More: STATUS
 - `status.flights` **FLIGHTS**: live aircraft near the site, asked for directly from this PC (adsb.fi, or a local receiver). Green with the number in the air while the feed answers; red, **DOWN**, when it does not, and the log says why. **OFF** when `FlightSource=off`. Nothing else waits on it. More: Flights overhead
 - `status.focuser` **EAF**: the focuser's position in steps, and MOVING while it moves. More: FOCUSER
 - `status.eafbattery` **EAF BAT / EAF BT**: the EAF's battery charge, as the EAF reports it; BT while it runs on Bluetooth with its cable out. Amber at 25%, red at 10%: plug it in. More: FOCUSER

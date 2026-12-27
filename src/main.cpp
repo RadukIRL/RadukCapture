@@ -5650,6 +5650,7 @@ static int RunApp(bool useEmulator) {
     raduk::net::LiveRelayTransport liveTransport;
     long long                      liveDropBase = 0;
     uint64_t                       liveFailSeen = 0;      // failures already told
+    auto                           liveCountersAt = std::chrono::steady_clock::now();
     int                            liveStatusTold = -1;   // the status last told
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
@@ -5692,6 +5693,7 @@ static int RunApp(bool useEmulator) {
         liveDropBase = liveDropsNow();
         liveFailSeen = 0;
         liveStatusTold = -1;
+        liveCountersAt = std::chrono::steady_clock::now();
         livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
             return liveTransport.Post(j, v);
         });
@@ -15039,6 +15041,19 @@ static int RunApp(bool useEmulator) {
                 liveStatusTold = status;
                 liveFailSeen = failed;
             }
+            // The counters every 5 minutes while it runs, for the night's log.
+            if (std::chrono::steady_clock::now() - liveCountersAt >= std::chrono::minutes(5)) {
+                liveCountersAt = std::chrono::steady_clock::now();
+                Log("[LIVE] counters: %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, viewers %d\n",
+                    (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
+                    (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
+                    livePublisher.LastStatus(), livePublisher.Viewers());
+            }
+        }
+        {   // The status strip's SHARING field: hidden while the live view is off.
+            const auto li = raduk::net::MakeLiveIndicator(livePublisher.Active(), livePublisher.LastStatus(),
+                                                          livePublisher.Sent(), livePublisher.Viewers());
+            statusBar.SetLiveView(li.text, li.light);
         }
 
         // ── COLLIMATE (phase 187.1) ───────────────────────────

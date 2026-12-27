@@ -202,6 +202,7 @@ inline constexpr Tip kTips[] = {
     {"status.focuser", "EAF: the focuser's position in steps, and MOVING while it moves.", "FOCUSER"},
     {"status.format", "Format: the frame size and bit depth being captured.", "Getting the field back (capture format)"},
     {"status.fps", "FPS: frames a second arriving from the camera.", "STATUS"},
+    {"status.live", "SHARING: the live view (Ctrl+Shift+L) while it is on. Green, SHARING 3 viewers, while the relay takes pictures, with how many people are watching; amber, SHARING..., until the relay first answers; red, with the reason (TOKEN REFUSED, TOO LARGE, NO ANSWER, or the HTTP code), when it does not, and the log says more. Hidden while the live view is off.", "STATUS"},
     {"status.mode", "LIVE / EMU: LIVE is the real hardware; EMU is the emulator.", "Emulator test switches"},
     {"status.mount", "Mount: where the mount says it points, and whether it is tracking.", "TELESCOPE"},
     {"status.profile", "Profile: the target profile in use.", "Profiles"},

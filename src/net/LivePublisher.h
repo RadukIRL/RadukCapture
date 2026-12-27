@@ -104,6 +104,31 @@ inline std::string DescribePublishStatus(int status, unsigned long winhttpError)
     return "the relay answered HTTP " + std::to_string(status);
 }
 
+// The status strip's SHARING field (the owner, 2026-12-26: "Add it to
+// the display"). Empty text: the field is hidden (live view off).
+// light: 1 green (the relay is taking pictures), 2 red (it is not),
+// 3 amber (on, no answer yet).
+struct LiveIndicator { std::string text; int light = 0; };
+inline LiveIndicator MakeLiveIndicator(bool active, int lastStatus, uint64_t sent, int viewers) {
+    LiveIndicator li;
+    if (!active) return li;
+    if (lastStatus >= 200 && lastStatus < 300) {
+        const int v = viewers < 0 ? 0 : viewers;
+        li.text = "SHARING " + std::to_string(v) + (v == 1 ? " viewer" : " viewers");
+        li.light = 1;
+    } else if (lastStatus == 0 && sent == 0) {
+        li.text = "SHARING...";
+        li.light = 3;
+    } else {
+        li.text = lastStatus == 401 ? "SHARING: TOKEN REFUSED"
+                : lastStatus == 413 ? "SHARING: TOO LARGE"
+                : lastStatus == 0   ? "SHARING: NO ANSWER"
+                : "SHARING: HTTP " + std::to_string(lastStatus);
+        li.light = 2;
+    }
+    return li;
+}
+
 // When to send. Times in ms on any steady clock.
 struct LivePacer {
     int64_t  minIntervalMs = 1000;            // one picture a second
