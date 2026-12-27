@@ -313,9 +313,13 @@ jobs:
           exit $rc
 
       # 2026-12-27: RUNS stops a run the moment the lock is lost, holds the
-      # next until LOCKED again, and makes the cut run up. A gate: log
-      # lines only.
-      - name: Runs lock-lost scenario
+      # next until LOCKED again, and makes the cut run up. Not a gate: a
+      # probe on 2026-12-27 found every scenario that locks and records for
+      # minutes (autorun, chase-drift, chase-gust, locate-miss) hangs on a
+      # hosted runner on master too, killed past its timeout with no report.
+      # The bench tests (autorun, autorun_controller, runs_lock_gate) gate it.
+      - name: Runs lock-lost scenario (not a gate)
+        continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
         run: |
