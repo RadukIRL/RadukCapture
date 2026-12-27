@@ -6,7 +6,7 @@ Line numbers are left out on purpose, so an edit elsewhere in a file does not ma
 
 A tag is removed when its clear-night item has been run and the value confirmed or replaced, with the night noted in the checklist.
 
-101 constants across 71 checklist items.
+103 constants across 72 checklist items.
 
 ## Item 1: SHARP_CEIL = 1000
 
@@ -70,6 +70,7 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 |---|---|---|---|
 | `bandFloorMs` | `0.0` | `src/profiles/TargetProfile.h` | the exposure ladder sets each target's floor |
 | `bandCeilMs` | `0.0` | `src/profiles/TargetProfile.h` | the exposure ladder sets each target's ceiling |
+| `gain` | `250` | `src/profiles/TargetProfile.h` | the exposure ladder sets Mars's exposure and gain on a real night |
 | `#include <string>` |  | `src/profiles/TargetRanges.h` | each target's exposure and gain range suits this rig on a real night |
 
 ## Item 56: A stalled camera recovers in about 1.5 s
@@ -463,3 +464,9 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `if (IsNamed(in.target, "Mars")) {` |  | `src/core/TargetProfile.h` | the face these rows name is the one the camera shows on a Mars night |
+
+## Item 194: 480 x 360 holds Mars and runs faster than 640 x 480
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `inline WindowPick WindowForDisc(double discPx, double plateArcsecPx) {` |  | `src/core/DiscWindow.h` | 20 arcsec each side holds Mars in 480x360 through a night's jolts and seeing |

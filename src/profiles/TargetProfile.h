@@ -190,6 +190,26 @@ struct TargetProfile {
         return b;
     }
 
+    // ── Phase 232.1: the gain, said the same way ───────────────
+    //
+    // Backlog 1.19 found the profiles folder's mars.ini at gain 120, under
+    // the 182-450 range automation uses for Mars (TargetRanges.h) and
+    // under 182, where this camera's low-noise HCG mode starts. Auto
+    // exposure is clamped to the range; a gain set by hand is not, and was
+    // never mentioned. Advisory, like the exposure: said once where the
+    // profile is applied, and applied as asked.
+    std::string GainWarning() const {
+        const TargetRange tr = RangeFor(name, targetType);
+        if (!tr.known || (gain >= tr.gainMin && gain <= tr.gainMax)) return "";
+        char b[320];
+        snprintf(b, sizeof(b),
+                 "%s: gain %d is outside the %d-%d range automation uses for it (%s)%s. Applied as asked.",
+                 name.c_str(), gain, tr.gainMin, tr.gainMax, tr.basis,
+                 (gain < CameraRails::GAIN_HCG_THRESHOLD && tr.gainMin >= CameraRails::GAIN_HCG_THRESHOLD)
+                     ? "; under 182 the camera is out of its low-noise HCG mode" : "");
+        return b;
+    }
+
     // ── Phase 140.2: the exposure band ──────────────────────────
     //
     // Per target, the exposure auto-exposure keeps inside: it lengthens
@@ -404,29 +424,35 @@ inline TargetProfile DefaultMars() {
     p.name        = "Mars";
     p.filename    = "mars.ini";
     p.targetType  = "planet";
-    // Mars brightness varies hugely — these are near-opposition settings
-    // Small disk (7-25" depending on opposition) → tight ROI
-    p.gain        = 220;       // HCG, moderate — Mars can be bright near opposition
-    p.exposureMs  = 6.0;
+    // Phase 232.1 (backlog 1.19), for the 2027-02-19 opposition, 13.8"
+    // across. Mars's surface is about three times brighter per square
+    // arcsecond than Jupiter's (JPL Horizons, 2027: S-brt 4.25 against
+    // 5.46 mag/arcsec^2, 1.2 mag), so Jupiter's 7.5 ms at gain 200 scales
+    // to about 2.5 ms at gain 250. Short frames freeze the seeing, and the
+    // small window lets the rate follow them (core/DiscWindow.h).
+    // UNVERIFIED(item 55): the exposure ladder sets Mars's exposure and gain on a real night
+    p.gain        = 250;       // HCG
+    p.exposureMs  = 2.5;
     p.gamma       = 55;        // slight boost for surface contrast
     p.wbRed       = 60;        // warm WB — Mars is very red
     p.wbBlue      = 38;
     p.usbBandwidth = 80;
     p.highSpeed   = true;
-    p.roiWidth    = 640;
-    p.roiHeight   = 480;
+    // 68 px of disc: 480x360 (the toolbar's 480) holds it with 30" each
+    // side and has 360 rows to read, not 480 (DiscWindow.h).
+    p.roiWidth    = 480;
+    p.roiHeight   = 360;
     p.binning     = 1;
     p.imgType     = raduk::core::ImageType::Raw8;
-    p.limitValue  = 5000;
+    p.limitValue  = 20000;     // about 80 s at 250 fps
     p.limitType   = "frames";
     p.filePrefix  = "Mars_";
     p.histogram_target = "50-70% peak";
-    p.notes = "WB shifted warm for Mars red coloring. "
-              "Best near opposition when disk > 15\". "
-              "Reduce gain when near opposition (bright). "
+    p.notes = "Opposition 2027-02-19, 13.8\". About 3x Jupiter's surface "
+              "brightness: short frames, 480x360. North cap toward us. "
               "IR610 or orange filter can boost surface contrast.";
-    p.bandFloorMs = 3.0;      // 140.2 starting band, to be set by clear-night item 55
-    p.bandCeilMs  = 10.0;
+    p.bandFloorMs = 1.5;      // 140.2 starting band, to be set by clear-night item 55
+    p.bandCeilMs  = 5.0;
     return p;
 }
 

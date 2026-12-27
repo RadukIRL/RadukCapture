@@ -64,7 +64,10 @@ inline TargetRange RangeFor(const std::string& name, const std::string& targetTy
     };
     if (name == "Jupiter") return R(3.0, 12.0, 182, 400, "bright; 10 ms at f/20 (BAA 2025) is ~5 ms here");
     if (name == "Saturn")  return R(6.0, 20.0, 182, 450, "dimmer than Jupiter, longer frames; capped where seeing blurs (BAA 2025)");
-    if (name == "Mars")    return R(2.0, 10.0, 182, 450, "small and bright near opposition; gain may go high (Sky at Night)");
+    // Phase 232.1: the floor from 2 to 1 ms. Mars's surface is about 3x
+    // Jupiter's per square arcsecond near opposition (JPL Horizons S-brt,
+    // 2027), so Jupiter's 3 ms floor scales to 1 ms.
+    if (name == "Mars")    return R(1.0, 10.0, 182, 450, "small and about 3x Jupiter's surface brightness near opposition (JPL Horizons); gain may go high (Sky at Night)");
     if (name == "Venus")   return R(0.1, 5.0,    0, 300, "brilliant: sub-ms to a few ms, gain below HCG allowed");
     if (name == "Mercury") return R(0.5, 8.0,    0, 350, "bright, low in twilight");
     if (name == "Uranus")  return R(8.0, 30.0, 250, 570, "10-20 ms with high gain (Sky at Night); 30 ms ceiling");

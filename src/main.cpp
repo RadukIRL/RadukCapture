@@ -938,6 +938,12 @@ static void ApplyProfile(const TargetProfile& p,
             Log("[PROFILE] %s\n", warn.c_str());
             slog.Profile("%s", warn.c_str());
         }
+        // Phase 232.1: and the gain, outside the target's range.
+        const std::string gwarn = p.GainWarning();
+        if (!gwarn.empty()) {
+            Log("[PROFILE] %s\n", gwarn.c_str());
+            slog.Profile("%s", gwarn.c_str());
+        }
     }
     if (hooks.setAERails) hooks.setAERails(p);
     // Phase 95: the star metrics are only meaningful on a star.
@@ -9503,6 +9509,7 @@ static int RunApp(bool useEmulator) {
         in.frameValid  = cam.IsOpen() && lastAnalysis.valid;
         in.targetFound = lastAnalysis.targetFound;
         in.targetFramePct = lastAnalysis.targetFramePct;
+        in.plateArcsecPx  = rig.plateScaleArcsecPx;   // phase 232.1: names the frame a small disc needs
         in.cx = lastAnalysis.centroidX; in.cy = lastAnalysis.centroidY;
         in.w  = in.frameValid ? (int)lastAnalysis.width : roiWidth;
         in.h  = in.frameValid ? (int)lastAnalysis.height : roiHeight;
