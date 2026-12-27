@@ -225,9 +225,12 @@ struct Value {
     double n = 0.0;
     std::string s;                                   // UTF-8
     std::vector<Value> a;
-    std::vector<std::pair<std::string, Value>> o;
+    // An object's keys and values, side by side (a vector of the type being
+    // defined is allowed; a pair holding it is not, on every library).
+    std::vector<std::string> keys;
+    std::vector<Value> vals;
     const Value* Get(const char* k) const {
-        for (const auto& kv : o) if (kv.first == k) return &kv.second;
+        for (size_t i = 0; i < keys.size(); ++i) if (keys[i] == k) return &vals[i];
         return nullptr;
     }
 };
@@ -303,8 +306,9 @@ struct Parser {
                 Ws();
                 if (p >= end || *p != ':') { r = false; break; }
                 ++p;
-                v.o.emplace_back(std::move(k), Value{});
-                if (!Parse(v.o.back().second)) { r = false; break; }
+                v.keys.push_back(std::move(k));
+                v.vals.emplace_back();
+                if (!Parse(v.vals.back())) { r = false; break; }
                 Ws();
                 if (p < end && *p == ',') { ++p; continue; }
                 if (p < end && *p == '}') { ++p; break; }
