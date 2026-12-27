@@ -177,7 +177,7 @@ along azimuth. A jump of more than 0.05° from the fit is reported as a
 slip (phase 208.1). From phase 228.0 the guider's own creep (the steady
 rate it has to add on each axis) is logged each night in "/min.
 
-### 1.7 The altitude drive slips under load after the meridian
+### 1.7 The altitude drive slips when slow and high
 
 **Found:** 2026-12-26/27, on Jupiter, as reported from the night's logs
 (`meridian_settle_20261227.txt` and `known_good_20261227_0243.txt` on
@@ -198,12 +198,27 @@ times between 03:21 and 03:42, the motor 20 to 76% short of its command.
 
 **Cause:** not known; two readings, neither confirmed.
 
-- StarMachine's analysis: the drive struggles to hold the tube back on
-  the way down after the meridian, not to lift it, since the climb was
-  clean and the losses came only on the descent (Inferred).
+- StarMachine's first reading: the drive struggles to hold the tube back
+  on the way down after the meridian, not to lift it, since the climb was
+  clean and the losses came only on the descent (Inferred). The Saturn
+  comparison below narrows this: descent alone is not enough.
 - The owner's theory: "I suspect it's the mount at its limit. It was
   having a hard time lifting from parallel with horizon." And: "The mount
   could not handle being front heavy." (Owner.)
+
+**Saturn against Jupiter, the same night (as reported from StarMachine's
+comparison, not yet read here):** Saturn, 2026-12-26 20:18 to 22:17, past
+its meridian at 30 to 50° altitude, the altitude rate a steady 8 to 13 "/s
+downward: no abandons, and "motor behind" only twice, about 11% short.
+Jupiter, at 62 to 70° altitude with the altitude rate under about 5 "/s
+through the meridian: 20 to 76% short, and the slips above. So the trouble
+comes with a slow altitude rate (under about 5 "/s) and a high altitude
+(above about 60°) together, not with the meridian or the descent alone.
+
+**Mechanism (Inferred):** near vertical the tube's imbalance barely loads
+the altitude gears, so at a slow rate they float in their slack, as in 1.3;
+near the horizon the opposite limit applies, too little lift for a
+front-heavy tube (1.4). Neither is proven by the logs.
 
 **Setup that night (Owner):** at setup on 2026-12-26 the mount could not
 lift the nose with the dew heater ring forward, so the owner slid the ring
@@ -223,8 +238,9 @@ lines log each let-go with the heater controller's mounting, which a second
 night needs beside the balance and the clutch tension. The owner's check
 (backlog 0.10): measure the fore-aft balance in daylight with the full
 imaging load, then compare a slightly tail-heavy setup at the next meridian
-crossing, with the clutch tension noted. Backlog 0.11 would
-detect the zone and show an "Altitude gear settling" state, off by default
+crossing, tracking slowly through 60 to 70° altitude, with the clutch
+tension noted and Saturn that night as the good-tracking reference. Backlog 0.11 would
+detect the zone (a slow altitude rate high in the sky) and show an "Altitude gear settling" state, off by default
 and with no change to the guiding loop, once a second night confirms its
 thresholds.
 
