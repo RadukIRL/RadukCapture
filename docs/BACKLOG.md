@@ -207,7 +207,7 @@ aircraft. Done when a bench test parses the category from a recorded reply
 and works out the separation, and the log of a clear night shows one aircraft
 by name beside a lock loss or transit, or shows none near.
 
-**The altitude slip and "Altitude gear settling" (0.10, 0.11)**
+**The altitude slip and "Altitude gear settling" (0.10 and 0.11)**
 *(proposed; figures as reported from StarMachine's analysis,
 `alt_limit_20261227.txt`, not read here)*. The early sign that night: with
 the altitude rate under about 5 "/s near the meridian, the "motor behind"

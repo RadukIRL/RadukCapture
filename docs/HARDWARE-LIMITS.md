@@ -186,8 +186,8 @@ checked against the logs here). Jupiter crossed the meridian about 04:07 at
 69° altitude. After that the altitude axis ran away at 04:16, 04:34, 04:38,
 04:49, 04:52 and 05:05. At 05:05 the altitude error grew about 27 "/s while
 the motor was commanded 3 to 6 "/s and the correction pushed the right way.
-The mount's position jumped ("drive slipped") by 0.17°, 0.05°, 0.08° and
-0.10°. Azimuth held within a few arcseconds throughout.
+The mount's position jumped ("drive slipped") by 612", 180", 288" and
+360" (the largest about a sixth of a degree). Azimuth held within a few arcseconds throughout.
 
 **Where in the night (as reported from StarMachine's analysis,
 `alt_limit_20261227.txt`, not yet read here):** the lock was clean for
