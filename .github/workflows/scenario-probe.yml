@@ -1,0 +1,54 @@
+# Temporary (PR 513): runs the RUNS and CHASE scenarios on this branch and
+# on master side by side, and keeps every sandbox as an artifact, so a
+# scenario that hangs can be read. Removed before the merge.
+name: Scenario probe
+
+on:
+  push:
+    branches: [claude/project-thread-1hb4cc]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [branch, master]
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ matrix.ref == 'master' && 'master' || github.sha }}
+      - name: Emulator build
+        run: |
+          cmake -S . -B build_emu -DRADUK_EMULATOR=ON
+          cmake --build build_emu --config Release
+      - name: Scenarios
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($s in @("runs-lock-lost", "autorun", "chase-drift", "chase-gust", "locate-miss")) {
+            if (-not (Test-Path "tests/scenarios/$s.scn")) { Write-Host "== $s: not on this ref"; continue }
+            ./tests/run-scenarios.ps1 $s
+            Write-Host "== $s exit $LASTEXITCODE"
+          }
+          Get-ChildItem test_runs -Directory | ForEach-Object {
+            Write-Host "==== $($_.Name)"
+            $rep = Join-Path $_.FullName "report.txt"
+            if (Test-Path $rep) { Get-Content $rep }
+            Get-ChildItem $_.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+              Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Tail 120 }
+          }
+      - name: Keep the sandboxes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.ref }}
+          path: |
+            test_runs/**/*.txt
+            test_runs/**/*.log
+          if-no-files-found: ignore
