@@ -196,6 +196,8 @@ second night's data confirms the cause. Recording on the full sensor lets
 CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
 lines log each let-go with the heater controller's mounting, which a second
 night needs beside the balance and the clutch tension (backlog 0.10).
+Backlog 0.11 would detect it and show it as an "Altitude gear settling"
+state, display only, once a threshold is set from that night's analysis.
 
 ---
 
