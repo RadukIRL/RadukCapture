@@ -183,9 +183,22 @@ the motor was commanded 3 to 6 "/s and the correction pushed the right way.
 The mount's position jumped ("drive slipped") by 0.17°, 0.05°, 0.08° and
 0.10°. Azimuth held within a few arcseconds throughout.
 
-**Cause:** not known. The owner's theory: "I suspect it's the mount at its
-limit. It was having a hard time lifting from parallel with horizon."
-(Owner.) The factors that fit are the load on the altitude axis near the
+**Where in the night (as reported from StarMachine's analysis,
+`alt_limit_20261227.txt`, not yet read here):** the lock was clean for
+about 3 hours while Jupiter climbed, then was lost every 10 to 17 minutes
+after the meridian. Before the first loss, with the altitude rate under
+about 5 "/s near the meridian, the app's "motor behind" notice fired 24
+times between 03:21 and 03:42, the motor 20 to 76% short of its command.
+
+**Cause:** not known; two readings, neither confirmed.
+
+- StarMachine's analysis: the drive struggles to hold the tube back on
+  the way down after the meridian, not to lift it, since the climb was
+  clean and the losses came only on the descent (Inferred).
+- The owner's theory: "I suspect it's the mount at its limit. It was
+  having a hard time lifting from parallel with horizon." (Owner.)
+
+The factors that fit either are the load on the altitude axis near the
 mount's limit, the balance (1.4), and the altitude clutch's tension
 (Inferred). It differs from 1.3, where the gears float in their slack as
 the rate passes zero: here the error ran several times faster than the
@@ -195,9 +208,11 @@ motor was driving, which slack alone cannot do (Inferred).
 second night's data confirms the cause. Recording on the full sensor lets
 CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
 lines log each let-go with the heater controller's mounting, which a second
-night needs beside the balance and the clutch tension (backlog 0.10).
-Backlog 0.11 would detect it and show it as an "Altitude gear settling"
-state, display only, once a threshold is set from that night's analysis.
+night needs beside the balance and the clutch tension; the owner checks
+both at the next meridian crossing (backlog 0.10). Backlog 0.11 would
+detect the zone and show an "Altitude gear settling" state, off by default
+and with no change to the guiding loop, once a second night confirms its
+thresholds.
 
 ---
 

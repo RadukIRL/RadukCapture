@@ -207,6 +207,31 @@ aircraft. Done when a bench test parses the category from a recorded reply
 and works out the separation, and the log of a clear night shows one aircraft
 by name beside a lock loss or transit, or shows none near.
 
+**The altitude slip and "Altitude gear settling" (0.10, 0.11)**
+*(proposed; figures as reported from StarMachine's analysis,
+`alt_limit_20261227.txt`, not read here)*. The early sign that night: with
+the altitude rate under about 5 "/s near the meridian, the "motor behind"
+notice fired 24 times between 03:21 and 03:42, the motor 20 to 76% short.
+0.11 detects three things, each threshold to be confirmed on another night:
+
+- **A predicted zone**: the altitude rate under 5 "/s, or the meridian
+  near. On 2026-12-27 it would have flagged about 47 minutes before the
+  first loss.
+- **An early warning**: two or more "motor behind" notices a minute at
+  more than 30% short, sustained for 3 minutes.
+- **A jump**: the altitude error growing faster than 5 "/s for about 4
+  seconds with azimuth steady, counted only inside the zone or above 50".
+
+In that state it holds the run, keeps the frame wide, and shows "Altitude
+gear settling" on the HUD, the status window, the log and telemetry. It
+changes nothing in the guiding loop and is off by default until proven.
+Done when a bench test replays the 2026-12-27 figures and flags the zone
+before the first loss without flagging the clean climb, an emulator
+scenario shows the state and the held run, and a second night confirms or
+moves the thresholds. 0.10 is done when the owner's rig check (balance and
+clutch tension at a meridian crossing) and that second night's `[LIMITS]`
+lines confirm or rule out the cause.
+
 **Gated on people outside actually using RadukCapture** (not before):
 
 - the decision engine as Autorun's long-term direction;
@@ -225,8 +250,8 @@ helpers working for him, and outside people help as testers (the owner,
 | 0.7 | — | Owed test debt: 1.10 and 1.11 scenario parity on StarMachine; `focuser_safety`'s race check; the self-test's park wording | the owner's order, 2026-12-26 | P0 | 1.10 and 1.11 merged | — | rig, emu | S |
 | 0.8 | FD-1, FD-2 | Capture and recovery proven on the rig: full-sensor throughput, long runs, disk saturation, power loss, crash mid-recording, USB pull; reported in `QUALIFICATION.md` | 146.2, 157 | P0 | — | — | rig | M |
 | 0.9 | PL-2, FD-2 | Jolt recovery: a sudden shake that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery (the owner's log of 2026-12-27, 02:08:55) | 208.0 (CHASE); the owner, 2026-12-27 | P0 before February 11, 2027 *(proposed)* | — | AZ | bench, emu, sky | S |
-| 0.10 | PL-2, FD-2 | The altitude drive slips under load near and after the meridian ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)): six runaways and four slips after Jupiter crossed at 69° on 2026-12-27, azimuth steady. Confirm or rule out load, balance and clutch tension on a second night; no guiding change until then; full-sensor recording lets CHASE recover meanwhile | the owner, 2026-12-27 ("Add to backlog") | P1 | — | AZ: the altitude drive at its load limit *(the owner's theory, not confirmed)* | sky | — |
-| 0.11 | PL-2, FD-2 | "Altitude gear settling": detect the 0.10 limit and show it as a state (HUD, status window, log, telemetry), detection and display only, no change to guiding. The threshold is left open: it comes from StarMachine's analysis of the 2026-12-27 data (`alt_limit_20261227.txt`, in progress) | the owner, 2026-12-27: "We need to understand the limit. And if we can detect it. 'Altitude gear settling' could be a code that we have" | P1 | 0.10; the threshold from `alt_limit_20261227.txt` | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)) | bench, emu, sky | S |
+| 0.10 | PL-2, FD-2 | The altitude drive slips under load after the meridian ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)): on 2026-12-27 the lock was clean for 3 hours climbing, then lost every 10 to 17 minutes after Jupiter crossed at 69°, with six runaways and four slips, azimuth steady. StarMachine's analysis reads it as the drive failing to hold the tube back on the way down; the owner's theory is the mount at its limit lifting; both kept, neither confirmed. **The owner's rig check** at the next meridian crossing on a clear night: test the balance and the altitude clutch's tension, with `[LIMITS]` logged. No guiding change until a second night confirms; full-sensor recording lets CHASE recover meanwhile | the owner, 2026-12-27 ("Add to backlog") | P1 | — | AZ: the altitude drive at its load limit *(not confirmed)* | rig, sky | — |
+| 0.11 | PL-2, FD-2 | "Altitude gear settling": detect the 0.10 limit and show it as a state, with a predicted zone, an early warning and a jump detector (thresholds below, *proposed*); in that state hold the run, keep the frame wide, and show "Altitude gear settling". No change to the guiding loop; off by default until proven | the owner, 2026-12-27: "We need to understand the limit. And if we can detect it. 'Altitude gear settling' could be a code that we have" | P1 | 0.10; thresholds confirmed on a second night from `alt_limit_20261227.txt`'s figures | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-under-load-after-the-meridian)) | bench, emu, sky | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | **Candidate**; the owner's order, 2026-12-26 | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
