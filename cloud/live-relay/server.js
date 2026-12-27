@@ -8,10 +8,14 @@
 //
 //   POST /publish      StarMachine only: Bearer publish token, one JPEG
 //   POST /telemetry    StarMachine only: the same token, the Telemetry
-//                      deck's data every 5 s (2026-12-27). Drawn here with
-//                      the app's own deck code (deck/render.cpp) while
-//                      someone watches, and sent to viewers as a picture
-//                      with its text; the site line goes as text.
+//                      deck's feed every 5 s (2026-12-27): only what is new
+//                      (about 5 KB; the first reading is the whole night).
+//                      The relay keeps the history with the app's caps,
+//                      draws it with the app's own deck code
+//                      (deck/render.cpp) while someone watches, and sends
+//                      viewers the picture with its text, and the site
+//                      line. 409: the relay lacks the reading this one
+//                      builds on (it restarted); the app then sends it all.
 //   GET  /             the viewer page (from public/, nothing else)
 //   GET  /status.json  live | captured | nothing, and the viewer count
 //   GET  /public-status.json  for the site (radukcapture.com): whether a
@@ -53,7 +57,7 @@ function config(env = process.env) {
     minPublishMs: num(env.MIN_PUBLISH_MS, 200),
     liveForMs: num(env.LIVE_FOR_MS, 15000),
     capturedForMs: num(env.CAPTURED_FOR_MS, 10 * 60 * 1000),
-    telemetryMaxBytes: num(env.TELEMETRY_MAX_BYTES, 512 * 1024),
+    telemetryMaxBytes: num(env.TELEMETRY_MAX_BYTES, 1024 * 1024),
     minTelemetryMs: num(env.MIN_TELEMETRY_MS, 2000),
     deckFreshMs: num(env.DECK_FRESH_MS, 60000),
     deckWidth: num(env.DECK_WIDTH, 1600),
@@ -109,18 +113,53 @@ function cleanSite(s) {
   return out;
 }
 
-// What StarMachine posts: {"v":2,"utc":...,"site":{...},"deck":{...}}.
-// Returns null for anything else.
+// The app's caps on the deck's history (core/DeckJson.h kCap*): the relay
+// keeps no more than the app does, so the deck drawn here is the app's.
+const FEED_CAPS = { pts: 4320, marks: 200, hist: 60, sharp: 600, seeing: 600, writeHist: 60 };
+const TRAIL_MS = 30 * 60000;
+const FEED_ARRAYS = ['pts', 'marks', 'hist', 'sharp', 'seeing', 'writeHist', 'trail', 'aux', 'lines'];
+
+// What StarMachine posts: {"v":3,"seq":N,"base":M,"utc":...,"site":{...},
+// "feed":{...}}. Returns null for anything else. Only these top-level keys
+// are kept; the feed is checked for shape here and read field by field by
+// the renderer, which ignores anything it does not know.
 function takeTelemetry(text) {
   let o;
   try { o = JSON.parse(text); } catch (e) { return null; }
-  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 2) return null;
-  if (o.deck !== undefined && (typeof o.deck !== 'object' || o.deck === null || Array.isArray(o.deck))) return null;
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 3) return null;
+  if (!Number.isSafeInteger(o.seq) || o.seq < 1 || !Number.isSafeInteger(o.base) || o.base < 0) return null;
+  const f = o.feed;
+  if (f !== undefined) {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+    for (const k of FEED_ARRAYS) if (f[k] !== undefined && !Array.isArray(f[k])) return null;
+  }
   return {
+    seq: o.seq, base: o.base,
     utc: typeof o.utc === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(o.utc) ? o.utc : null,
     site: cleanSite(o.site),
-    deck: o.deck ? JSON.stringify(o.deck) : null,
+    feed: f || null,
   };
+}
+
+// A reading's feed onto the one kept: new history appended within the
+// app's caps, the numbers of the moment replaced.
+function mergeFeed(kept, add) {
+  const out = { ...kept };
+  for (const [k, v] of Object.entries(add)) {
+    if (k === 'full') continue;
+    if (k in FEED_CAPS) {
+      const all = (Array.isArray(kept[k]) ? kept[k] : []).concat(v);
+      out[k] = all.length > FEED_CAPS[k] ? all.slice(all.length - FEED_CAPS[k]) : all;
+    } else if (k === 'trail') {
+      const all = (Array.isArray(kept.trail) ? kept.trail : []).concat(v);
+      const last = all.length && Array.isArray(all[all.length - 1]) ? Number(all[all.length - 1][0]) : 0;
+      out.trail = all.filter((t) => Array.isArray(t) && last - Number(t[0]) <= TRAIL_MS);
+    } else {
+      out[k] = v;
+    }
+  }
+  out.full = true;
+  return out;
 }
 
 // The app's deck code, run once: the reading in, the layout and labels
@@ -178,6 +217,7 @@ function createRelay(cfg = config(), opts = {}) {
     counts: { published: 0, refused: 0, viewersRefused: 0, telemetry: 0, rendered: 0, renderFailed: 0 },
     // The newest reading, and the deck drawn from it (a viewer message).
     telemetry: null, telemetryAt: 0, telemetryVersion: 0, lastTelemetryAt: 0,
+    feed: null, feedSeq: 0,   // the deck's feed as kept (whole), and the reading it is at
     deckMsg: null, deckAt: 0, deckVersion: 0, rendering: false, renderedVersion: 0,
   };
 
@@ -188,7 +228,7 @@ function createRelay(cfg = config(), opts = {}) {
     if (state.renderedVersion === state.telemetryVersion) return;
     const v = state.telemetryVersion;
     const t = state.telemetry;
-    if (!t.deck) {
+    if (!state.feed) {
       // A site line with no deck: still something to show.
       state.renderedVersion = v;
       state.deckMsg = JSON.stringify({ type: 'deck', at: new Date(state.telemetryAt).toISOString(), utc: t.utc, site: t.site });
@@ -213,7 +253,7 @@ function createRelay(cfg = config(), opts = {}) {
       }
       maybeRender();
     };
-    Promise.resolve(render(t.deck)).then(done, () => done(null));
+    Promise.resolve(render(JSON.stringify(state.feed))).then(done, () => done(null));
   }
   function deckFresh(now = Date.now()) {
     return state.deckMsg && now - state.telemetryAt <= cfg.deckFreshMs;
@@ -289,8 +329,21 @@ function createRelay(cfg = config(), opts = {}) {
         }
         const t = takeTelemetry(Buffer.concat(chunks).toString('utf8'));
         if (!t) {
-          console.warn('[relay] telemetry refused 400: not a version 2 reading');
+          console.warn('[relay] telemetry refused 400: not a version 3 reading');
           return send(res, 400, '{"error":"reading"}');
+        }
+        if (t.feed) {
+          if (t.feed.full === true) {
+            state.feed = mergeFeed({}, t.feed);
+          } else if (state.feed && t.base === state.feedSeq) {
+            state.feed = mergeFeed(state.feed, t.feed);
+          } else {
+            // This reading builds on one the relay does not have (it
+            // restarted, or one went missing): ask for the whole night.
+            console.warn(`[relay] telemetry refused 409: builds on reading ${t.base}, the relay holds ${state.feedSeq}`);
+            return send(res, 409, '{"error":"send it all"}');
+          }
+          state.feedSeq = t.seq;
         }
         state.telemetry = t;
         state.telemetryAt = Date.now();
@@ -454,4 +507,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createRelay, config, checkJpeg, safeEqual, takeTelemetry, cleanSite, runRenderer };
+module.exports = { createRelay, config, checkJpeg, safeEqual, takeTelemetry, cleanSite, mergeFeed, runRenderer, FEED_CAPS };

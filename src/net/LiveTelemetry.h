@@ -6,9 +6,10 @@
 //
 // The owner, 2026-12-27: "Recreate the same telemetry panels though, and
 // from here forward I want those maintained as the same." So the reading
-// is the Telemetry deck's own data (core/DeckJson.h), which the relay
-// draws with the deck's own code, plus one line the deck does not have:
-// the site, for the page's visitors.
+// is the Telemetry deck's own feed, only what is new since the last one
+// (core/DeckJson.h, about 5 KB), which the relay keeps and draws with the
+// deck's own code, plus one line the deck does not have: the site, for the
+// page's visitors.
 //
 // The site is only what the owner typed into rig.ini for the public
 // (LiveSiteName, LiveSiteLatDeg, LiveSiteLonDeg, LiveSiteElevM,
@@ -112,14 +113,18 @@ inline std::string LiveSiteJson(const LiveSite& s) {
     return o + "}";
 }
 
-// The whole reading: {"v":2,"utc":...,"site":{...},"deck":{...}}.
-// deckJson is core/deckjson::ToJson's output (already JSON).
-inline std::string MakeLiveTelemetryJson(int64_t utcUnix, const LiveSite& site, const std::string& deckJson) {
-    std::string o = "{\"v\":2";
+// The whole reading: {"v":3,"seq":N,"base":M,"utc":...,"site":{...},"feed":{...}}.
+// feedJson is core/deckjson::FeedJson's output (already JSON). seq numbers
+// this reading; base is the reading the relay must already hold for a
+// feed that carries only what is new (the relay answers 409 when it does
+// not, and the next reading is full).
+inline std::string MakeLiveTelemetryJson(int64_t utcUnix, const LiveSite& site, uint64_t seq, uint64_t base,
+                                         const std::string& feedJson) {
+    std::string o = "{\"v\":3,\"seq\":" + std::to_string(seq) + ",\"base\":" + std::to_string(base);
     if (utcUnix > 0) o += ",\"utc\":\"" + IsoUtc(utcUnix) + "\"";
     const std::string s = LiveSiteJson(site);
     if (!s.empty()) o += ",\"site\":" + s;
-    if (!deckJson.empty()) o += ",\"deck\":" + deckJson;
+    if (!feedJson.empty()) o += ",\"feed\":" + feedJson;
     return o + "}";
 }
 

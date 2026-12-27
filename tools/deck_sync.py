@@ -16,11 +16,12 @@ A change to a panel in the app therefore fails CI until the copy is
 refreshed (python tools/deck_sync.py), and the next relay deploy draws the
 changed panel on the website.
 
-One more drift it stops: a field added to the deck's data (TelemetryScene.h
-Data, Capture, HistRow, PoseSample; FocusHud.h Panel, Lane, Series, Line,
-GraphMark) that DeckJson.h does not carry would be drawn in the app and
-missing on the website. Every member of those structs must appear in
-DeckJson.h, which writes and reads it.
+One more drift it stops: a field added to the deck's feed (TelemetryScene.h
+Data, Capture, HistRow, PoseSample, Drive; FocusEnv.h Sample, Marker;
+FocusHud.h Line) that DeckJson.h does not carry would be drawn in the app
+and missing on the website. Every member of those structs must appear in
+DeckJson.h, which writes and reads it. (Data's panel is not carried: the
+cloud rebuilds it from the history with the app's own BuildPanel.)
 
 The page puts the deck's words over the picture in the app's own fonts
 (site/public/fonts, from assets/fonts); those copies are checked too.
@@ -90,7 +91,9 @@ def problems(src_dir, dest_dir, entry=ENTRY):
 
 # The deck's data, struct by struct: every member must travel in DeckJson.h.
 CARRIED = [("TelemetryScene.h", s) for s in ("Data", "Capture", "HistRow", "PoseSample", "Drive")] + \
-          [("FocusHud.h", s) for s in ("Panel", "Lane", "Series", "Line", "GraphMark")]
+          [("FocusEnv.h", s) for s in ("Sample", "Marker")] + [("FocusHud.h", "Line")]
+# Rebuilt in the cloud from what is carried, with the app's own code.
+REBUILT = {("Data", "panel")}
 
 
 def members(text, struct):
@@ -130,7 +133,7 @@ def members(text, struct):
                 cur += ch
         parts.append(cur)
         for p in parts:
-            ids = re.findall(r"[A-Za-z_]\w*", p.split("=")[0])
+            ids = re.findall(r"[A-Za-z_]\w*", re.sub(r"\[[^\]]*\]", "", p.split("=")[0]))
             if ids:
                 out.append(ids[-1])
     return out
@@ -145,6 +148,8 @@ def carried_problems(src_dir):
             out.append(f"{header}: struct {struct} not found (update CARRIED in tools/deck_sync.py)")
             continue
         for name in ms:
+            if (struct, name) in REBUILT:
+                continue
             if not re.search(r"\." + name + r"\b", json_text):
                 out.append(f"{header} {struct}::{name} is not carried by {ENTRY} (the website would miss it)")
     return out
@@ -203,8 +208,9 @@ def self_test():
         bool Any() const { return a > 0; }
         static constexpr int kNo = 1;
         std::vector<In> list;
+        double aux[kAux] = {NAN, NAN};
     };"""
-    assert members(t, "S") == ["v", "a", "b", "r", "g", "bb", "list"], members(t, "S")
+    assert members(t, "S") == ["v", "a", "b", "r", "g", "bb", "list", "aux"], members(t, "S")
     print("deck_sync self-test: PASS")
 
 

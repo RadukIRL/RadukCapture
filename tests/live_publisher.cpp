@@ -212,9 +212,10 @@ int main() {
         const std::string wj = LiveSiteJson(wild);
         Check(wj.find("lat") == std::string::npos && wj.find("bortle") == std::string::npos,
               "an impossible latitude or Bortle class is left out", wj);
-        const std::string full = MakeLiveTelemetryJson(1798344000, a, "{\"v\":1}");
-        Check(full == std::string("{\"v\":2,\"utc\":\"2026-12-27T04:00:00Z\",\"site\":") + sj + ",\"deck\":{\"v\":1}}",
-              "the reading: version, UTC, site, deck", full);
+        const std::string full = MakeLiveTelemetryJson(1798344000, a, 7, 6, "{\"full\":false}");
+        Check(full == std::string("{\"v\":3,\"seq\":7,\"base\":6,\"utc\":\"2026-12-27T04:00:00Z\",\"site\":") + sj +
+                      ",\"feed\":{\"full\":false}}",
+              "the reading: version, sequence, base, UTC, site, feed", full);
 
         std::mutex mu;
         std::vector<std::string> tel;
@@ -228,7 +229,7 @@ int main() {
         lp.Start(pic, tt);
         lp.OfferTelemetry("{\"n\":1}");
         for (int i = 0; i < 50 && lp.TelemetrySent() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        Check(lp.TelemetrySent() == 1, "a reading goes out on its own transport");
+        Check(lp.TelemetrySent() == 1 && lp.TelemetryLastStatus() == 204, "a reading goes out on its own transport");
         // Pictures and readings both flow.
         lp.Offer(Jpeg(1));
         lp.OfferTelemetry("{\"n\":2}");

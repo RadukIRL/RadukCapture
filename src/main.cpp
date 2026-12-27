@@ -5655,6 +5655,14 @@ static int RunApp(bool useEmulator) {
     auto                           liveCountersAt = std::chrono::steady_clock::now();
     int                            liveStatusTold = -1;   // the status last told
     auto                           liveTelAt = std::chrono::steady_clock::now();   // the last deck reading
+    // The deck's feed (core/DeckJson.h): what the relay is known to hold
+    // (liveFeedSent), the reading in flight and where it would leave the
+    // cursor (liveFeedPending), and the publisher's counts when it was
+    // offered, to tell when it finished and whether it was taken.
+    raduk::core::deckjson::FeedCursor liveFeedSent, liveFeedPending;
+    uint64_t                       liveFeedSeq = 0;
+    bool                           liveFeedInFlight = false;
+    uint64_t                       liveFeedDoneAt = 0, liveFeedOkAt = 0;
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
         raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
@@ -5700,6 +5708,8 @@ static int RunApp(bool useEmulator) {
         liveStatusTold = -1;
         liveCountersAt = std::chrono::steady_clock::now();
         liveTelAt = std::chrono::steady_clock::now() - std::chrono::seconds(10);   // the first reading at once
+        liveFeedSent = {};          // the first reading is the whole night
+        liveFeedInFlight = false;
         livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
             return liveTransport.Post(j, v);
         }, [&liveTransport](const std::string& json) {
@@ -15060,11 +15070,27 @@ static int RunApp(bool useEmulator) {
                     (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed(),
                     (unsigned long long)livePublisher.TelemetryDropped());
             }
-            // 2026-12-27: the Telemetry deck's data every 5 seconds, for the
+            // 2026-12-27: the Telemetry deck's feed every 5 seconds, for the
             // live page's copy of the deck (the owner: "Recreate the same
-            // telemetry panels"), and the site line from rig.ini's public
-            // LiveSite* values. Built here, sent on the publisher's thread.
-            if (livePublisher.Active() && std::chrono::steady_clock::now() - liveTelAt >= std::chrono::seconds(5)) {
+            // telemetry panels"), only what is new since the last reading the
+            // relay took (about 5 KB; the first is the whole night), and the
+            // site line from rig.ini's public LiveSite* values. Built here,
+            // sent on the publisher's thread. One reading at a time: a new one
+            // waits until the last has its answer, so none is lost.
+            if (liveFeedInFlight) {
+                const uint64_t done = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
+                                      livePublisher.TelemetryDropped();
+                if (done > liveFeedDoneAt) {
+                    // Taken: the relay holds it. Anything else (refused, no
+                    // answer, dropped, 409 because the relay lost its copy):
+                    // the next reading is the whole night again.
+                    liveFeedSent = livePublisher.TelemetrySent() > liveFeedOkAt ? liveFeedPending
+                                                                               : raduk::core::deckjson::FeedCursor{};
+                    liveFeedInFlight = false;
+                }
+            }
+            if (livePublisher.Active() && !liveFeedInFlight &&
+                std::chrono::steady_clock::now() - liveTelAt >= std::chrono::seconds(5)) {
                 liveTelAt = std::chrono::steady_clock::now();
                 const auto& rc = RigConfig::Get();
                 raduk::net::LiveSite site;
@@ -15073,8 +15099,18 @@ static int RunApp(bool useEmulator) {
                 site.lonDeg = rc.liveSiteLonDeg;
                 site.elevM = rc.liveSiteElevM;
                 site.bortle = rc.liveSiteBortle;
+                const auto snap = deck.Snapshot();
+                const std::string feed = raduk::core::deckjson::FeedJson(
+                    tempWindow.HistoryCopy(), raduk::core::CurrentTempUnit(), snap.data,
+                    snap.secSeq, snap.histSeq, liveFeedSent, liveFeedPending);
+                liveFeedPending.seq = ++liveFeedSeq;
+                liveFeedDoneAt = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
+                                 livePublisher.TelemetryDropped();
+                liveFeedOkAt = livePublisher.TelemetrySent();
+                liveFeedInFlight = true;
                 livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
-                    (int64_t)std::time(nullptr), site, raduk::core::deckjson::ToJson(deck.Snapshot())));
+                    (int64_t)std::time(nullptr), site, liveFeedPending.seq,
+                    liveFeedSent.valid ? liveFeedSent.seq : 0, feed));
             }
         }
         {   // The status strip's SHARING field: hidden while the live view is off.

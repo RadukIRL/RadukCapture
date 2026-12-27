@@ -13,7 +13,7 @@
 // puts the mock-ups together. The text is drawn by the page, sharp at any
 // size, as the window draws it with DirectWrite.
 //
-//   render W H < deck.json > out
+//   render W H < feed.json > out   (the relay's whole feed, core/DeckJson.h)
 //
 // out: one line of JSON (the layout, the header, the panel lines and every
 // scene's labels, in deck pixels), a newline, then W*H*3 bytes of RGB:
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
     std::string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
     if (text.size() > 2 * 1024 * 1024) { std::fprintf(stderr, "reading too large\n"); return 2; }
     deckscene::Data d;
-    if (!deckjson::FromJson(text, d)) { std::fprintf(stderr, "reading does not parse\n"); return 2; }
+    if (!deckjson::FeedToData(text, d)) { std::fprintf(stderr, "reading does not parse\n"); return 2; }
 
     const auto L = decklayout::Decide((float)W, (float)H, -1);
     std::vector<uint8_t> px((size_t)W * H * 3);

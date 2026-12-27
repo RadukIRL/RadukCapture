@@ -253,6 +253,7 @@ public:
     uint64_t TelemetrySent()    const { return m_telSent.load(); }
     uint64_t TelemetryFailed()  const { return m_telFailed.load(); }
     uint64_t TelemetryDropped() const { return m_telDropped.load(); }
+    int      TelemetryLastStatus() const { return m_telLastStatus.load(); }
 
     // For tests: a pacer with other numbers, before Start's reset is
     // overridden. Applied on the next Start.
@@ -296,6 +297,7 @@ private:
             }
             if (!tel.empty()) {
                 const int s = m_telTransport ? m_telTransport(tel) : 0;
+                m_telLastStatus.store(s);
                 if (s >= 200 && s < 300) m_telSent.fetch_add(1); else m_telFailed.fetch_add(1);
                 continue;
             }
@@ -331,6 +333,7 @@ private:
     std::string             m_pendingTel;
     bool                    m_haveTel = false;
     std::atomic<uint64_t>   m_telSent{0}, m_telFailed{0}, m_telDropped{0};
+    std::atomic<int>        m_telLastStatus{0};
     std::thread             m_thread;
     std::mutex              m_mutex;
     std::condition_variable m_cv;

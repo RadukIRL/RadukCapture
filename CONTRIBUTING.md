@@ -8,8 +8,9 @@ The owner, 2026-12-27: "from here forward I want those maintained as the
 same. This way when I am at a star party I can just give people my website."
 
 The live page (radukcapture.com/live) does not have panels of its own. While
-the live view is on, the app sends the Telemetry deck's own data
-(`src/core/DeckJson.h`), and the relay on Google Cloud draws it with the
+the live view is on, the app sends the Telemetry deck's feed, only what is
+new each time (`src/core/DeckJson.h`), and the relay on Google Cloud keeps
+the history and draws it with the
 app's own deck code: `cloud/live-relay/deck/render.cpp` compiles
 `src/core/TelemetryScene.h`, `Raster3D.h`, `DeckLayout.h` and what they
 include. The page only puts the words over the picture, the way
@@ -18,9 +19,10 @@ include. The page only puts the words over the picture, the way
 So when you change a Telemetry panel in the app:
 
 1. Change it in `src/core` as usual (the scene, the layout, the data).
-2. If you add a field to the deck's data (`deckscene::Data`, `Capture`,
-   `HistRow`, `PoseSample`, or `focushud::Panel`, `Lane`, `Series`, `Line`,
-   `GraphMark`), write and read it in `src/core/DeckJson.h`.
+2. If you add a field to the deck's feed (`deckscene::Data`, `Capture`,
+   `HistRow`, `PoseSample`, `Drive`, or `focusenv::Sample`, `Marker`, or
+   `focushud::Line`), write and read it in `src/core/DeckJson.h`; if it is
+   history, give it the same cap in the relay (`server.js` `FEED_CAPS`).
 3. Run `python tools/deck_sync.py` and commit what it copies into
    `cloud/live-relay/deck/core` and `site/public/fonts`.
 4. If the window's own drawing changes (titles, header, how labels sit),

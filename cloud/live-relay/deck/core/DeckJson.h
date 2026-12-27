@@ -1,21 +1,39 @@
 #pragma once
 // ============================================================
-// DeckJson.h -- the telemetry deck's data as JSON, both ways (2026-12-27)
+// DeckJson.h -- the Telemetry deck's feed as JSON (2026-12-27)
 //
 // The owner, 2026-12-27: "Recreate the same telemetry panels though, and
 // from here forward I want those maintained as the same. This way when I
 // am at a star party I can just give people my website."
 //
-// So the live page does not have panels of its own. The app sends the
-// deck's own data (core/TelemetryScene.h's Data, exactly what the
-// Telemetry deck draws from) and the relay on Google Cloud draws it with
-// the deck's own code: cloud/live-relay/deck/render.cpp compiles this
-// header, TelemetryScene.h, Raster3D.h and DeckLayout.h, kept word for
-// word the same as src/core by tools/deck_sync.py --check in CI. A change
-// to a panel in the app is a change on the website, by construction.
+// So the live page does not have panels of its own. The relay on Google
+// Cloud draws the deck with the deck's own code: cloud/live-relay/deck/
+// render.cpp compiles this header, TelemetryScene.h, Raster3D.h,
+// DeckLayout.h and FocusHud.h, kept word for word the same as src/core by
+// tools/deck_sync.py --check in CI. A change to a panel in the app is a
+// change on the website, by construction.
 //
-// ToJson runs in the app; FromJson in the cloud renderer. Pure, no
-// Windows; tests/deck_json.cpp proves the round trip.
+// What travels is the deck's FEED, not its drawing, and only what is new
+// (the owner expected the telemetry to be much lighter than the video):
+//
+//   - the focus and temperature history's new points and marks (the
+//     window keeps one every 10 s), its newest reading, its aux names, the
+//     temperature unit, and the panel's text lines (the app writes those
+//     from the AF runs and the fit, which stay on StarMachine);
+//   - the deck's once-a-second series (histogram rows, sharpness, seeing,
+//     what reached the disk) since the last reading, and the mount's trail
+//     points since then;
+//   - the numbers of the moment (capture, pose, clock).
+//
+// About 5 KB every 5 seconds, most of it the five histogram rows. The
+// first reading after the live view turns on (or after the relay lost its
+// copy) is full: the whole night's history, once. The relay keeps the
+// history from successive readings (the same caps as the app's) and hands
+// the renderer one full feed, which FeedToData turns back into the deck's
+// Data with the app's own BuildPanel.
+//
+// Pure, no Windows; tests/telemetry_deck.cpp proves a deck drawn from the
+// feed is the deck the app draws.
 // ============================================================
 
 #include <cmath>
@@ -23,19 +41,28 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
-#include <memory>
 #include <string>
 #include <vector>
 
+#include "FocusEnv.h"
+#include "FocusHud.h"
 #include "TelemetryScene.h"
+#include "TempText.h"
 
 namespace raduk::core::deckjson {
 
 namespace ds = raduk::core::deckscene;
 namespace fh = raduk::core::focushud;
+namespace fe = raduk::core::focusenv;
 
-// ── Writing ─────────────────────────────────────────────────────────
+// The app's caps, which the relay keeps too (cloud/live-relay/server.js
+// FEED_CAPS): the history's points and marks (focusenv::History), and the
+// deck's series (gui/TelemetryDeck.h).
+constexpr size_t kCapPoints = 4320, kCapMarks = 200, kCapHist = 60, kCapSecond = 600, kCapWrite = 60;
+constexpr int64_t kTrailMs = 30 * 60000;
+constexpr int64_t kHistoryPeriodMs = 10000;
+
+// ── Writing (in the app) ────────────────────────────────────────────
 
 namespace detail {
 
@@ -55,9 +82,13 @@ inline void Utf8(std::string& o, const std::wstring& w) {
     }
 }
 inline void Str(std::string& o, const std::wstring& w) { o += '"'; Utf8(o, w); o += '"'; }
-
+inline void StrA(std::string& o, const std::string& a) {
+    std::wstring w;
+    for (unsigned char c : a) w += (wchar_t)c;
+    Str(o, w);
+}
 // A number in few characters: NaN and infinities are null.
-inline void Num(std::string& o, double v, int sig = 5) {
+inline void Num(std::string& o, double v, int sig = 6) {
     if (!std::isfinite(v)) { o += "null"; return; }
     char b[32];
     std::snprintf(b, sizeof(b), "%.*g", sig, v);
@@ -66,18 +97,16 @@ inline void Num(std::string& o, double v, int sig = 5) {
 inline void Int(std::string& o, long long v) { o += std::to_string(v); }
 inline void Bool(std::string& o, bool v) { o += v ? "true" : "false"; }
 
-template <class Seq>
-inline void Floats(std::string& o, const Seq& v, int sig = 4) {
-    o += '[';
-    bool first = true;
-    for (float f : v) { if (!first) { o += ','; } first = false; Num(o, f, sig); }
-    o += ']';
-}
-template <size_t N>
-inline void Bytes(std::string& o, const std::array<uint8_t, N>& a) {
-    static const char* hex = "0123456789abcdef";
+// base64, for the histogram rows (128 bytes a channel).
+inline void B64(std::string& o, const uint8_t* p, size_t n) {
+    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     o += '"';
-    for (uint8_t b : a) { o += hex[b >> 4]; o += hex[b & 15]; }
+    for (size_t i = 0; i < n; i += 3) {
+        const uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+        o += t[(v >> 18) & 63]; o += t[(v >> 12) & 63];
+        o += i + 1 < n ? t[(v >> 6) & 63] : '=';
+        o += i + 2 < n ? t[v & 63] : '=';
+    }
     o += '"';
 }
 
@@ -89,99 +118,135 @@ struct Obj {
     std::string& K(const char* k) { if (!first) { o += ','; } first = false; o += '"'; o += k; o += "\":"; return o; }
 };
 
-inline void Lane(std::string& o, const fh::Lane& l) {
-    Obj j(o);
-    Str(j.K("name"), l.name);
-    Str(j.K("range"), l.range);
-    j.K("series") += '[';
-    bool first = true;
-    for (const auto& s : l.series) {
-        if (!first) { o += ','; } first = false;
-        Obj sj(o);
-        Str(sj.K("key"), s.key);
-        Str(sj.K("now"), s.now);
-        Int(sj.K("rgb"), (long long)s.rgb);
-        Int(sj.K("stroke"), (int)s.stroke);
-        Num(sj.K("width"), s.width, 3);
-        Floats(sj.K("y"), s.y, 4);
-    }
+// A history sample as [ms, focPos, focC, camC, airC, dewC, humPct, cloudPct, sharpPct, aux0, aux1, aux2].
+inline void SampleJson(std::string& o, const fe::Sample& s) {
+    // Steps to the step, degrees to a hundredth, percentages to a tenth:
+    // finer than any sensor here reads.
+    o += '['; Int(o, s.unixMs);
+    o += ','; Num(o, std::isfinite(s.focPos) ? std::round(s.focPos) : s.focPos, 8);
+    for (double v : { s.focC, s.camC, s.airC, s.dewC }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 100) / 100 : v, 6); }
+    for (double v : { s.humPct, s.cloudPct, s.sharpPct }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 10) / 10 : v, 6); }
+    for (int a = 0; a < fe::kAux; ++a) { o += ','; Num(o, std::isfinite(s.aux[a]) ? std::round(s.aux[a] * 100) / 100 : s.aux[a], 6); }
+    o += ']';
+}
+
+template <class Seq>
+inline void Tail(std::string& o, const Seq& v, size_t n, int sig = 5) {
+    o += '[';
+    const size_t from = v.size() > n ? v.size() - n : 0;
+    for (size_t i = from; i < v.size(); ++i) { if (i > from) { o += ','; } Num(o, v[i], sig); }
     o += ']';
 }
 
 }  // namespace detail
 
-inline std::string ToJson(const ds::Data& d) {
+// What has already gone to the relay, so the next reading carries only
+// what is new. valid=false: the next reading is full.
+struct FeedCursor {
+    bool valid = false;
+    uint64_t seq = 0;          // the reading that put the cursor here (the relay checks it)
+    int64_t ptMs = INT64_MIN, markMs = INT64_MIN, trailMs = INT64_MIN;
+    uint64_t secSeq = 0, histSeq = 0;
+};
+
+// The deck's feed, since `from` (everything when !from.valid). `hist` is
+// the focus and temperature window's history, `deck` the deck's data now
+// (its panel's lines are sent; its lanes are rebuilt in the cloud from the
+// history), secSeq/histSeq the deck's counts of seconds pushed and
+// histogram rows kept. `to` is where the reading leaves the cursor.
+inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Data& deck,
+                            uint64_t secSeq, uint64_t histSeq, const FeedCursor& from, FeedCursor& to) {
     using namespace detail;
+    const auto& pts = hist.Points();
+    // A history that went back (a clock sync cleared it) is sent again whole.
+    const bool full = !from.valid || (!pts.empty() && pts.back().unixMs < from.ptMs) ||
+                      secSeq < from.secSeq || histSeq < from.histSeq;
+    to = from;
+    to.valid = true;
+    to.secSeq = secSeq;
+    to.histSeq = histSeq;
     std::string o;
-    o.reserve(64 * 1024);
+    o.reserve(full ? 512 * 1024 : 8 * 1024);
     {
-    Obj j(o);
-    Int(j.K("v"), 1);
-    Int(j.K("nowMs"), d.nowMs);
-    Int(j.K("offsetMin"), d.offsetMin);
-    {
-        const fh::Panel& p = d.panel;
-        Obj pj(j.K("panel"));
-        pj.K("lines") += '[';
+        Obj j(o);
+        Bool(j.K("full"), full);
+        Int(j.K("nowMs"), deck.nowMs);
+        Int(j.K("offsetMin"), deck.offsetMin);
+        StrA(j.K("unit"), TempUnitKey(unit));
+        // The history: new points and marks, the newest reading, the aux names.
+        j.K("pts") += '[';
         bool first = true;
-        for (const auto& l : p.lines) {
+        for (const auto& p : pts) {
+            if (!full && p.unixMs <= from.ptMs) continue;
             if (!first) { o += ','; } first = false;
-            Obj lj(o);
-            Str(lj.K("text"), l.text);
-            Str(lj.K("short"), l.shortText);
-            Int(lj.K("tone"), (int)l.tone);
-            Int(lj.K("kind"), (int)l.kind);
+            SampleJson(o, p);
+            to.ptMs = p.unixMs;
         }
         o += ']';
-        Floats(pj.K("x"), p.x, 5);
-        Lane(pj.K("focus"), p.focus);
-        Lane(pj.K("temp"), p.temp);
-        Lane(pj.K("air"), p.air);
-        pj.K("marks") += '[';
+        j.K("marks") += '[';
         first = true;
-        for (const auto& m : p.marks) {
+        for (const auto& m : hist.Markers()) {
+            if (!full && m.unixMs <= from.markMs) continue;
             if (!first) { o += ','; } first = false;
-            o += '['; Num(o, m.x, 4); o += ','; Int(o, (int)m.tone); o += ']';
+            o += '['; Int(o, m.unixMs); o += ','; Int(o, (int)m.kind); o += ','; Int(o, m.from); o += ',';
+            Int(o, m.to); o += ','; Bool(o, m.ok); o += ','; Num(o, m.focC, 6); o += ']';
+            to.markMs = m.unixMs;
         }
         o += ']';
-        Int(pj.K("spanMs"), p.spanMs);
-        Int(pj.K("t0Ms"), p.t0Ms);
-        Int(pj.K("t1Ms"), p.t1Ms);
-    }
-    j.K("hist") += '[';
-    {
-        bool first = true;
-        for (const auto& r : d.hist) {
+        if (hist.HasNow()) SampleJson(j.K("now"), hist.Now());
+        j.K("aux") += '[';
+        for (int a = 0; a < fe::kAux; ++a) {
+            if (a) { o += ','; }
+            o += '['; StrA(o, hist.auxName[a]); o += ','; Str(o, hist.auxKey[a]); o += ']';
+        }
+        o += ']';
+        j.K("lines") += '[';
+        first = true;
+        for (const auto& l : deck.panel.lines) {
             if (!first) { o += ','; } first = false;
-            Obj hj(o);
-            Bytes(hj.K("v"), r.v);
-            Num(hj.K("clip"), r.clipPct, 4);
-            if (r.rgb) {
-                Bytes(hj.K("r"), r.r); Bytes(hj.K("g"), r.g); Bytes(hj.K("b"), r.b);
-                Num(hj.K("clipR"), r.clipR, 4); Num(hj.K("clipG"), r.clipG, 4); Num(hj.K("clipB"), r.clipB, 4);
+            o += '['; Str(o, l.text); o += ','; Str(o, l.shortText); o += ','; Int(o, (int)l.tone); o += ',';
+            Int(o, (int)l.kind); o += ']';
+        }
+        o += ']';
+        // The deck's series: what was added since the last reading.
+        const size_t nSec = full ? kCapSecond : (size_t)(std::min<uint64_t>)(secSeq - from.secSeq, kCapSecond);
+        const size_t nHist = full ? kCapHist : (size_t)(std::min<uint64_t>)(histSeq - from.histSeq, kCapHist);
+        j.K("hist") += '[';
+        {
+            const size_t a = deck.hist.size() > nHist ? deck.hist.size() - nHist : 0;
+            for (size_t i = a; i < deck.hist.size(); ++i) {
+                const ds::HistRow& r = deck.hist[i];
+                if (i > a) { o += ','; }
+                o += '['; B64(o, r.v.data(), r.v.size()); o += ','; Num(o, r.clipPct, 4);
+                if (r.rgb) {
+                    o += ','; B64(o, r.r.data(), r.r.size()); o += ','; B64(o, r.g.data(), r.g.size());
+                    o += ','; B64(o, r.b.data(), r.b.size());
+                    o += ','; Num(o, r.clipR, 4); o += ','; Num(o, r.clipG, 4); o += ','; Num(o, r.clipB, 4);
+                }
+                o += ']';
             }
         }
-    }
-    o += ']';
-    Floats(j.K("sharp"), d.sharp, 4);
-    Floats(j.K("seeing"), d.seeing, 4);
-    Int(j.K("seriesEndMs"), d.seriesEndMs);
-    Bool(j.K("poseValid"), d.poseValid);
-    Num(j.K("alt"), d.altDeg, 6);
-    Num(j.K("az"), d.azDeg, 6);
-    Num(j.K("airmass"), d.airmass, 4);
-    j.K("trail") += '[';
-    {
-        bool first = true;
-        for (const auto& t : d.trail) {
+        o += ']';
+        Tail(j.K("sharp"), deck.sharp, nSec, 4);
+        Tail(j.K("seeing"), deck.seeing, nSec, 4);
+        Tail(j.K("writeHist"), deck.cap.writeHist, full ? kCapWrite : (std::min)(nSec, kCapWrite), 4);
+        Int(j.K("seriesEndMs"), deck.seriesEndMs);
+        j.K("trail") += '[';
+        first = true;
+        for (const auto& t : deck.trail) {
+            if (!full && t.ms <= from.trailMs) continue;
             if (!first) { o += ','; } first = false;
             o += '['; Int(o, t.ms); o += ','; Num(o, t.altDeg, 6); o += ','; Num(o, t.azDeg, 6); o += ']';
+            to.trailMs = t.ms;
         }
-    }
-    o += ']';
-    Str(j.K("seeingNow"), d.seeingNow);
-    {
-        const ds::Capture& k = d.cap;
+        o += ']';
+        // The numbers of the moment.
+        Bool(j.K("poseValid"), deck.poseValid);
+        Num(j.K("alt"), deck.altDeg, 6);
+        Num(j.K("az"), deck.azDeg, 6);
+        Num(j.K("airmass"), deck.airmass, 4);
+        Str(j.K("seeingNow"), deck.seeingNow);
+        const ds::Capture& k = deck.cap;
         Obj cj(j.K("cap"));
         Bool(cj.K("streaming"), k.streaming);
         Bool(cj.K("recording"), k.recording);
@@ -201,19 +266,17 @@ inline std::string ToJson(const ds::Data& d) {
         Int(cj.K("roiW"), k.roiW);
         Int(cj.K("roiH"), k.roiH);
         Int(cj.K("bitDepth"), k.bitDepth);
-        Floats(cj.K("writeHist"), k.writeHist, 4);
         Int(cj.K("diskLetter"), (int)(unsigned char)k.diskLetter);
         Num(cj.K("diskTotalGB"), k.diskTotalGB, 7);
         Num(cj.K("diskFreeGB"), k.diskFreeGB, 7);
         cj.K("drives") += '[';
-        bool first = true;
+        first = true;
         for (const auto& dv : k.drives) {
             if (!first) { o += ','; } first = false;
             o += '['; Int(o, (int)(unsigned char)dv.letter); o += ','; Num(o, dv.totalGB, 7); o += ','; Num(o, dv.freeGB, 7); o += ']';
         }
         o += ']';
     }
-    }   // j closes the outer brace here
     return o;
 }
 
@@ -381,37 +444,9 @@ inline std::vector<float> Fs(const Value* v) {
     for (const auto& e : A(v)) out.push_back((float)N(&e, NAN));
     return out;
 }
-template <size_t K>
-inline void HexBytes(const Value* v, std::array<uint8_t, K>& a) {
-    a.fill(0);
-    if (!v || v->type != Value::String) return;
-    auto h = [](char c) -> int { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; };
-    for (size_t i = 0; i < K && 2 * i + 1 < v->s.size(); ++i) a[i] = (uint8_t)(h(v->s[2 * i]) * 16 + h(v->s[2 * i + 1]));
-}
-inline fh::Lane LaneOf(const Value* v) {
-    fh::Lane l;
-    if (!v) return l;
-    l.name = S(v->Get("name"));
-    l.range = S(v->Get("range"));
-    for (const auto& e : A(v->Get("series"))) {
-        fh::Series s;
-        s.key = S(e.Get("key"));
-        s.now = S(e.Get("now"));
-        s.rgb = (uint32_t)N(e.Get("rgb"), 0xFFFFFF);
-        const int st = (int)N(e.Get("stroke"), 0);
-        s.stroke = st == 1 ? fh::Stroke::Dash : st == 2 ? fh::Stroke::Dot : fh::Stroke::Solid;
-        s.width = (float)N(e.Get("width"), 1.5);
-        s.y = Fs(e.Get("y"));
-        l.series.push_back(std::move(s));
-    }
-    return l;
-}
 
 }  // namespace detail
 
-// Limits on what the cloud accepts, so a bad reading cannot make the
-// renderer allocate without end.
-constexpr size_t kMaxPoints = 4096, kMaxHistRows = 120, kMaxTrail = 1000, kMaxSeries = 16, kMaxDrives = 32;
 
 inline bool Parse(const std::string& text, Value& out) {
     detail::Parser ps{ text.data(), text.data() + text.size() };
@@ -420,64 +455,124 @@ inline bool Parse(const std::string& text, Value& out) {
     return ps.p == ps.end;
 }
 
-inline bool FromJson(const std::string& text, ds::Data& d) {
+namespace detail {
+
+inline fe::Sample SampleOf(const Value& e) {
+    fe::Sample s;
+    if (e.type != Value::Array || e.a.size() < 9) return s;
+    s.unixMs = (int64_t)N(&e.a[0]);
+    double* f[] = { &s.focPos, &s.focC, &s.camC, &s.airC, &s.dewC, &s.humPct, &s.cloudPct, &s.sharpPct };
+    for (size_t i = 0; i < 8; ++i) *f[i] = N(&e.a[i + 1], NAN);
+    for (int a = 0; a < fe::kAux && 9 + (size_t)a < e.a.size(); ++a) s.aux[a] = N(&e.a[9 + a], NAN);
+    return s;
+}
+inline std::vector<uint8_t> UnB64(const std::string& s) {
+    auto v = [](char c) -> int {
+        return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52
+             : c == '+' ? 62 : c == '/' ? 63 : -1;
+    };
+    std::vector<uint8_t> out;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (char c : s) {
+        const int x = v(c);
+        if (x < 0) continue;
+        acc = (acc << 6) | (uint32_t)x;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out.push_back((uint8_t)(acc >> bits)); }
+    }
+    return out;
+}
+inline void Row(const Value& e, std::array<uint8_t, 128>& a) {
+    a.fill(0);
+    if (e.type != Value::String) return;
+    const auto b = UnB64(e.s);
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) a[i] = b[i];
+}
+
+}  // namespace detail
+
+// The deck's Data from a full feed (the relay's accumulated copy): the
+// history rebuilt with the app's own History and BuildPanel, the panel's
+// lines as the app wrote them, the series as they are. False when the text
+// is not a feed. Sets the temperature unit (a process-wide setting, as in
+// the app).
+inline bool FeedToData(const std::string& text, ds::Data& d) {
     using namespace detail;
     Value root;
     if (!Parse(text, root) || root.type != Value::Object) return false;
     d = ds::Data{};
     d.nowMs = (int64_t)N(root.Get("nowMs"));
     d.offsetMin = (int)N(root.Get("offsetMin"));
-    if (const Value* p = root.Get("panel")) {
-        for (const auto& e : A(p->Get("lines"))) {
-            fh::Line l;
-            l.text = S(e.Get("text"));
-            l.shortText = S(e.Get("short"));
-            const int t = (int)N(e.Get("tone"));
-            l.tone = t == 1 ? fh::Tone::Accent : t == 2 ? fh::Tone::Warn : t == 3 ? fh::Tone::Dim : fh::Tone::Text;
-            const int k = (int)N(e.Get("kind"));
-            l.kind = (k >= 0 && k <= (int)fh::Kind::Thermal) ? (fh::Kind)k : fh::Kind::Focus;
-            d.panel.lines.push_back(std::move(l));
-        }
-        d.panel.x = Fs(p->Get("x"));
-        d.panel.focus = LaneOf(p->Get("focus"));
-        d.panel.temp = LaneOf(p->Get("temp"));
-        d.panel.air = LaneOf(p->Get("air"));
-        for (const auto& e : A(p->Get("marks"))) {
-            if (e.type != Value::Array || e.a.size() < 2) continue;
-            fh::GraphMark m;
-            m.x = (float)N(&e.a[0]);
-            const int t = (int)N(&e.a[1]);
-            m.tone = t == 1 ? fh::MarkTone::AfPoor : t == 2 ? fh::MarkTone::Keep : fh::MarkTone::AfGood;
-            d.panel.marks.push_back(m);
-        }
-        d.panel.spanMs = (int64_t)N(p->Get("spanMs"));
-        d.panel.t0Ms = (int64_t)N(p->Get("t0Ms"));
-        d.panel.t1Ms = (int64_t)N(p->Get("t1Ms"));
+    if (const Value* u = root.Get("unit"); u && u->type == Value::String) SetTempUnit(ParseTempUnit(u->s));
+
+    fe::History h(kHistoryPeriodMs, kCapPoints, kCapMarks);
+    const auto& aux = A(root.Get("aux"));
+    for (int a = 0; a < fe::kAux && (size_t)a < aux.size(); ++a) {
+        if (aux[a].type != Value::Array || aux[a].a.size() < 2) continue;
+        if (aux[a].a[0].type == Value::String) h.auxName[a] = aux[a].a[0].s;
+        h.auxKey[a] = S(&aux[a].a[1]);
     }
+    const auto& pts = A(root.Get("pts"));
+    const size_t p0 = pts.size() > kCapPoints ? pts.size() - kCapPoints : 0;
+    for (size_t i = p0; i < pts.size(); ++i) h.Push(SampleOf(pts[i]));
+    const auto& marks = A(root.Get("marks"));
+    const size_t m0 = marks.size() > kCapMarks ? marks.size() - kCapMarks : 0;
+    for (size_t i = m0; i < marks.size(); ++i) {
+        const Value& e = marks[i];
+        if (e.type != Value::Array || e.a.size() < 6) continue;
+        fe::Marker m;
+        m.unixMs = (int64_t)N(&e.a[0]);
+        m.kind = (int)N(&e.a[1]) == 1 ? fe::MarkKind::Keep : fe::MarkKind::Sweep;
+        m.from = (int)N(&e.a[2]); m.to = (int)N(&e.a[3]);
+        m.ok = B(&e.a[4]); m.focC = N(&e.a[5], NAN);
+        if (!h.Points().empty() && m.unixMs < h.Points().front().unixMs) continue;   // as History::Push prunes
+        h.Mark(m);
+    }
+    if (const Value* n = root.Get("now")) h.Push(SampleOf(*n));
+    d.panel = fh::BuildPanel(h);
+    for (const auto& e : A(root.Get("lines"))) {
+        if (e.type != Value::Array || e.a.size() < 4) continue;
+        fh::Line l;
+        l.text = S(&e.a[0]);
+        l.shortText = S(&e.a[1]);
+        const int t = (int)N(&e.a[2]);
+        l.tone = t == 1 ? fh::Tone::Accent : t == 2 ? fh::Tone::Warn : t == 3 ? fh::Tone::Dim : fh::Tone::Text;
+        const int k = (int)N(&e.a[3]);
+        l.kind = (k >= 0 && k <= (int)fh::Kind::Thermal) ? (fh::Kind)k : fh::Kind::Focus;
+        d.panel.lines.push_back(std::move(l));
+    }
+
     for (const auto& e : A(root.Get("hist"))) {
+        if (e.type != Value::Array || e.a.size() < 2) continue;
         ds::HistRow r;
-        HexBytes(e.Get("v"), r.v);
-        r.clipPct = (float)N(e.Get("clip"));
-        if (e.Get("r")) {
+        Row(e.a[0], r.v);
+        r.clipPct = (float)N(&e.a[1]);
+        if (e.a.size() >= 8) {
             r.rgb = true;
-            HexBytes(e.Get("r"), r.r); HexBytes(e.Get("g"), r.g); HexBytes(e.Get("b"), r.b);
-            r.clipR = (float)N(e.Get("clipR")); r.clipG = (float)N(e.Get("clipG")); r.clipB = (float)N(e.Get("clipB"));
+            Row(e.a[2], r.r); Row(e.a[3], r.g); Row(e.a[4], r.b);
+            r.clipR = (float)N(&e.a[5]); r.clipG = (float)N(&e.a[6]); r.clipB = (float)N(&e.a[7]);
         }
         d.hist.push_back(r);
     }
-    d.sharp = Fs(root.Get("sharp"));
-    d.seeing = Fs(root.Get("seeing"));
+    ds::KeepNewest(d.hist, kCapHist);
+    d.sharp = Fs(root.Get("sharp"));   ds::KeepNewest(d.sharp, kCapSecond);
+    d.seeing = Fs(root.Get("seeing")); ds::KeepNewest(d.seeing, kCapSecond);
     d.seriesEndMs = (int64_t)N(root.Get("seriesEndMs"));
-    d.poseValid = B(root.Get("poseValid"));
-    d.altDeg = (float)N(root.Get("alt"));
-    d.azDeg = (float)N(root.Get("az"));
-    d.airmass = (float)N(root.Get("airmass"));
     for (const auto& e : A(root.Get("trail"))) {
         if (e.type != Value::Array || e.a.size() < 3) continue;
         ds::PoseSample s;
         s.ms = (int64_t)N(&e.a[0]); s.altDeg = (float)N(&e.a[1]); s.azDeg = (float)N(&e.a[2]);
         d.trail.push_back(s);
     }
+    if (!d.trail.empty()) {
+        const int64_t last = d.trail.back().ms;
+        while (!d.trail.empty() && last - d.trail.front().ms > kTrailMs) d.trail.erase(d.trail.begin());
+    }
+    d.poseValid = B(root.Get("poseValid"));
+    d.altDeg = (float)N(root.Get("alt"));
+    d.azDeg = (float)N(root.Get("az"));
+    d.airmass = (float)N(root.Get("airmass"));
     d.seeingNow = S(root.Get("seeingNow"));
     if (const Value* c = root.Get("cap")) {
         ds::Capture& k = d.cap;
@@ -499,7 +594,6 @@ inline bool FromJson(const std::string& text, ds::Data& d) {
         k.roiW = (int)N(c->Get("roiW"));
         k.roiH = (int)N(c->Get("roiH"));
         k.bitDepth = (int)N(c->Get("bitDepth"), 8);
-        k.writeHist = Fs(c->Get("writeHist"));
         k.diskLetter = (char)(int)N(c->Get("diskLetter"));
         k.diskTotalGB = N(c->Get("diskTotalGB"));
         k.diskFreeGB = N(c->Get("diskFreeGB"));
@@ -507,22 +601,11 @@ inline bool FromJson(const std::string& text, ds::Data& d) {
             if (e.type != Value::Array || e.a.size() < 3) continue;
             ds::Capture::Drive dv;
             dv.letter = (char)(int)N(&e.a[0]); dv.totalGB = N(&e.a[1]); dv.freeGB = N(&e.a[2]);
-            k.drives.push_back(dv);
+            d.cap.drives.push_back(dv);
+            if (d.cap.drives.size() >= 32) break;
         }
     }
-    // Bounds: nothing the renderer cannot draw in a moment.
-    auto cut = [](auto& v, size_t n) { if (v.size() > n) v.resize(n); };
-    cut(d.panel.x, kMaxPoints);
-    for (fh::Lane* l : { &d.panel.focus, &d.panel.temp, &d.panel.air }) {
-        cut(l->series, kMaxSeries);
-        for (auto& s : l->series) s.y.resize(d.panel.x.size(), NAN);
-    }
-    cut(d.panel.marks, kMaxPoints);
-    while (d.hist.size() > kMaxHistRows) d.hist.pop_front();
-    cut(d.sharp, kMaxPoints); cut(d.seeing, kMaxPoints);
-    cut(d.trail, kMaxTrail);
-    cut(d.cap.writeHist, kMaxPoints);
-    cut(d.cap.drives, kMaxDrives);
+    d.cap.writeHist = Fs(root.Get("writeHist")); ds::KeepNewest(d.cap.writeHist, kCapWrite);
     for (float* f : { &d.altDeg, &d.azDeg, &d.airmass, &d.cap.fps, &d.cap.bufferPct, &d.cap.retroPct, &d.cap.writtenGB })
         if (!std::isfinite(*f)) *f = 0.0f;
     return true;
