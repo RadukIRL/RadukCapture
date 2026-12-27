@@ -1,0 +1,1 @@
+locate failed to identify Saturn even though I saw saturn streak across the screen.  Likely it should be capturing short video instead of short pictures whilve moving.  

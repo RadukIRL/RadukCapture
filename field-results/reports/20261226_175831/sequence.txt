@@ -1,0 +1,218 @@
+17:16:05.270 [EAFFocuser] Bluetooth when the cable is out: ON (remembered: "EAF Pro_30537c")
+17:16:05.282 [EAFFocuser] position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:16:05.282 [EAFFocuser] Opened: id=0, maxStep=600000, firmware backlash=0
+17:16:05.285 [FOCUS] one command may travel 12000 steps (FocuserMaxTravelSteps)
+17:16:05.285 [FOCUS] REFINE walks toward focus when its probes slope with no peak: 8000 steps at most (AutofocusWalkSteps)
+17:16:05.286 [FOCUS] fine pass frames in 4 batch(es) 250 ms apart (AutofocusFineBatches); REFINE fit parabola (AutofocusRefineFit); verify after every sweep OFF (AutofocusVerifyAlways); focuser repeatability not measured (FocuserRepeatSteps)
+17:16:05.286 [FOCUS] fine pass scores luminance, all four sites (AutofocusChannel)
+17:16:05.286 [FOCUS] AUTO FOCUS runs REFINE, for a planet already in focus (AutofocusMode); critical focus zone 66 steps at f/10.0 (269 um, mechanical estimate)
+17:16:05.287 [FOCUS] every move ends outward, rising numbers (FocuserFinalDirection); fine pass ON (AutofocusFineStage)
+17:16:05.287 [FOCUS] overshoot 1500 steps, from 3 x the backlash figure, at least 1500, not measured
+17:16:05.287 [FOCUS] backlash 200 steps, from the default 200, not measured; EAF firmware had 0; one-sided moves ON
+17:16:05.488 [NexStarMount] Watchdog started (timeout=8000ms)
+17:16:05.497 [SAFETY] Heartbeat watchdog ready (timeout=8000ms); armed by the window's first frame
+17:16:05.502 [CAPTURE] recording cache safety stop at 95%
+17:16:05.800 [ALIGN] The mount was already aligned when the app started (Quick Align on the hand control before launch)
+17:16:06.760 [FOCUS] at startup: position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:16:06.764 [READY] 7 ok, 0 warn, 0 fail, 1 unknown, 4 to check by hand
+17:16:06.808 [GUIDE] base rates: from the sky model (LockFeedForward=1)
+17:16:07.173 [GRS] from JUPOS, 6,311 measurements, newest 2026-07-07: System II 90.5 on 2026-07-07, drift +1.62 deg a month (114 of 114 days in 240 days agree, scatter 0.7 deg); 68% error 1.2 deg 30 days out, 1.7 at 90.
+17:16:07.186 [SEEING] planet: too few frames (need 128)
+17:16:07.566 [FOCUS] battery 100% (as the SDK gives them: voltage 4211, charge current 0, discharge current 0, temperature 19, health 100, charge voltage 5000, cycles 0), on USB
+17:16:18.252 [FACTS] a line was refused (the number 27 is not in its source, or out of order); its source goes up word for word
+17:16:18.522 [FACTS] queued a fact verbatim: refused: the number 27 is not in its source, or out of order
+17:16:20.733 [NexStarMount] Tracking ALT-AZ: ACKed, readback failed - confirming from the position poll
+17:16:20.765 [CaptureThread] Stopped — 660 frames captured, 0 timeouts, 0 SDK drops, 0 overruns
+17:16:23.379 [FACTS] a line was refused ("including" is not in its source); its source goes up word for word
+17:16:23.677 [FACTS] queued a fact verbatim: refused: "including" is not in its source
+17:17:13.832 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:17:18.123 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:17:41.879 [CaptureThread] Camera SDK error (camera error) — backing off, restart after 1500 ms without a frame
+17:17:57.286 [USB] advice: The camera returned 88 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:17:58.289 [USB] advice: The camera returned 93 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:17:59.291 [USB] advice: The camera returned 98 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:00.298 [USB] advice: The camera returned 99 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:14.355 [EAFFocuser] stopped at 155001
+17:18:14.542 [EAFFocuser] Closed: id=0
+17:18:14.581 [CaptureThread] Stopped — 3948 frames captured, 9 timeouts, 0 SDK drops, 0 overruns
+17:18:16.922 [EAFFocuser] position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:18:16.922 [EAFFocuser] Opened: id=0, maxStep=600000, firmware backlash=0
+17:18:16.923 [FOCUS] one command may travel 12000 steps (FocuserMaxTravelSteps)
+17:18:16.923 [FOCUS] REFINE walks toward focus when its probes slope with no peak: 8000 steps at most (AutofocusWalkSteps)
+17:18:16.923 [FOCUS] fine pass frames in 4 batch(es) 250 ms apart (AutofocusFineBatches); REFINE fit parabola (AutofocusRefineFit); verify after every sweep OFF (AutofocusVerifyAlways); focuser repeatability not measured (FocuserRepeatSteps)
+17:18:16.923 [FOCUS] fine pass scores luminance, all four sites (AutofocusChannel)
+17:18:16.924 [FOCUS] AUTO FOCUS runs REFINE, for a planet already in focus (AutofocusMode); critical focus zone 66 steps at f/10.0 (269 um, mechanical estimate)
+17:18:16.924 [FOCUS] every move ends outward, rising numbers (FocuserFinalDirection); fine pass ON (AutofocusFineStage)
+17:18:16.924 [FOCUS] overshoot 1500 steps, from 3 x the backlash figure, at least 1500, not measured
+17:18:16.925 [FOCUS] backlash 200 steps, from the default 200, not measured; EAF firmware had 0; one-sided moves ON
+17:18:16.927 [FOCUS] after connecting: position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:18:17.124 [NexStarMount] Watchdog started (timeout=8000ms)
+17:18:17.129 [SAFETY] Heartbeat watchdog ready (timeout=8000ms); armed by the window's first frame
+17:18:21.277 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:18:25.564 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:18:35.027 [FOCUS] the focuser stopped answering: re-opening it
+17:18:35.105 [EAFFocuser] not on USB: trying Bluetooth ("EAF Pro_30537c")
+17:18:40.246 [USB] advice: The camera returned 98 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:41.307 [USB] advice: The camera returned 96 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:41.374 [EAFFocuser] position NOT TRUSTED: the focuser's range changed since it was last used (it reports 52685, it was last at 168006): accept its number or put 168006 back before any automatic move
+17:18:41.375 [EAFFocuser] Reconnected over Bluetooth: "EAF Pro_30537c" 10:51:DB:30:53:7E (signal -71)
+17:18:41.375 [FOCUS] one command may travel 12000 steps (FocuserMaxTravelSteps)
+17:18:41.375 [FOCUS] REFINE walks toward focus when its probes slope with no peak: 8000 steps at most (AutofocusWalkSteps)
+17:18:41.376 [FOCUS] fine pass frames in 4 batch(es) 250 ms apart (AutofocusFineBatches); REFINE fit parabola (AutofocusRefineFit); verify after every sweep OFF (AutofocusVerifyAlways); focuser repeatability not measured (FocuserRepeatSteps)
+17:18:41.376 [FOCUS] fine pass scores luminance, all four sites (AutofocusChannel)
+17:18:41.377 [FOCUS] AUTO FOCUS runs REFINE, for a planet already in focus (AutofocusMode); critical focus zone 66 steps at f/10.0 (269 um, mechanical estimate)
+17:18:41.377 [FOCUS] every move ends outward, rising numbers (FocuserFinalDirection); fine pass ON (AutofocusFineStage)
+17:18:41.377 [FOCUS] overshoot 1500 steps, from 3 x the backlash figure, at least 1500, not measured
+17:18:41.377 [FOCUS] backlash 205 steps, from the EAF's own setting; EAF firmware had 205 (set to 0 while connected); one-sided moves ON
+17:18:41.378 [FOCUS] reconnected over Bluetooth, pos=52685
+17:18:41.378 [FOCUS] after a reconnect: position NOT TRUSTED: the focuser's range changed since it was last used (it reports 52685, it was last at 168006): accept its number or put 168006 back before any automatic move
+17:18:42.373 [USB] advice: The camera returned 95 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:43.443 [USB] advice: The camera returned 93 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:44.508 [USB] advice: The camera returned 91 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:45.566 [USB] advice: The camera returned 81 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:46.636 [USB] advice: The camera returned 77 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:47.691 [USB] advice: The camera returned 72 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:48.758 [USB] advice: The camera returned 67 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:49.793 [USB] advice: The camera returned 63 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:50.868 [USB] advice: The camera returned 58 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:51.944 [USB] advice: The camera returned 53 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:52.988 [USB] advice: The camera returned 49 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:54.018 [USB] advice: The camera returned 44 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:55.086 [USB] advice: The camera returned 39 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:56.152 [USB] advice: The camera returned 35 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:57.180 [USB] advice: The camera returned 30 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:58.238 [USB] advice: The camera returned 25 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:18:59.297 [USB] advice: The camera returned 21 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:19:00.367 [USB] advice: The camera returned 15 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:19:01.445 [USB] advice: The camera returned 11 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:19:02.514 [USB] advice: The camera returned 6 frame errors or timeouts in the last minute: reseat its cable at both ends.
+17:19:42.087 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:21:03.120 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:22:06.653 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:22:10.951 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:23:27.595 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:23:31.896 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:24:39.798 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:24:44.078 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:26:05.001 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:27:21.583 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:27:25.874 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:28:38.186 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:29:41.639 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:29:45.918 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:30:58.061 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:31:02.351 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:32:14.554 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:33:28.113 [EAFFocuser] stopped at 52685
+17:33:28.342 [EAFFocuser] stopped at 52685
+17:33:31.143 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:33:33.453 [EAFFocuser] stopped at 52685
+17:33:33.513 [EAFFocuser] stopped at 52685
+17:33:35.403 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:34:34.668 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:34:39.029 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:35:51.451 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:35:55.721 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:36:45.095 [ACQ] Centroid lost — resetting to Off
+17:36:58.611 [EAFFocuser] stopped at 52685
+17:36:58.771 [EAFFocuser] stopped at 52685
+17:36:58.891 [EAFFocuser] stopped at 52685
+17:36:58.951 [EAFFocuser] stopped at 52685
+17:36:59.022 [EAFFocuser] stopped at 52685
+17:36:59.090 [EAFFocuser] stopped at 52685
+17:36:59.150 [EAFFocuser] stopped at 52685
+17:36:59.210 [EAFFocuser] stopped at 52685
+17:36:59.580 [EAFFocuser] stopped at 52685
+17:36:59.820 [EAFFocuser] stopped at 52685
+17:36:59.960 [EAFFocuser] stopped at 52685
+17:37:00.060 [EAFFocuser] stopped at 52685
+17:37:00.280 [EAFFocuser] stopped at 52685
+17:37:00.440 [EAFFocuser] stopped at 52685
+17:37:00.560 [EAFFocuser] stopped at 52685
+17:37:00.722 [EAFFocuser] stopped at 52685
+17:37:00.840 [EAFFocuser] stopped at 52685
+17:37:01.000 [EAFFocuser] stopped at 52685
+17:37:01.120 [EAFFocuser] stopped at 52685
+17:37:01.280 [EAFFocuser] stopped at 52685
+17:37:01.400 [EAFFocuser] stopped at 52685
+17:37:01.690 [EAFFocuser] stopped at 52685
+17:37:01.790 [EAFFocuser] stopped at 52685
+17:37:01.950 [EAFFocuser] stopped at 52685
+17:37:02.070 [EAFFocuser] stopped at 52685
+17:37:02.230 [EAFFocuser] stopped at 52685
+17:37:02.350 [EAFFocuser] stopped at 52685
+17:37:02.510 [EAFFocuser] stopped at 52685
+17:37:02.630 [EAFFocuser] stopped at 52685
+17:37:02.792 [EAFFocuser] stopped at 52685
+17:37:02.910 [EAFFocuser] stopped at 52685
+17:37:03.130 [EAFFocuser] stopped at 52685
+17:37:03.138 [EAFFocuser] stopped at 52685
+17:37:03.292 [EAFFocuser] stopped at 52685
+17:37:03.380 [EAFFocuser] stopped at 52685
+17:37:03.440 [EAFFocuser] stopped at 52685
+17:38:20.246 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:39:28.098 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:39:32.398 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:39:44.444 [EAFFocuser] hand step +10: at 52685, from 52685 -> 52695
+17:39:47.447 [EAFFocuser] move to 52695 refused: the move in flight did not stop within 3000 ms
+17:39:47.451 [EAFFocuser] hand step +100: at 52685, from 52685 -> 52785
+17:39:50.458 [EAFFocuser] move to 52785 refused: the move in flight did not stop within 3000 ms
+17:39:50.462 [EAFFocuser] stopped at 52685
+17:40:27.092 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:40:31.380 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:41:47.952 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:43:08.865 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:43:13.158 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:43:50.072 [EAFFocuser] stopped at 52685
+17:43:50.208 [EAFFocuser] Closed: id=50
+17:43:50.241 [CaptureThread] Stopped — 67349 frames captured, 0 timeouts, 0 SDK drops, 0 overruns
+17:43:55.793 [EAFFocuser] position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:43:55.794 [EAFFocuser] Opened: id=0, maxStep=600000, firmware backlash=0
+17:43:55.794 [FOCUS] one command may travel 12000 steps (FocuserMaxTravelSteps)
+17:43:55.794 [FOCUS] REFINE walks toward focus when its probes slope with no peak: 8000 steps at most (AutofocusWalkSteps)
+17:43:55.795 [FOCUS] fine pass frames in 4 batch(es) 250 ms apart (AutofocusFineBatches); REFINE fit parabola (AutofocusRefineFit); verify after every sweep OFF (AutofocusVerifyAlways); focuser repeatability not measured (FocuserRepeatSteps)
+17:43:55.795 [FOCUS] fine pass scores luminance, all four sites (AutofocusChannel)
+17:43:55.796 [FOCUS] AUTO FOCUS runs REFINE, for a planet already in focus (AutofocusMode); critical focus zone 66 steps at f/10.0 (269 um, mechanical estimate)
+17:43:55.796 [FOCUS] every move ends outward, rising numbers (FocuserFinalDirection); fine pass ON (AutofocusFineStage)
+17:43:55.796 [FOCUS] overshoot 1500 steps, from 3 x the backlash figure, at least 1500, not measured
+17:43:55.796 [FOCUS] backlash 200 steps, from the default 200, not measured; EAF firmware had 0; one-sided moves ON
+17:43:55.799 [FOCUS] after connecting: position NOT TRUSTED: the focuser reports 155001 but was last at 168006: accept its number or put 168006 back before any automatic move
+17:43:55.996 [NexStarMount] Watchdog started (timeout=8000ms)
+17:43:56.001 [SAFETY] Heartbeat watchdog ready (timeout=8000ms); armed by the window's first frame
+17:43:56.067 [FOCUS] battery 100% (as the SDK gives them: voltage 4211, charge current 0, discharge current 0, temperature 18, health 100, charge voltage 5000, cycles 0), on USB
+17:44:48.995 [EAFFocuser] hand step +100: at 155001, from 155001 -> 155101
+17:44:50.589 [EAFFocuser] hand step -100: at 155101, from 155101 -> 155001
+17:44:55.449 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:44:59.719 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:46:11.862 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:46:16.141 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:47:28.334 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:47:32.614 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:48:44.787 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:48:49.067 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:50:01.289 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:50:05.562 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:51:26.442 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:52:47.375 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:52:51.665 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:53:55.156 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:53:58.574 [FOCUS] battery 100% (as the SDK gives them: voltage 4211, charge current 0, discharge current 0, temperature 17, health 100, charge voltage 5000, cycles 0), on USB
+17:55:58.921 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:56:03.261 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:56:18.257 [CaptureThread] Stopped — 28766 frames captured, 0 timeouts, 0 SDK drops, 0 overruns
+17:57:07.173 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:57:11.473 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:57:11.657 [LOCATE] probe lost it: altitude the other way, +53"
+17:57:20.661 [LOCATE] probe: altitude probe lost the planet both ways; PLANET LOCK starts where it is
+17:57:51.626 [REPORT] opened from the REPORT button
+17:57:51.633 [REPORT] window shown at 640,220 (640x640)
+17:57:54.361 [CentroidTracker] Calibration FAILED: the planet is near the edge of the frame (3793, 1852 of 3840x2160) and calibration moves it a few hundred pixels - centre it roughly, then press again
+17:57:54.489 [ACQ] Calibration FAILED: the planet is near the edge of the frame (3793, 1852 of 3840x2160) and calibration moves it a few hundred pixels - centre it roughly, then press again — back to SEARCHING
+17:58:02.865 [SEEING] planet: seeing about 2.42" (r0 4.6 cm, jitter 0.79" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:07.873 [SEEING] planet: seeing about 2.78" (r0 4.0 cm, jitter 0.89" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:12.900 [SEEING] planet: seeing about 3.90" (r0 2.9 cm, jitter 1.18" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:17.910 [SEEING] planet: seeing about 4.13" (r0 2.7 cm, jitter 1.24" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:19.355 [NexStarMount] Alt-az read: garbled reply (2 bytes), refused
+17:58:22.946 [SEEING] planet: seeing about 4.60" (r0 2.4 cm, jitter 1.36" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:27.977 [SEEING] planet: seeing about 4.60" (r0 2.4 cm, jitter 1.36" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it
+17:58:32.494 [REPORT] 20261226_175831: saved to D:\RadukCapture\reports\20261226_175831 (0 feature mark(s)); pushing to GitHub as report/20261226_175831
