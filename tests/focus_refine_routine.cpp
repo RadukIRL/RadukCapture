@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <string>
@@ -56,6 +57,9 @@ struct Case {
     int    walkSteps = 8000;
     int    waitSec = 60;
     bool   fineTune = false;   // 2026-12-23: the button's fine-tune, not REFINE
+    bool   loadSlack = false;  // 2026-12-27: the owner's last move took the whole slack up
+    bool   haveCond = false;   // 2026-12-27: conditions handed to the nudge
+    refine::NudgeConditions cond;
 };
 struct Run {
     bool done = false; AFResult res; int end = 0, lo = 0, hi = 0;
@@ -72,8 +76,11 @@ static Run Refine(const Case& c) {
     {
         // The owner's last move into position, from below or above: a real
         // knob always rests with its slack taken up one way.
+        // 2026-12-27: loadSlack goes past the whole slack, so it is taken up
+        // (2,000 alone leaves a 3,500-step slack half open, the knob resting
+        // inside it, and a zone's move then never reaches the mirror).
         const int at = f.GetPosition();
-        f.MoveToDirect(at - c.foundFrom * 2000);
+        f.MoveToDirect(at - c.foundFrom * (c.loadSlack ? std::max(2000, c.slack + 500) : 2000));
         for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
         f.MoveToDirect(at);
         for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
@@ -127,6 +134,7 @@ static Run Refine(const Case& c) {
         b.why = "test baseline";
         af.SetRefineBaseline(b);
     }
+    if (c.haveCond) af.SetNudgeConditions(c.cond);
     if (!(c.fineTune ? af.StartFineTune(startPos) : af.StartRefine(startPos))) { feed.store(false); feeder.join(); f.Close(); return out; }
     for (int i = 0; i < c.waitSec * 100 && !done.load(); ++i) Ms(10);
     out.done = done.load();
@@ -146,10 +154,14 @@ struct Keeper {
     EAFFocuser f; AutofocusRoutine af; World w; int home = 0, baselinePos = 0;
     std::atomic<bool> feed{true}, done{false}; AFResult res; std::thread feeder;
     std::vector<std::string> log; std::mutex lm;
-    explicit Keeper(const refine::KeeperConfig& kc) {
+    std::atomic<int> lo{0}, hi{0};   // 2026-12-27: the mirror's reach from home
+    // slack/foundFrom (2026-12-27): the knob's slack, taken up fully the way
+    // the owner's last move went (+1 from below, -1 from above).
+    explicit Keeper(const refine::KeeperConfig& kc, int slack = 0, int foundFrom = +1) {
         f.Open(0); f.SetMaxTravel(0); f.SetApproachBacklash(1500); f.SetApproachDirection(+1);
+        f.SetSimulatedSlack(slack);
         const int at = f.GetPosition();
-        f.MoveToDirect(at - 2000); for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
+        f.MoveToDirect(at - foundFrom * std::max(2000, slack + 500)); for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
         f.MoveToDirect(at);        for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
         home = f.GetOpticalPosition();
         f.TryGetPosition(baselinePos);
@@ -163,7 +175,10 @@ struct Keeper {
             std::mt19937 rng(99);
             std::normal_distribution<double> seeing(1.0, 0.04);
             while (feed.load()) {
-                const double d = (f.GetOpticalPosition() - home - w.focus.load()) / (2.5 * kZone);
+                const int op = f.GetOpticalPosition() - home;
+                if (op < lo.load()) lo.store(op);
+                if (op > hi.load()) hi.store(op);
+                const double d = (op - w.focus.load()) / (2.5 * kZone);
                 const double L = w.light.load();
                 const int peak = (int)std::lround(L * (150.0 + 50.0 / (1.0 + d * d)));
                 af.SubmitSharpness((float)(50.0 / (1.0 + d * d)), true, peak);
@@ -190,6 +205,27 @@ struct Keeper {
 
 static void KeeperTests() {
     std::printf("\n7. The in-run keeper (phase 198.2)\n");
+    {
+        // 2026-12-27 (the owner: "Fix both too"): the keeper's correction is
+        // the nudge. Tonight's knob: 3,500 steps of slack, the owner's last
+        // move inward. REFINE's micro-REFINE took up 1,500 steps first, the
+        // way the slack was loaded, and left the mirror there.
+        refine::KeeperConfig kc;
+        Keeper k(kc, 3500, -1);
+        k.Look();   // the picture to keep
+        k.w.focus.store(70);
+        const std::string r = k.Look();
+        Check(k.lo.load() >= -2 * kZone - 2 && k.hi.load() <= 70 + 2 * kZone,
+              "3,500 steps of slack: the keeper's correction never takes the mirror more than two zones out",
+              "lo " + std::to_string(k.lo.load()) + ", hi " + std::to_string(k.hi.load()) + ": " + r.substr(0, 90));
+        Check(std::abs(k.Mirror() - 70) < 70, "and it ends nearer focus than it began", "mirror " + std::to_string(k.Mirror()));
+        Check(std::abs(k.af.LastKeep().applied) <= 100, "the slack is not booked against the keeper's 100-step limit",
+              std::to_string((int)k.af.LastKeep().applied));
+        Check(k.af.LastKeep().kind == "nudge", "the keeper's record says nudge", k.af.LastKeep().kind);
+        Check(k.af.LearnedSlack() >= 3500 - kZone && k.af.LearnedSlack() <= 3500 + kZone,
+              "the slack it crossed is learned, for REFINE's and focus from far's take-ups",
+              std::to_string(k.af.LearnedSlack()));
+    }
     {
         refine::KeeperConfig kc;   // no confident temperature model
         Keeper k(kc);
@@ -370,32 +406,23 @@ int main() {
 
     // 2026-12-23 (the owner, Dec 21: on a Good or Excellent focus the
     // button "makes large adjustments and ruins focus"; it should
-    // "fine-tune an already focused image").
-    std::printf("\n10. The button's fine-tune: one zone each side, at most a zone's correction, no walk\n");
-    auto probeOffsets = [](const Run& r, int& worst, int& count) {
-        worst = 0; count = 0;
-        for (const auto& l : r.log) {
-            const size_t k = l.find("[REFINE] probe pos=");
-            if (k == std::string::npos) continue;
-            const size_t o = l.find("offset=");
-            if (o == std::string::npos) continue;
-            worst = std::max(worst, std::abs(std::atoi(l.c_str() + o + 7)));
-            ++count;
-        }
-    };
+    // "fine-tune an already focused image"). 2026-12-27: and Dec 26 18:16,
+    // "autofocus ruined a mostly good focus instead of making minor
+    // adjustments": the button is a nudge now (RunFineTune).
+    std::printf("\n10. The button's fine-tune: a nudge of one zone, kept only if better\n");
+    auto excursion = [](const Run& r) { return std::max(std::abs(r.lo), std::abs(r.hi)); };
     {
-        int kept = 0, worstProbe = 0, probes = 0;
+        int kept = 0, worst = 0;
         for (unsigned s = 1; s <= 5; ++s) {
             Case c; c.focusOffset = 10; c.seed = s; c.fineTune = true;
             const Run r = Refine(c);
-            if (r.done && r.res.success && std::abs(r.end) <= 1) ++kept;
-            int w = 0, n = 0; probeOffsets(r, w, n);
-            worstProbe = std::max(worstProbe, w); probes = std::max(probes, n);
-            if (s == 1) Check(r.Saw("[AF] fine-tune from pos="), "the log says it is a fine-tune");
+            if (r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kZone) ++kept;
+            worst = std::max(worst, excursion(r));
+            if (s == 1) Check(r.Saw("[AF] fine-tune from pos=") && r.Saw("a nudge of one zone"), "the log says it is a nudge");
+            if (s == 1) Check(!r.Saw("steps of take-up"), "no take-up line (the old fine-tune's 1,500 steps)");
         }
-        Check(kept >= 4, "already in focus (10 steps off): no move, in 4 of 5 seeds or more", std::to_string(kept) + " of 5");
-        Check(worstProbe <= kZone, "every probe within one zone of the start (REFINE's reach two)",
-              "worst " + std::to_string(worstProbe) + ", up to " + std::to_string(probes) + " probes");
+        Check(kept >= 4, "already in focus (10 steps off): ends within a zone of focus, in 4 of 5 seeds or more", std::to_string(kept) + " of 5");
+        Check(worst <= 2 * kZone, "the mirror never went more than two zones from where it was", "worst " + std::to_string(worst));
     }
     for (int off : {+60, -90}) {
         Case c; c.focusOffset = off; c.seed = 17 + (unsigned)(off + 100); c.fineTune = true;
@@ -406,13 +433,70 @@ int main() {
     }
     {
         // Far out on a sloping wing: REFINE would walk 5,000 steps; the
-        // fine-tune never does, and leaves the mirror where it was.
+        // fine-tune never does.
         Case c; c.focusOffset = -5110; c.widthZones = 1500.0 / kZone; c.seed = 61; c.noise = 0.03; c.fineTune = true;
         c.haveBaseline = true; c.baselineOffset = -5000; c.baselineSigma = 100;
         const Run r = Refine(c);
-        Check(r.done && !r.Saw("walking") && !r.Saw("tonight's baseline:") && std::abs(r.end) <= kZone,
-              "far from focus: no walk, no widening toward tonight's baseline, the mirror stays",
+        Check(r.done && !r.Saw("[REFINE] walking") && !r.Saw("tonight's baseline:") && std::abs(r.end) <= kZone,
+              "far from focus: no REFINE walk, no widening toward tonight's baseline, at most a zone",
               "ended " + std::to_string(r.end) + ": " + r.res.message.substr(0, 120));
+    }
+
+    std::printf("\n10b. The decision first: is the air steady enough to improve it?\n");
+    {
+        // Seeing that moves the score 35% frame to frame: in focus as far as
+        // this air can tell, nothing moved, and what to wait for.
+        Case c; c.focusOffset = 10; c.noise = 0.35; c.seed = 33; c.fineTune = true;
+        c.haveCond = true; c.cond.thermal = "learning"; c.cond.tubeDeltaC = 2.3; c.cond.liveStackFrames = 8; c.cond.planetLock = 0;
+        const Run r = Refine(c);
+        Check(r.done && !r.res.success && r.res.verdictOnly && r.lo == 0 && r.hi == 0,
+              "unsteady air: a verdict, and the mirror never moved", r.res.message.substr(0, 140));
+        Check(r.res.message.find("the air is unsteady") != std::string::npos && r.res.message.find("Waiting for") != std::string::npos,
+              "it says the air is unsteady and what to wait for", r.res.message.substr(0, 160));
+        Check(r.res.message.find("+2.3 C") != std::string::npos && r.res.message.find("estimate") != std::string::npos,
+              "with the tube's temperature and an estimated time");
+        Check(r.res.message.find("What may mislead you") != std::string::npos && r.res.message.find("live stack") != std::string::npos,
+              "and what may have misled the owner (the live stack, planet lock off)");
+        Check(r.Saw("[inputs ") && r.Saw("mislead=livestack,nolock,tube"), "the telemetry inputs carry the findings");
+    }
+    {
+        Case c; c.focusOffset = 0; c.seed = 34; c.fineTune = true;
+        const Run r = Refine(c);
+        Check(r.done && r.res.success && (r.Saw("[NUDGE] good:") || r.Saw("[NUDGE] improved:")) && std::abs(r.end) <= kZone,
+              "steady air at focus: a verdict of good (or a one-zone improvement)", r.res.message.substr(0, 140));
+        Check(r.Saw("[NUDGE] look 3"), "three looks before any move");
+    }
+
+    std::printf("\n11. Tonight's 18:14:56 press, replayed: slack far larger than the 1,500-step take-up\n");
+    // The owner's last move came inward (a hand step -5,000 that stopped at
+    // 152052), the final way is outward, and the knob's slack is thousands
+    // of steps: he needed +3,463 by hand afterwards. Before this fix the
+    // take-up's first leg moved the mirror 1,500 steps inward and the
+    // return only crossed the slack.
+    for (int from : {-1, +1}) {
+        for (int off : {0, +30, -60}) {
+            Case c; c.focusOffset = off; c.slack = 3500; c.overshoot = 1500; c.foundFrom = from; c.fineTune = true; c.loadSlack = true;
+            c.seed = 80 + (unsigned)(off + 100) + (from > 0 ? 7u : 0u); c.waitSec = 120;
+            const Run r = Refine(c);
+            const std::string tag = std::string("found from ") + (from < 0 ? "above" : "below") + ", focus " + std::to_string(off);
+            Check(r.done && std::abs(r.end - off) <= kZone, (tag + ": the mirror ends within a zone of focus").c_str(),
+                  "mirror ended " + std::to_string(r.end) + ": " + r.res.message.substr(0, 140));
+            Check(excursion(r) <= 2 * kZone + 2, (tag + ": the mirror never went more than two zones out").c_str(),
+                  "lo " + std::to_string(r.lo) + ", hi " + std::to_string(r.hi));
+        }
+    }
+    {
+        // A probe that measured worse, then a cloud while the walk crosses
+        // the slack: the walk is reversed by count, exactly.
+        Case c; c.focusOffset = -40; c.slack = 3500; c.overshoot = 1500; c.foundFrom = +1; c.fineTune = true; c.loadSlack = true; c.seed = 91;
+        c.waitSec = 120;
+        auto frames = std::make_shared<std::atomic<int>>(0);
+        c.cloudAt = [frames](int) { return frames->fetch_add(1) > 1500; };
+        const Run r = Refine(c);
+        Check(r.done && !r.res.success && r.Saw("reversing it by count"),
+              "a cloud during the walk back: it stops and reverses the walk by count", r.res.message.substr(0, 140));
+        Check(std::abs(r.end) <= kZone + 1, "and the mirror is within a zone of where it was",
+              "mirror ended " + std::to_string(r.end));
     }
 
     if (g_fail) { std::printf("\nfocus_refine_routine: %d FAILED\n", g_fail); return 1; }

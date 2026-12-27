@@ -7763,6 +7763,35 @@ static int RunApp(bool useEmulator) {
             autofocus.SetRefineBaseline(b);
             Log("[AF] REFINE from %d: tonight's baseline for %s: %s\n", pos, at.target.c_str(), e.why.c_str());
         };
+        // 2026-12-27: the button's nudge decides first (is this focus good,
+        // is the air steady enough to improve it, what may have misled the
+        // owner); these are the conditions it decides with, and they go
+        // into its telemetry row for the rig model.
+        hk.beforeFineTune = [&](int pos) {
+            raduk::core::refine::NudgeConditions c;
+            const auto th = tempWindow.Thermal();
+            if (th.state != raduk::core::thermalfeed::State::NoFocuser &&
+                th.state != raduk::core::thermalfeed::State::NoAir) {
+                c.thermal = raduk::core::thermalfeed::StateKey(th.state);
+                c.tubeDeltaC = th.v.tubeDeltaC;
+                if (th.v.fitted) { c.mirrorDeltaC = th.v.mirrorDeltaC; c.airRateCPerHour = th.v.airRateCPerHour; }
+                c.readyInMin = th.ReadyInMin();
+            }
+            const double alt = preview.MountAltitude();
+            if (std::isfinite(alt) && alt > 0.0 && alt <= 90.0) c.altDeg = alt;   // -1: not read yet
+            c.liveStackFrames = preview.LiveStackFrames();
+            c.planetLock = tracker.Stage() == raduk::core::AcquisitionStage::Locked ? 1 : 0;
+            if (tracker.Stage() != raduk::core::AcquisitionStage::Off && tracker.LastCentroidValid()) {
+                const double cx = tracker.LastCentroidX(), cy = tracker.LastCentroidY();
+                c.edgeMarginPx = std::min(std::min(cx, cy), std::min((double)roiWidth - cx, (double)roiHeight - cy));
+            }
+            c.frameMinPx = (double)std::min(roiWidth, roiHeight);
+            c.readout = raduk::core::FocusStateLabel(focusRef.State());
+            autofocus.SetNudgeConditions(c);
+            Log("[AF] fine-tune from %d: conditions: thermal %s, tube %+.1f C against the air, altitude %.0f, live stack %d, "
+                "planet lock %s, %.0f px from the edge, readout %s\n", pos, c.thermal.empty() ? "unknown" : c.thermal.c_str(),
+                c.tubeDeltaC, c.altDeg, c.liveStackFrames, c.planetLock ? "on" : "off", c.edgeMarginPx, c.readout.c_str());
+        };
         core.afCtl.SetHooks(hk);
     }
     autofocus.SetOnComplete([&](raduk::core::AFResult result) {
@@ -7909,7 +7938,7 @@ static int RunApp(bool useEmulator) {
                 if (rr.ran || kr.ran) {
                     tel::FocusDecisionIn fd;
                     fd.refineId = sw.id; fd.target = sw.at.target;
-                    fd.kind = kr.ran ? "keep" : "refine";
+                    fd.kind = kr.ran ? "keep" : (rr.nudge ? "nudge" : "refine");   // 2026-12-27: the button's nudge
                     fd.posBefore = (rr.ran && ar.ran) ? rr.start : result.startPosition;   // 198.5: REFINE began at the handover
                     fd.posAfter = result.bestPosition;
                     fd.zoneSteps = kr.ran ? kr.zone : rr.zone; fd.zoneSource = rr.zoneSource;

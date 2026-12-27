@@ -2641,22 +2641,48 @@ modes because they looked worse, that was why, and it is fixed.
 
 ## Autofocus Routine
 
-**Your press fine-tunes, at your exposure.** (2026-12-23, after the
-2026-12-21 night: autofocus "works well during Runs but poorly on a
-manual click".) In REFINE mode (the default), the AUTO FOCUS button, the
-`A` key and Browser mode's autofocus focus the way Runs keep focus: at the
-exposure and gain you have on the camera, held, with no standard
-exposure and no wait for auto-exposure. They fine-tune an image that is
-already focused: probes one focus zone (66 steps) either side instead of
-two, a correction of at most one zone, and never the long walk or the
-search widened toward tonight's baseline. Focus inside half a zone is
-left alone. The log says `[AF] fine-tune pressed at pos=... exposure ...
-as set, held`. The focuser still makes its slack take-up trip
-(`FocuserOvershootSteps`, 1,500 steps until the slack is measured) before
-the probes, so the image goes soft for a moment and comes back. For a
-planet far from focus use Shift+click (focus from far). Autorun and the
-Moon map still run the full REFINE at the target's standard exposure,
-as described next. Not yet sky tested.
+**Your press decides first, then nudges.** (2026-12-27, after the
+2026-12-26 18:14 press that "ruined a mostly good focus instead of making
+minor adjustments".) In REFINE mode (the default), the AUTO FOCUS button,
+the `A` key and Browser mode's autofocus start from the focus you set,
+assuming you think it is right, at the exposure and gain you have on the
+camera. They answer three questions before anything moves:
+
+- **Is the air steady enough to tell?** Three looks at your focus. If the
+  planet's light changes between them (cloud, haze, the planet drifting
+  toward the edge), nothing is judged and nothing moves. If the seeing
+  moves the score more than a zone of defocus would (about 14%, not yet
+  checked on the sky), the answer is *in focus as far as this air can
+  tell, but the air is unsteady*, nothing moves, and it says what to wait
+  for and about how long, from the tube's temperature against the air and
+  the planet's altitude. Every time it gives is an estimate.
+- **Is it already good?** It moves one focus zone (66 steps) one way,
+  sent directly with no take-up trip, and keeps it only if the picture
+  measures better. If it is the same, it tries a zone the other way. If
+  neither is better: *focus is good*, nothing to change. That is an
+  expected answer.
+- **What may mislead you?** Each verdict ends with anything that can make
+  focus look better or worse than it is: the preview's live stack, planet
+  lock off, the planet near the edge, the focus readout's reference, the
+  tube still warmer than the air.
+
+A zone that measured worse is walked back a zone at a time until your
+picture returns, so the knob's slack (thousands of steps on the 8SE,
+unmeasured) is crossed on evidence, not on a backlash figure; the log
+gives the slack it measured, and the focuser's number then differs from
+where it began by about that much while the mirror is back. If the
+picture does not come back (the light changed, or 6,000 steps), the walk
+is reversed by count, which returns the mirror exactly to one zone from
+where you left it. A press corrects at most one zone; press again for
+another. Each press writes its verdict and inputs to telemetry for the
+rig model. For a planet far from focus use Shift+click (focus from far):
+it walks on the disc's size, then finishes with the same nudge (look
+first, at most a zone) instead of REFINE. RUNS' keeper corrects with the
+nudge too, from its own look. Once a nudge has measured the knob's slack,
+REFINE and focus from far take up at least that much (plus two zones)
+for the rest of the session, whatever `FocuserOvershootSteps` says.
+Autorun's first focus and the Moon map still run the full REFINE at the
+target's standard exposure, as described next. Not yet sky tested.
 
 **Exposure first, then focus.** On the seven planets and the Moon,
 AUTO FOCUS sets the target's standard exposure and gain before the first

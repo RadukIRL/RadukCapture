@@ -779,4 +779,305 @@ inline std::vector<int> FinePassProbes(int c, int spacing, int finalDir, int min
     return p;
 }
 
+
+// ── 2026-12-27: the AUTO FOCUS button's nudge ───────────────────
+// The owner, 2026-12-26 18:16: "autofocus ruined a mostly good focus
+// instead of making minor adjustments." The fine-tune reached its probes
+// after a 1,500-step take-up. The 8SE's knob has slack of thousands of
+// steps (unmeasured), so the take-up moved the mirror the way the slack
+// was loaded and the return leg only crossed the slack: the mirror stayed
+// ~1,500 steps out while the step count said "back where it began".
+//
+// The nudge never travels further than one zone on trust. Its rules:
+//   - a probe is one zone, sent directly (no take-up);
+//   - a probe is kept only when it measures BETTER than the start;
+//   - after a probe that measured WORSE the mirror is walked back one zone
+//     at a time until the picture the start had comes back (the slack is
+//     crossed on evidence, not on a backlash figure);
+//   - a walk back began against the knob's loaded side, so if it fails
+//     (the light changed, a limit) reversing it by count returns the
+//     mirror exactly to where the walk began, one zone from the start.
+// So a wrong backlash number cannot ruin focus: the mirror rests only where
+// the picture measured as good as the start or better, or within a zone or
+// two of where the owner left it.
+enum class NudgeRead { Better, Same, Worse, Lost };
+
+inline const char* NudgeReadName(NudgeRead r) {
+    switch (r) {
+        case NudgeRead::Better: return "better";
+        case NudgeRead::Same:   return "the same picture";
+        case NudgeRead::Worse:  return "worse";
+        default:                return "not judged";
+    }
+}
+
+// Two scores' allowance: the take-up check's (three combined standard
+// errors, or 8% of the larger: seeing alone moves it that much).
+inline double PairTolerance(const PointScore& a, const PointScore& b) {
+    const double sea = a.spread / std::sqrt((double)(std::max)(1, a.used));
+    const double seb = b.spread / std::sqrt((double)(std::max)(1, b.used));
+    return (std::max)(kReproduceSigmas * std::sqrt(sea * sea + seb * seb),
+                      kReproduceFloor * (std::max)(a.score, b.score));
+}
+
+// A point against the start. Lost: no score, no planet light, or light
+// outside the band (one zone of focus cannot change the peak that much, so
+// that is cloud, haze or the planet leaving the frame, not focus).
+inline NudgeRead JudgeNudge(const PointScore& base, double basePeak, const PointScore& p, double peak,
+                            std::string* why = nullptr) {
+    if (!p.ok) { if (why) *why = "too few frames scored (is the planet in the frame?)"; return NudgeRead::Lost; }
+    if (basePeak > 0) {
+        if (!(peak > 0)) {
+            if (why) *why = "no planet light measured (the planet may have left the frame or the crop)";
+            return NudgeRead::Lost;
+        }
+        std::string band;
+        if (!PeakInBand(peak, basePeak, &band)) {
+            if (why) *why = band + "; a zone of focus cannot do that, so the sky or the framing changed";
+            return NudgeRead::Lost;
+        }
+    }
+    const double tol = PairTolerance(base, p);
+    char b[200];
+    std::snprintf(b, sizeof b, "score %.5f against the start's %.5f (allowed +/-%.5f)", p.score, base.score, tol);
+    if (why) *why = b;
+    if (p.score > base.score + tol) return NudgeRead::Better;
+    if (p.score < base.score - tol) return NudgeRead::Worse;
+    return NudgeRead::Same;
+}
+
+// The walk back after a worse probe. While the knob's slack is being
+// crossed the mirror does not move and the picture holds at the worse
+// probe's score; then it climbs back to the start's. Stops:
+//   Recovered  as good as the start, or better;
+//   Lost       the light or the framing changed (JudgeNudge);
+//   Fell       worse than where the walk began before it ever climbed:
+//              the slack holds the mirror still, so that is the sky;
+//   Passed     it climbed and then fell again without reaching the start:
+//              the start's figure was a moment of good seeing, or the sky
+//              changed. Nothing here says where the walk's best really is.
+struct NudgeWalk {
+    enum class Step { Continue, Recovered, Lost, Fell, Passed };
+    PointScore base; double basePeak = 0;
+    PointScore from;            // the worse probe the walk starts from
+    PointScore best;            // the best point since it began to climb
+    bool rising = false;
+    Step Next(const PointScore& p, double peak, std::string* why = nullptr) {
+        const NudgeRead r = JudgeNudge(base, basePeak, p, peak, why);
+        if (r == NudgeRead::Lost) return Step::Lost;
+        if (r == NudgeRead::Better || r == NudgeRead::Same) return Step::Recovered;
+        const double tolFrom = PairTolerance(from, p);
+        if (!rising) {
+            if (p.score < from.score - tolFrom) {
+                if (why) {
+                    char b[220];
+                    std::snprintf(b, sizeof b, "the score fell to %.5f from the %.5f the walk began at, while the knob's slack "
+                                  "should hold the mirror still: the sky or the framing changed", p.score, from.score);
+                    *why = b;
+                }
+                return Step::Fell;
+            }
+            if (p.score > from.score + tolFrom) { rising = true; best = p; }
+            return Step::Continue;
+        }
+        if (p.score > best.score) { best = p; return Step::Continue; }
+        if (p.score < best.score - PairTolerance(best, p)) {
+            if (why) {
+                char b[220];
+                std::snprintf(b, sizeof b, "it climbed to %.5f and fell to %.5f without reaching the start's %.5f: "
+                              "the sky changed, or the start's figure was a moment of good seeing",
+                              best.score, p.score, base.score);
+                *why = b;
+            }
+            return Step::Passed;
+        }
+        return Step::Continue;
+    }
+};
+
+
+// ── 2026-12-27: the decision before the nudge ───────────────────
+// The owner, 2026-12-27 02:55: "Autofocus should start with a decision. Is
+// this focus good? Are conditions stable enough to make meaningful
+// improvement?" The button starts from focus a person thinks is perfect;
+// "no adjustment needed" is an expected answer, and "in focus but the air
+// is unsteady" (with what to wait for, and about how long) is another.
+//
+// Assess: several looks at the same focus, no move. Steady when every look
+// scored, the planet's light held inside the band between looks, and the
+// looks reproduce each other. Measurable when the smallest change a probe
+// could be sure of is less than what a zone of defocus costs.
+//
+// kZoneScoreDrop: the edge score a zone from focus, against focus. 14%
+// for the edge score's curve with a half width of 2.5 zones (the shape the
+// emulator and REFINE's tests use). UNVERIFIED on the sky: the telemetry
+// rows the nudge writes (focus_decision, kind "nudge") are what will
+// calibrate it, with the hand moves that follow a verdict.
+inline constexpr double kZoneScoreDrop = 0.14;
+
+struct NudgeAssess {
+    bool steady = false;       // the looks agree and the light held
+    bool lightHeld = false;    // false: frames missing, no planet light or the light varied (not the air)
+    bool measurable = false;   // a zone's defocus would show
+    double drift = 0.0;        // (best - worst look) / mean look score
+    double tolRel = 0.0;       // the change a probe must show, relative to the start
+    double peakSpread = 1.0;   // brightest look's peak over the dimmest's
+    std::string why;
+};
+
+inline NudgeAssess AssessNudge(const std::vector<PointScore>& looks, const std::vector<double>& peaks,
+                               const PointScore& combined, double zoneDrop = kZoneScoreDrop) {
+    NudgeAssess a;
+    char b[260];
+    if (looks.empty() || !combined.ok) { a.why = "no look scored (is the planet in the frame?)"; return a; }
+    double pmin = 1e300, pmax = 0, smin = 1e300, smax = 0, ssum = 0;
+    for (size_t i = 0; i < looks.size(); ++i) {
+        const double pk = i < peaks.size() ? peaks[i] : 0.0;
+        if (!looks[i].ok || !(pk > 0)) {
+            a.why = "a look had too few frames or no planet light (the planet may be leaving the frame or the crop)";
+            return a;
+        }
+        pmin = (std::min)(pmin, pk); pmax = (std::max)(pmax, pk);
+        smin = (std::min)(smin, looks[i].score); smax = (std::max)(smax, looks[i].score); ssum += looks[i].score;
+    }
+    a.peakSpread = pmax / pmin;
+    a.drift = (smax - smin) / (ssum / (double)looks.size());
+    if (a.peakSpread > kBandHigh) {
+        std::snprintf(b, sizeof b, "the planet's light varied %.2fx between looks at the same focus (cloud, haze or framing)", a.peakSpread);
+        a.why = b;
+        return a;
+    }
+    a.lightHeld = true;
+    for (size_t i = 0; i < looks.size(); ++i)
+        for (size_t j = i + 1; j < looks.size(); ++j)
+            if (!ReproducesBaseline(looks[i], looks[j])) {
+                std::snprintf(b, sizeof b, "the score moved %.0f%% between looks at the same focus: the air is unsteady", 100.0 * a.drift);
+                a.why = b;
+                a.tolRel = PairTolerance(combined, looks[0]) / combined.score;
+                return a;
+            }
+    a.steady = true;
+    a.tolRel = PairTolerance(combined, looks[0]) / combined.score;
+    a.measurable = a.tolRel < zoneDrop;
+    std::snprintf(b, sizeof b, "looks agree within %.0f%%; a probe must change the score by %.0f%% to be sure, and a zone of defocus "
+                  "costs about %.0f%%", 100.0 * a.drift, 100.0 * a.tolRel, 100.0 * zoneDrop);
+    a.why = b;
+    if (!a.measurable) {
+        std::snprintf(b, sizeof b, "the seeing hides a zone's difference: a probe must change the score by %.0f%% to be sure, "
+                      "and a zone of defocus costs about %.0f%%", 100.0 * a.tolRel, 100.0 * zoneDrop);
+        a.why = b;
+    }
+    return a;
+}
+
+// What the app knows about the conditions when the button is pressed, for
+// the "what to wait for" line. Every field may be unknown.
+struct NudgeConditions {
+    std::string thermal;            // ThermalFeed's state key ("cooling", "ready", ...); empty: unknown
+    double tubeDeltaC = NAN;        // tube minus air, now
+    double mirrorDeltaC = NAN;      // the model's mirror minus air, when fitted
+    double readyInMin = -1.0;       // the model's estimate; < 0 unknown
+    double airRateCPerHour = NAN;   // negative when falling
+    double altDeg = NAN;            // the target's altitude
+    // 2026-12-27 (the owner, 02:58: "why did human think this focus was
+    // already good? ... is any of the telemetry misleading?"): what the
+    // person was looking at when they judged it.
+    int    liveStackFrames = -1;    // frames in the preview's live stack; < 0 unknown
+    int    planetLock = -1;         // 1 locked, 0 not, -1 unknown
+    double edgeMarginPx = NAN;      // the planet's centre to the nearest frame edge
+    double frameMinPx = NAN;        // the frame's shorter side
+    std::string readout;            // the focus readout's verdict (FOCUSED, SOFT, OUT, NO REF)
+};
+
+// What may have misled the person into thinking the focus was good (or
+// poor). Each finding is a code (for the telemetry row) and a sentence.
+// A first version (UNVERIFIED which of these matter most); the rig model
+// is meant to learn that from the hand moves that follow each verdict.
+struct NudgeMislead { std::vector<std::string> codes, notes; };
+inline NudgeMislead NudgeMisleading(const NudgeConditions& c) {
+    NudgeMislead m;
+    char b[240];
+    auto add = [&](const char* code, const std::string& note) { m.codes.push_back(code); m.notes.push_back(note); };
+    if (c.liveStackFrames > 1) {
+        std::snprintf(b, sizeof b, "the preview's live stack averages %d frames, so a boiling image can look smoother (or doubled) "
+                      "next to a single frame", c.liveStackFrames);
+        add("livestack", b);
+    }
+    if (c.planetLock == 0)
+        add("nolock", "planet lock is off, so the planet drifts; as it nears the edge its light falls, which looks like focus loss");
+    if (std::isfinite(c.edgeMarginPx) && std::isfinite(c.frameMinPx) && c.frameMinPx > 0 && c.edgeMarginPx < 0.15 * c.frameMinPx) {
+        std::snprintf(b, sizeof b, "the planet is %.0f px from the frame's edge: part of its light and edge can be cut off", c.edgeMarginPx);
+        add("edge", b);
+    }
+    if (!c.readout.empty() && c.readout != "NO REF" && c.readout != "WAIT")
+        add("readout", "the focus readout (" + c.readout + ") compares with the reading after the last good autofocus, "
+                       "not with best focus; other seeing or exposure moves it");
+    if (std::isfinite(c.tubeDeltaC) && c.tubeDeltaC > 1.0) {
+        std::snprintf(b, sizeof b, "the tube is %+.1f C against the air: tube currents blur and clear by turns, and focus moves "
+                      "as it cools", c.tubeDeltaC);
+        add("tube", b);
+    }
+    return m;
+}
+inline std::string NudgeMisleadText(const NudgeMislead& m) {
+    if (m.notes.empty()) return std::string();
+    std::string t = " What may mislead you: ";
+    for (size_t i = 0; i < m.notes.size(); ++i) t += (i ? "; " : "") + m.notes[i];
+    return t + ".";
+}
+
+// "In focus but the air is unsteady", then what to wait for and about how
+// long. Every time is an estimate and says so.
+inline std::string NudgeWaitAdvice(const NudgeConditions& c) {
+    char b[320], extra[96] = "";
+    const bool tube = std::isfinite(c.tubeDeltaC);
+    if (c.thermal == "cooling" && c.readyInMin > 0) {
+        if (std::isfinite(c.mirrorDeltaC)) std::snprintf(extra, sizeof extra, " (the mirror about %+.1f C)", c.mirrorDeltaC);
+        std::snprintf(b, sizeof b, "the tube is still %+.1f C against the air%s; wait for the mirror to cool: about %.0f min "
+                      "by the cooling model (an estimate)", c.tubeDeltaC, extra, std::ceil(c.readyInMin / 5.0) * 5.0);
+        return b;
+    }
+    if (c.thermal == "trailing") {
+        if (tube) std::snprintf(extra, sizeof extra, " (tube %+.1f C against the air)", c.tubeDeltaC);
+        std::snprintf(b, sizeof b, "the air is falling %.1f C an hour, faster than the mirror can follow%s; wait for the air "
+                      "to level off (an hour or more; an estimate)",
+                      std::isfinite(c.airRateCPerHour) ? -c.airRateCPerHour : 0.0, extra);
+        return b;
+    }
+    if ((c.thermal == "learning" || c.thermal == "cooling" || c.thermal.empty()) && tube && c.tubeDeltaC > 1.0) {
+        std::snprintf(b, sizeof b, "the tube is %+.1f C against the air and still cooling; wait for it to come within about 1 C: "
+                      "try again in about %d min (an estimate; the cooling rate is not learned yet)",
+                      c.tubeDeltaC, c.tubeDeltaC > 3.0 ? 45 : 30);
+        return b;
+    }
+    const bool settled = c.thermal == "ready" || c.thermal == "steady" || (tube && std::fabs(c.tubeDeltaC) <= 1.0);
+    const char* why = settled ? "the telescope is at the air's temperature, so this is the sky's seeing"
+                              : "there is no tube and air temperature to say why";
+    if (std::isfinite(c.altDeg) && c.altDeg < 30.0) {
+        std::snprintf(b, sizeof b, "%s, and the planet is low (altitude %.0f deg): seeing usually improves as it climbs; "
+                      "try again in about 30 to 60 min (an estimate)", why, c.altDeg);
+        return b;
+    }
+    std::snprintf(b, sizeof b, "%s; try again in about 15 min, or in a calmer spell (an estimate)", why);
+    return b;
+}
+
+// The inputs behind a verdict, as key=value pairs for the telemetry row's
+// why (focus_decision, kind "nudge"), so the rig model can learn from them
+// without a schema change.
+inline std::string NudgeInputs(const NudgeAssess& a, const NudgeConditions& c, double startScore, int slackSteps) {
+    const NudgeMislead m = NudgeMisleading(c);
+    std::string codes;
+    for (const auto& k : m.codes) codes += (codes.empty() ? "" : ",") + k;
+    char b[480];
+    std::snprintf(b, sizeof b, " [inputs score=%.5f drift=%.3f tol=%.3f zone_drop=%.2f peak_spread=%.2f steady=%d measurable=%d "
+                  "thermal=%s tube_air_c=%.2f mirror_air_c=%.2f ready_min=%.0f air_rate_cph=%.2f alt_deg=%.1f slack_steps=%d "
+                  "live_stack=%d lock=%d edge_px=%.0f readout=%s mislead=%s]",
+                  startScore, a.drift, a.tolRel, kZoneScoreDrop, a.peakSpread, a.steady ? 1 : 0, a.measurable ? 1 : 0,
+                  c.thermal.empty() ? "unknown" : c.thermal.c_str(), c.tubeDeltaC, c.mirrorDeltaC, c.readyInMin,
+                  c.airRateCPerHour, c.altDeg, slackSteps, c.liveStackFrames, c.planetLock, c.edgeMarginPx,
+                  c.readout.empty() ? "unknown" : c.readout.c_str(), codes.empty() ? "none" : codes.c_str());
+    return b;
+}
+
 }  // namespace raduk::core::refine

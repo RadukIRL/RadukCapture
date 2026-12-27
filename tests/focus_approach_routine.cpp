@@ -36,7 +36,13 @@ constexpr int kZone = 66;
 // by up to 4 steps (40 runs, 2026-12-14), so a correct run can end a few
 // steps past half a zone: master's check failed at 34 against 33. The bound
 // is half a zone plus twice that error.
-constexpr int kLanded = kZone / 2 + 8;
+[[maybe_unused]] constexpr int kLanded = kZone / 2 + 8;   // REFINE's bound, before the nudge
+// 2026-12-27 (the owner: "Fix both too"): the approach now hands over to the
+// nudge, not REFINE. The nudge keeps a zone's move only when the picture
+// measures better, so it lands within about a zone of focus (REFINE's fit,
+// half a zone, needed take-up legs that ruin focus when the knob's slack
+// exceeds them). A press of the button afterwards nudges again.
+constexpr int kLandedNudge = kZone + 8;
 
 struct Case {
     int focusOffset = 2500;     // true focus, steps from the start
@@ -138,15 +144,18 @@ int main() {
     {
         Case c; c.focusOffset = 2500; c.seed = 1;
         const Run r = Approach(c);
-        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLanded,
-              "focus 2,500 steps above the start (the final way): ends on focus (half a zone and REFINE's error)", Say(r));
+        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLandedNudge,
+              "focus 2,500 steps above the start (the final way): ends within a zone of focus (the nudge)", Say(r));
         Check(r.ap.ran && r.ap.decision == "handed over" && r.rf.ran && r.rf.start == r.ap.handover,
               "the approach hands over and REFINE starts where it handed over",
               r.ap.decision + ", handover " + std::to_string(r.ap.handover) + ", refine from " + std::to_string(r.rf.start));
         Check(r.res.startPosition == r.ap.start, "the result's start is where the approach began",
               std::to_string(r.res.startPosition) + " / " + std::to_string(r.ap.start));
         Check(r.kind == "approach", "the run is recorded as an approach", r.kind);
-        Check(r.Saw("[APPROACH] handing over") && r.Saw("[REFINE] start"), "the log shows the handover and REFINE");
+        // 2026-12-27 (the owner: "Fix both too"): the nudge finishes it, not
+        // REFINE with its take-up legs.
+        Check(r.Saw("[APPROACH] handing over") && r.Saw("[APPROACH] the nudge finishes it") && r.Saw("[NUDGE] look 3") &&
+              !r.Saw("[REFINE] start"), "the log shows the handover and the nudge (decide first, then at most a zone), no REFINE");
         Check(std::isfinite(r.ap.measuredHfd) && std::isfinite(r.ap.predictedHfd) &&
               std::fabs(r.ap.measuredHfd - r.ap.predictedHfd) < 10.0,
               "the HFD measured at the handover matches the fit",
@@ -155,14 +164,14 @@ int main() {
     {
         Case c; c.focusOffset = -2500; c.slack = 300; c.seed = 2;
         const Run r = Approach(c);
-        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLanded,
-              "focus 2,500 steps below, 300 steps of slack: turns round, ends on focus (half a zone and REFINE's error)", Say(r));
+        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLandedNudge,
+              "focus 2,500 steps below, 300 steps of slack: turns round, ends within a zone of focus (the nudge)", Say(r));
     }
     {
         Case c; c.focusOffset = 60; c.seed = 3;
         const Run r = Approach(c);
-        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLanded,
-              "already near focus: a short look, then REFINE", Say(r));
+        Check(r.done && r.res.success && std::abs(r.end - c.focusOffset) <= kLandedNudge,
+              "already near focus: a short look, then the nudge", Say(r));
     }
     {
         Case c; c.disc = false; c.seed = 4;
