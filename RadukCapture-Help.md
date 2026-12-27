@@ -2024,9 +2024,15 @@ camera runs.
   changed for you.
 - **Autofocus on Mars** starts from 2.5 ms at gain 250 (it was 4 ms at
   300). Mars's automation range now goes down to 1 ms.
+- **On the bench, Mars's size is not the weak link** (phase 232.2): on a
+  68 px disc the fine pass's measurement tells one fine step from focus as
+  well as it does on Saturn, the finder keeps the disc out to heavy
+  defocus, and the ROI follower keeps it in 480 x 360 through a 27" coast
+  and a 25" jolt. Whether autofocus finds focus on Mars at the scope is
+  still to be seen (clear-night item 194).
 
-Sky checks: clear-night items 192 (the face) and 193 (the frame and the
-rate).
+Sky checks: clear-night items 192 (the face), 193 (the frame and the
+rate) and 194 (autofocus against your eye).
 
 ### The object panel's profile: the target at a glance (phase 221.0)
 

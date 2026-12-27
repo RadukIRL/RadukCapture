@@ -3218,3 +3218,18 @@ the bench already showed, so the night only has to confirm it. The plan is
     leaves the small frame. If a jolt took it out, note when (the log's
     `[LIMITS]` let-go lines).
 
+194. **Autofocus on Mars, against your eye** (phase 232.2, backlog 1.19,
+    added 2026-12-27; on the bench by `mars_small_disc`, which shows the
+    focus measurement separates one fine step on a 68 px Mars as well as
+    on Saturn, not that autofocus finds focus on the real rig). On a Mars
+    night with steady air, focus Mars by eye first and note how it looks
+    (the cap's edge, Syrtis Major or whichever marking IN VIEW names).
+    Do not go to a focuser number from another night: the numbers drift.
+    Rack a little out by hand, then press AUTO FOCUS. Note what it said
+    (FOCUSED, SOFT, its verdict and the `[REFINE]` or nudge lines), and
+    look at the picture. Pass: it ends at least as sharp as your own focus
+    by eye, and when it says "focus is good" the picture agrees. If it
+    says good on a picture you can see is soft, note the score and send
+    the log: that is the confidence step 1.1 and 1.3 are owed, seen on
+    Mars.
+
