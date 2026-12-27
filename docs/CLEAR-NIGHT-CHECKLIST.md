@@ -3262,3 +3262,14 @@ the bench already showed, so the night only has to confirm it. The plan is
     it says *not confirmed* with Shift+click advice, or it improves, and
     the mirror ends within two zones of where you left it. Send the log
     (`[NUDGE]` lines and their `[confidence=...]` tokens).
+
+197. **The sweep's same-sky check weighs the seeing** (phase 233.1,
+    backlog 1.1, added 2026-12-27; on the bench by `af_fine_fit` sections
+    6 and 7). In sweep mode (`AutofocusMode=sweep`) with
+    `AutofocusVerifyAlways=1` in `rig.ini`, focus a planet by hand, then
+    press AUTO FOCUS twice, a few minutes apart. Note each result and its
+    `Confidence:`. Pass: each `[AF] Same sky, edge metric` line shows the
+    two bursts, the noise and a decision, and a kept result lands within
+    the error bar it states. If a run says `start restored`, note whether
+    the log says the start's picture came back, and whether it looks
+    right by eye. Put `AutofocusVerifyAlways` back as it was afterwards.

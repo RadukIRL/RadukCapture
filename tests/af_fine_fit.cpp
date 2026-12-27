@@ -44,8 +44,12 @@ static double Edge(double x, double x0, double hw, double asym, double floor0) {
 
 static constexpr int kFocus = 167300;
 struct Out { bool done = false; AFResult res; int end = 0; std::vector<std::string> log; };
-static Out Focus(int batches, int zoneSteps, bool verifyAlways, unsigned seed) {
+// jumpToStart (phase 233.1): once the same-sky check begins, true focus
+// moves to where the sweep started, so the fit measures worse than the start.
+static Out Focus(int batches, int zoneSteps, bool verifyAlways, unsigned seed, bool jumpToStart = false) {
     EAFFocuser f; f.Open(0);
+    std::atomic<int> focusAt{kFocus};
+    const int startOptical = f.GetOpticalPosition();
     AutofocusRoutine af;
     af.SetFocuser(&f);
     AutofocusParams p;
@@ -59,18 +63,21 @@ static Out Focus(int batches, int zoneSteps, bool verifyAlways, unsigned seed) {
     af.SetParams(p);
     Out out;
     std::mutex lm;
-    af.SetLogger([&](const char* s) { std::lock_guard<std::mutex> lk(lm); out.log.push_back(s); });
+    af.SetLogger([&](const char* s) {
+        std::lock_guard<std::mutex> lk(lm); out.log.push_back(s);
+        if (jumpToStart && std::string(s).find("Verifying the result") != std::string::npos) focusAt.store(startOptical);
+    });
     std::atomic<bool> done{false}, feed{true};
     af.SetOnComplete([&](AFResult r) { out.res = r; done.store(true); });
     std::mt19937 rng(seed);
     std::thread feeder([&] {
         std::normal_distribution<double> seeing(1.0, 0.05);
         while (feed.load()) {
-            const double d = (f.GetOpticalPosition() - kFocus) / 1800.0;
+            const double d = (f.GetOpticalPosition() - focusAt.load()) / 1800.0;
             af.SubmitSharpness((float)((6.0 + 235.0 / (1.0 + d * d)) * (1.0 + 0.02 * (seeing(rng) - 1.0) / 0.05)), true, 120);
             for (int k = 0; k < 3; ++k) {
                 if (af.WantsFastScores())
-                    af.SubmitFastScore((float)(60.0 * Edge(f.GetOpticalPosition(), kFocus, 90.0, 0.2, 0.05) * seeing(rng)));
+                    af.SubmitFastScore((float)(60.0 * Edge(f.GetOpticalPosition(), focusAt.load(), 90.0, 0.2, 0.05) * seeing(rng)));
                 Ms(5);
             }
         }
@@ -257,6 +264,21 @@ int main() {
               "AutofocusVerifyAlways: the same-sky A/B runs after a good sweep, and keeps it", v.res.message);
         const Out nv = Focus(1, 0, false, 13);
         Check(nv.done && nv.res.success && !Logged(nv, "Re-measured start"), "without it, a good sweep runs no A/B");
+        // Phase 233.1: the check is decided by confidence, and says so.
+        Check(Logged(v, "Same sky, edge metric") && Logged(v, "-> accept") && v.res.confidence == "high" &&
+              v.res.message.find("Confidence: high") != std::string::npos,
+              "the same-sky check is decided against the seeing's noise: accept, confidence high", v.res.message.substr(0, 120));
+    }
+
+    std::printf("\n7. Phase 233.1: a fit worse than the start, twice: the start restored from the backlash side\n");
+    {
+        const Out r = Focus(1, 0, true, 14, true);
+        Check(r.done && !r.res.success && Logged(r, "-> retry") && Logged(r, "(retry)") && Logged(r, "-> restore"),
+              "worse beyond the noise: measured once more, then restored", r.res.message.substr(0, 140));
+        Check(Logged(r, "Restoring the start") && Logged(r, "from the backlash side"), "approached from the backlash side, with a take-up");
+        Check(Logged(r, "The start's picture is back") && r.res.message.find("start restored") != std::string::npos &&
+              r.res.confidence == "low", "the start's picture checked after the restore; a warning, confidence low",
+              r.res.message.substr(0, 160));
     }
 
     std::printf("\n%s\n", g_fail ? "FAILED" : "af_fine_fit: all passed");

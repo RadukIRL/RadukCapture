@@ -1218,18 +1218,58 @@ private:
             }
             int nS = 0, nF = 0;
             float eStart = 0.0f, eFit = 0.0f;
+            // Backlog 1.1 (phase 233.1): with the edge metric, the same-sky
+            // check is decided by confidence (FocusConfidence.h AfterSweep):
+            // a burst at the start and a burst at the fit, compared against
+            // the seeing's own noise instead of the fixed 0.95. Better, or
+            // the same with a tight bracketed curve: keep the fit. The same
+            // with a loose curve: the start stands. Worse: measure both once
+            // more (one retry); worse again: restore the start, approached
+            // from the backlash side, with a warning.
+            bool useConf = false;
+            confidence::SweepDecision conf;
+            refine::PointScore confStart;   // the start's burst, to check a restore against
+            double confStartPeak = 0.0;
             if (fineUsed && !faded) {
-                eStart = ScoreHere(&nS);   // the focuser is at the start
-                if (!DriveFinal(finalPos)) {
-                    Finish(false, m_startPosition, 0.0f, startSharpness, MoveFailure());
-                    return;
+                confidence::SweepCheck sc;
+                sc.bracketed = !m_notBracketed;
+                sc.fitSigma = m_fineError >= 0.0f ? (double)m_fineError : NAN;
+                sc.zoneSteps = refine::ResolveZone(10.0, 0, m_params.refineZoneSteps).steps;
+                for (int attempt = 0; attempt < 2; ++attempt) {
+                    if (attempt > 0) {
+                        // The retry: the focuser is at the fit; back to the start.
+                        if (!GoOneSided(m_startPosition)) {
+                            Finish(false, m_startPosition, 0.0f, startSharpness, MoveFailure());
+                            return;
+                        }
+                    }
+                    std::vector<float> rs, rf;
+                    sc.start = ScorePointHere(&sc.startPeak, &rs);   // the focuser is at the start
+                    nS = (int)rs.size();
+                    if (!DriveFinal(finalPos)) {
+                        Finish(false, m_startPosition, 0.0f, startSharpness, MoveFailure());
+                        return;
+                    }
+                    sc.fit = ScorePointHere(&sc.fitPeak, &rf);
+                    nF = (int)rf.size();
+                    eStart = (float)sc.start.score; eFit = (float)sc.fit.score;
+                    sc.attempt = attempt;
+                    conf = confidence::AfterSweep(sc);
+                    confStart = sc.start; confStartPeak = sc.startPeak;
+                    Emit("[AF] Same sky, edge metric%s: start pos=%d %.4f (spread %.4f), fit pos=%d %.4f (spread %.4f): %s -> %s, "
+                         "confidence %s\n", attempt ? " (retry)" : "", m_startPosition, sc.start.score, sc.start.spread,
+                         finalPos, sc.fit.score, sc.fit.spread, conf.why.c_str(), confidence::SweepActionName(conf.action),
+                         confidence::LevelName(conf.level));
+                    if (conf.action != confidence::SweepAction::Retry || m_abortFlag.load()) break;
                 }
-                eFit = ScoreHere(&nF);
-                Emit("[AF] Same sky, edge metric: start pos=%d %.4f, fit pos=%d %.4f\n",
-                     m_startPosition, eStart, finalPos, eFit);
+                useConf = nS > 0 && nF > 0 && conf.action != confidence::SweepAction::Retry;
+                if (useConf) m_resultConfidence = confidence::LevelName(conf.level);
             }
+            // The half-flux diameter's veto stands: a start a tenth sharper on
+            // HFD wins outright (phase 167).
             const bool keep = !faded &&
-                              KeepAfterAB(startNow, finalSharp, fineUsed && nS > 0 && nF > 0, eStart, eFit);
+                              (useConf ? !(startNow > finalSharp * 1.10f) && conf.action == confidence::SweepAction::Accept
+                                       : KeepAfterAB(startNow, finalSharp, fineUsed && nS > 0 && nF > 0, eStart, eFit));
             m_diag.abRan = true;                 // 174.0
             m_diag.abStartBefore = startSharpness; m_diag.abStartNow = startNow; m_diag.abFit = finalSharp;
             m_diag.abEdgeStart = eStart; m_diag.abEdgeFit = eFit;
@@ -1255,16 +1295,52 @@ private:
                 m_bestPosition.store(finalPos);
                 m_bestSharpness.store(finalSharp);
                 m_diag.skyChanged = regressed;
-                Finish(true, finalPos, finalSharp, startNow,
-                       regressed ? "conditions changed during the sweep (target faded) - "
-                                   "focus kept from the out-and-back fit"
-                                 : "verified against the start under the same sky - focus kept");
+                std::string kept = regressed ? "conditions changed during the sweep (target faded) - "
+                                               "focus kept from the out-and-back fit"
+                                             : "verified against the start under the same sky - focus kept";
+                if (useConf) kept += std::string(". Confidence: ") + confidence::LevelName(conf.level) + " (" + conf.why + ")";
+                Finish(true, finalPos, finalSharp, startNow, kept.c_str());
                 return;
             }
             Emit("[AF] Fit chose pos=%d; measured %.1f%% there vs %.1f%% at "
                  "start pos=%d - WORSE, returning to start\n",
                  finalPos, finalSharp, startSharpness, m_startPosition);
             SetStatus("Focus got worse — returning to start");
+            if (useConf) {
+                // Phase 233.1: restore from the backlash side with a take-up
+                // past the knob's slack (tonight's measured slack when a
+                // nudge has measured it), then check the start's picture
+                // is back: a count is not a mirror.
+                const int zs = refine::ResolveZone(10.0, 0, m_params.refineZoneSteps).steps;
+                const int take = TakeupFor(zs);
+                int from = m_startPosition - dir * take;
+                from = (std::max)(m_params.minStepBound, (std::min)(m_params.maxStepBound, from));
+                Emit("[AF] Restoring the start pos=%d from the backlash side (from %d, a %d-step take-up)\n",
+                     m_startPosition, from, take);
+                if (!GoDirect(from) || !GoDirect(m_startPosition)) {
+                    Finish(false, m_startPosition, 0.0f, startSharpness, MoveFailure());
+                    return;
+                }
+                double pk = 0.0;
+                const refine::PointScore back = ScorePointHere(&pk);
+                const confidence::BurstChange bc = confidence::CompareBursts(confStart, confStartPeak, back, pk);
+                std::string restored = bc.read == refine::NudgeRead::Worse
+                    ? " The start's picture did not come back (" + bc.why + "): the knob's slack may be larger than the take-up; "
+                      "check focus by eye."
+                    : " The start's picture is back.";
+                if (bc.read == refine::NudgeRead::Lost) restored = " The start could not be checked (" + bc.why + ").";
+                Emit("[AF] Restore check:%s\n", restored.c_str());
+                m_bestPosition.store(m_startPosition);
+                m_bestSharpness.store(startSharpness);
+                const bool hfdVeto = conf.action == confidence::SweepAction::Accept;   // only the HFD veto turns an accept down
+                const std::string reason = hfdVeto
+                    ? "the start's half-flux diameter is a tenth sharper than the fit's, so the start wins over the edge metric"
+                    : conf.why;
+                const std::string msg = std::string(conf.warn ? "Focus not improved, start restored: " : "The start stands: ") + reason +
+                                        "." + restored + " Confidence: " + confidence::LevelName(hfdVeto ? confidence::Level::Low : conf.level) + ".";
+                Finish(false, m_startPosition, startSharpness, startSharpness, msg.c_str());
+                return;
+            }
             if (!GoOneSided(m_startPosition)) {
                 Finish(false, m_startPosition, 0.0f, startSharpness, MoveFailure());
                 return;
@@ -2572,7 +2648,7 @@ private:
                 why += " " + confidence::UnconfirmedAdvice(ev);
             }
             why += confidence::ConfidenceSentence(g);
-            m_nudgeConfidence = confidence::LevelName(g.level);
+            m_resultConfidence = confidence::LevelName(g.level);
             rec.end = pos;
             rec.decision = decision;
             rec.why = why + rf::NudgeMisleadText(rf::NudgeMisleading(cond)) + rf::NudgeInputs(assess, cond, rec.baseScore, rec.slackSteps) +
@@ -3424,8 +3500,8 @@ private:
         result.message       = msg ? msg : "";
         result.verdictOnly   = m_verdictOnly;
         m_verdictOnly = false;
-        result.confidence    = m_nudgeConfidence;
-        m_nudgeConfidence.clear();
+        result.confidence    = m_resultConfidence;
+        m_resultConfidence.clear();
         if (m_approachFrom >= 0) {   // 198.5: REFINE after the approach
             char b[96];
             sprintf_s(b, "focus from far (from %d, handed over at %d), then ", m_approachFrom, m_startPosition);
@@ -3484,7 +3560,7 @@ private:
     RefineBaseline   m_refineBaselineNext;      // 198.6: read once by the next REFINE
     refine::NudgeConditions m_nudgeCondNext;    // 2026-12-27: read once by the next nudge
     bool             m_verdictOnly = false;     // 2026-12-27: the nudge's verdict, for Finish
-    std::string      m_nudgeConfidence;         // backlog 1.1: the nudge's graded confidence, for Finish
+    std::string      m_resultConfidence;         // backlog 1.1: the graded confidence (nudge or sweep), for Finish
     std::atomic<int> m_learnedSlack{-1};        // 2026-12-27: the slack a nudge's walk measured (steps), this session
     bool             m_runRefine = false;       // this run is one
     RefineRec        m_refineRec;

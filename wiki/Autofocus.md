@@ -810,7 +810,11 @@ same-sky check then becomes: **accept** a fit that is better, or the same with
 the curve bracketing it inside half a zone; **retry once** (two fresh bursts) a
 fit that is worse; **restore** the start from the backlash side, with a
 warning, when it is worse again or the light changed. These rules are
-written and bench-tested (233.0); the sweep uses them from 233.1.
+written and bench-tested (233.0) and decide the sweep's check from 233.1, when
+the check runs (a result a tenth worse, or `AutofocusVerifyAlways=1`); the
+half-flux diameter's veto (`s₀' > 1.10 · f`) still comes first. A restore
+takes up past the knob's slack (tonight's measured slack plus two zones when a
+nudge has measured it, `TakeupFor`) and checks the start's picture is back.
 
 The AUTO FOCUS button's nudge (2026-12-27) is graded the same way, from what
 its probes saw: *good* needs a probe that measured worse and the start's
