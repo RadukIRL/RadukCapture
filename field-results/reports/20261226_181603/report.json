@@ -1,0 +1,24 @@
+{
+"format":"raduk-problem-report","version":1,
+"stamp":"20261226_181603","night":"20261226","app":"3.4.69","stage":"alpha","emulator":false,
+"description":"autofocus ruined a mostly good focus isntead of making minor adjustments.  ",
+"state":{
+ "target":"Saturn",
+ "profile":"Saturn",
+ "camera":"open",
+ "exposure":"7.17 ms, gain 351",
+ "frame":"480x360 8-bit",
+ "capture":"138.1 fps, 0 dropped",
+ "seeing":"planet: seeing about 51.30\" (r0 0.2 cm, jitter 10.13\" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it",
+ "recording":"no",
+ "auto exposure":"manual",
+ "focuser":"152046",
+ "autofocus":"idle",
+ "mount":"connected",
+ "tracker":"OFF",
+ "sky run":"idle",
+ "park":"idle",
+ "screenshots":"6"
+},
+"files":["log_tail.txt","rig_redacted.ini","sequence.txt","runs_quality.md","rig_model.md"]
+}
