@@ -72,6 +72,7 @@
 #include "../core/FocusHud.h"
 #include "../core/FrameAnalyzer.h"
 #include "../core/ThreadName.h"
+#include "../core/RigConfig.h"
 
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
@@ -111,6 +112,7 @@ public:
         RECT rc; GetClientRect(m_hwnd, &rc);
         m_cw = rc.right; m_ch = rc.bottom;
         m_night = Theme::NightVisionOn();
+        SyncSkyBearing();
         m_stop = false;
         m_thread = std::thread([this]() { Loop(); });
         // Created hidden: main.cpp opens it where the saved layout had it,
@@ -141,6 +143,20 @@ public:
     void ShowNoActivate() { if (m_hwnd) { ShowWindow(m_hwnd, SW_SHOWNOACTIVATE); m_visible = true; Wake(); } }
     void Hide() { if (m_hwnd) ShowWindow(m_hwnd, SW_HIDE); m_visible = false; }
     void Toggle() { if (!m_hwnd) return; IsVisible() ? Hide() : Show(); }
+    // 2026-12-27: SKY AND MOUNT stands where the owner turned it, or where
+    // the startup check says the computer is (core/TelemetryScene.h
+    // SkyStandBearing). Read again whenever the window is shown, so a new
+    // answer in Rig setup or the Quick Align helper reaches it. The window's
+    // thread only: RigConfig is the UI's.
+    void SyncSkyBearing() {
+        const auto& rig = core::RigConfig::Get();
+        const double b = core::deckscene::SkyStandBearing(rig.deckSkyBearingDeg, rig.observerBearingDeg);
+        {
+            std::lock_guard<std::mutex> lk(m_viewMx);
+            m_view[core::decklayout::Sky].yaw = core::deckscene::SkyYawFor(b);
+        }
+        Wake();
+    }
     // One scene filling the window (0-4), or -1 for the whole deck.
     void SetZoom(int scene) {
         m_zoom = (scene >= 0 && scene < kScenes) ? scene : -1;
@@ -379,6 +395,7 @@ private:
                     view = m_view[s];
                 }
                 view.sway = plan.sway && !hold;
+                if (s == core::decklayout::Sky) view.sway = false;   // its compass stands still (2026-12-27)
                 const bool viewChanged = view.yaw != drawnView[s].yaw || view.pitch != drawnView[s].pitch;
                 const bool dataChanged = ver[s] != drawnVer[s];
                 const bool due = view.sway || sizeChanged || viewChanged || night != m_drawnNight ||
@@ -703,6 +720,7 @@ private:
             }
             case WM_SHOWWINDOW:
                 self->m_visible = wp != FALSE;
+                if (wp) self->SyncSkyBearing();
                 self->Wake();
                 break;
             case WM_KEYDOWN:
@@ -723,6 +741,10 @@ private:
                 if (s >= 0) {
                     self->m_dragScene = s;
                     self->m_dragX = GET_X_LPARAM(lp); self->m_dragY = GET_Y_LPARAM(lp);
+                    {
+                        std::lock_guard<std::mutex> lk(self->m_viewMx);
+                        self->m_dragYaw0 = self->m_view[s].yaw;
+                    }
                     SetCapture(hwnd);
                 }
                 return 0;
@@ -741,7 +763,30 @@ private:
                 }
                 return 0;
             case WM_LBUTTONUP:
-                if (self->m_dragScene >= 0) { self->m_dragScene = -1; ReleaseCapture(); }
+                if (self->m_dragScene >= 0) {
+                    // A turn of SKY AND MOUNT is where its directions now
+                    // stay, across restarts (2026-12-27). Pitch is not kept.
+                    if (self->m_dragScene == core::decklayout::Sky) {
+                        float yaw;
+                        {
+                            std::lock_guard<std::mutex> lk(self->m_viewMx);
+                            yaw = self->m_view[core::decklayout::Sky].yaw;
+                        }
+                        if (yaw != self->m_dragYaw0) {
+                            auto& rig = core::RigConfig::Get();
+                            rig.deckSkyBearingDeg = core::deckscene::SkyBearingOfYaw(yaw);
+                            rig.Save();
+                            if (self->m_log) {
+                                char b[96];
+                                std::snprintf(b, sizeof(b), "[DECK] Sky and mount seen from %.0f deg (set by a drag)",
+                                              rig.deckSkyBearingDeg);
+                                self->m_log(b);
+                            }
+                        }
+                    }
+                    self->m_dragScene = -1;
+                    ReleaseCapture();
+                }
                 return 0;
             case WM_LBUTTONDBLCLK: {
                 // Back to how the scene stood.
@@ -749,6 +794,12 @@ private:
                 if (s >= 0) {
                     std::lock_guard<std::mutex> lk(self->m_viewMx);
                     self->m_view[s] = core::deckscene::View{};
+                }
+                // SKY AND MOUNT goes back to the startup check's bearing.
+                if (s == core::decklayout::Sky) {
+                    auto& rig = core::RigConfig::Get();
+                    if (rig.deckSkyBearingDeg >= 0.0) { rig.deckSkyBearingDeg = -1.0; rig.Save(); }
+                    self->SyncSkyBearing();
                 }
                 self->Wake();
                 return 0;
@@ -795,6 +846,7 @@ private:
     // How each scene was turned by hand.
     std::mutex              m_viewMx;
     core::deckscene::View   m_view[kScenes];
+    float                   m_dragYaw0 = 0.0f;   // the dragged scene's yaw when the drag began
     int m_dragScene = -1, m_dragX = 0, m_dragY = 0;
 
     // What the draw thread hands the window.
