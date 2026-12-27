@@ -28,6 +28,9 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "uxtheme.lib")
+// A1.1h: the control panel's destructor is inline, and the windows after
+// it are header-only, so nothing more is linked.
+#pragma comment(lib, "dwmapi.lib")
 
 #include <cstdio>
 #include <fstream>
@@ -251,6 +254,113 @@ int main() {
               && s.mposAlt.get().load() == -1.0f && s.remoteCmdQueue.get().empty()
               && s.summaryFramesRecorded.get() == 0u && s.recoveredNotice.get().empty(),
               "4. A1.1g's members built after them; the reader joined and the window destroyed twice without harm");
+        s.controls.emplace();
+        s.usbMonitor.emplace();
+        s.dewAbsent.emplace(false);
+        s.dewSim.emplace();
+        s.dewPin.emplace();
+        s.dewNames.emplace();
+        s.dewLink.emplace([]() -> std::unique_ptr<raduk::core::dew::Transport> { return nullptr; },
+                          []() { return std::vector<std::string>{}; }, true);
+        s.toolbar.emplace();
+        s.gotoPanel.emplace();
+        s.alignedAtStart.emplace(false);
+        s.skyMap.emplace();
+        s.skyMap2.emplace();
+        s.workspace.emplace();
+        s.kWorkspacePath.emplace("workspace.ini");
+        s.workspaceHadConfig.emplace(false);
+        s.lastGoTo.emplace();
+        s.lockRefMx.emplace();
+        s.lockRef.emplace();
+        s.locate.emplace();
+        s.locateFrame.emplace();
+        s.chaseRec.emplace();
+        s.chaseRun.emplace();
+        s.locateCentre.emplace();
+        s.locateProbe.emplace();
+        s.locateHand.emplace();
+        s.ptOffset.emplace();
+        s.ptOffsetMx.emplace();
+        s.altAzModelOn.emplace(true);
+        s.altAzModel.emplace();
+        s.trackLearn.emplace();
+        s.altAzMx.emplace();
+        s.altAzQueue.emplace();
+        s.altAzPath.emplace("pointing_model.csv");
+        s.altAzPushToMapsLocked.emplace([](bool) {});
+        s.altAzAdvice.emplace();
+        {   // RunApp's guards, in its order: the maps, the GoTo panel and the
+            // toolbar go, the dew link stops before the USB monitor, then the panel
+            raduk::DestroyHere<raduk::gui::ControlPanel> a{s.controls.get()};
+            raduk::StopHere<raduk::core::usb::UsbMonitor> b{s.usbMonitor.get()};
+            raduk::StopHere<raduk::core::dew::Link> c{s.dewLink.get()};
+            raduk::DestroyHere<raduk::gui::ToolbarStrip> d{s.toolbar.get()};
+            raduk::DestroyHere<raduk::gui::GoToPanel> e{s.gotoPanel.get()};
+            raduk::DestroyHere<raduk::gui::SkyMapWindow> f{s.skyMap.get()};
+            raduk::DestroyHere<raduk::gui::SkyMapWindow> g{s.skyMap2.get()};
+        }
+        Check(!s.lastGoTo.get().valid && !s.locateFrame.get().saved && s.chaseRun.get().altDeg == 45.0
+              && s.chaseRun.get().offeredFor == -1.0 && !s.locateProbe.get().on && s.altAzQueue.get().empty()
+              && s.altAzModelOn.get() && s.altAzPath.get() == "pointing_model.csv",
+              "4. A1.1h's members built after them, named structs keep their defaults; stopped and destroyed twice without harm");
+        s.runsBound.emplace();
+        s.nightSlotEndJd.emplace(0.0);
+        s.objectInfo.emplace();
+        s.profileHooks.emplace();
+        s.seeingTally.emplace();
+        s.seeingFeed.emplace();
+        s.seeingNow.emplace();
+        s.seeingLastFrame.emplace(0ull);
+        s.seeingLastText.emplace();
+        s.seeingShakeSaidAt.emplace(-1e9);
+        s.fadeWatch.emplace();
+        s.afReady.emplace();
+        s.restoreBeforeRecording.emplace([]() {});
+        s.profileForTarget.emplace();
+        s.mountCtrl.emplace();
+        s.jogGeneration.emplace(std::make_shared<std::atomic<int>>(0));
+        s.invalidateWcs.emplace(std::make_shared<std::function<void()>>([] {}));
+        s.warnFastJog.emplace([](int) {});
+        s.helpWindow.emplace();
+        s.aiChat.emplace();
+        s.histWindow.emplace();
+        s.sharpWindow.emplace();
+        s.tempWindow.emplace();
+        s.statusWindow.emplace();
+        s.deck.emplace();
+        s.skyRunWindow.emplace();
+        s.weatherWindow.emplace();
+        s.serDeleteWindow.emplace();
+        s.serDelIo.emplace();
+        s.serDelete.emplace(s.serDelIo.get());
+        s.dbWindow.emplace();
+        s.dbIni.emplace(L"rig.ini");
+        s.dbIo.emplace();
+        s.dbTelemetry.emplace("telemetry.db");
+        s.dbVault.emplace(s.dbIo.get(), raduk::core::vault::Settings{});
+        s.adcAlignWindow.emplace();
+        s.adcAlign.emplace();
+        s.adcHaveFrame.emplace(false);
+        s.skyTracker.emplace();
+        s.shareView.emplace();
+        s.objectPanel.emplace();
+        {   // RunApp's guards, in its order (they end in reverse)
+            raduk::DestroyHere<raduk::gui::ObjectInfoPanel> a{s.objectInfo.get()};
+            raduk::DestroyHere<raduk::gui::MountController> b{s.mountCtrl.get()};
+            raduk::DestroyHere<raduk::gui::HelpWindow> c{s.helpWindow.get()};
+            raduk::DestroyHere<raduk::gui::AIChatPanel> d{s.aiChat.get()};
+            raduk::EndHere<raduk::gui::StatusWindow, &raduk::gui::StatusWindow::Close> e{s.statusWindow.get()};
+            raduk::DestroyHere<raduk::gui::TelemetryDeck> f{s.deck.get()};
+            raduk::JoinHere<raduk::app::SerDeleteController> g{s.serDelete.get()};
+            raduk::EndHere<raduk::app::DatabasesController, &raduk::app::DatabasesController::Close> h{s.dbVault.get()};
+            raduk::DestroyHere<raduk::gui::ShareView> i{s.shareView.get()};
+            raduk::DestroyHere<raduk::gui::ObjectPanel> j{s.objectPanel.get()};
+        }
+        Check(!s.runsBound.get().armed && s.runsBound.get().b.window == 3 && s.nightSlotEndJd.get() == 0.0
+              && s.jogGeneration.get()->load() == 0 && s.dbTelemetry.get() == "telemetry.db"
+              && !s.adcHaveFrame.get() && !s.profileHooks.get().setFormat,
+              "4. A1.1i's members built after them; ended and destroyed twice without harm");
         owner.reset();
         Check(true, "4. and destroyed");
     }
@@ -282,7 +392,21 @@ int main() {
                                 "summaryFramesDropped", "summaryElapsedSec", "summaryBytesWritten",
                                 "summaryRunCount", "summarySeeingAcc", "summarySeeingCount",
                                 "summaryWasRecording", "window", "mposFeed", "mposAlt", "mposAz", "mposReader",
-                                "remoteCmdQueue", "remoteCmdMutex" };
+                                "remoteCmdQueue", "remoteCmdMutex",
+                                "controls", "usbMonitor", "dewAbsent", "dewSim", "dewPin", "dewNames", "dewLink",
+                                "toolbar", "gotoPanel", "alignedAtStart", "skyMap", "skyMap2", "workspace",
+                                "kWorkspacePath", "workspaceHadConfig", "lastGoTo", "lockRefMx", "lockRef",
+                                "locate", "locateFrame", "chaseRec", "chaseRun", "locateCentre", "locateProbe",
+                                "locateHand", "ptOffset", "ptOffsetMx", "altAzModelOn", "altAzModel", "trackLearn",
+                                "altAzMx", "altAzQueue", "altAzPath", "altAzPushToMapsLocked", "altAzAdvice",
+                                "runsBound", "nightSlotEndJd", "objectInfo", "profileHooks", "seeingTally",
+                                "seeingFeed", "seeingNow", "seeingLastFrame", "seeingLastText", "seeingShakeSaidAt",
+                                "fadeWatch", "afReady", "restoreBeforeRecording", "profileForTarget", "mountCtrl",
+                                "jogGeneration", "invalidateWcs", "warnFastJog", "helpWindow", "aiChat",
+                                "histWindow", "sharpWindow", "tempWindow", "statusWindow", "deck", "skyRunWindow",
+                                "weatherWindow", "serDeleteWindow", "serDelIo", "serDelete", "dbWindow", "dbIni",
+                                "dbIo", "dbTelemetry", "dbVault", "adcAlignWindow", "adcAlign", "adcHaveFrame",
+                                "skyTracker", "shareView", "objectPanel" };
         size_t mPos = run, hPos = 0;
         bool inOrder = true;
         std::string where;

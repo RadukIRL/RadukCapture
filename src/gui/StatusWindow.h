@@ -186,7 +186,11 @@ public:
         if (m_hwnd) { DestroyWindow(m_hwnd); m_hwnd = nullptr; }
     }
 
-    ~StatusWindow() { StopDriveScanner(); }
+    ~StatusWindow() { Close(); }
+    // What the destructor does: stop and join the drive scanner. RunApp
+    // calls it where its local used to die (raduk::EndHere, AppShell.h);
+    // a second call does nothing.
+    void Close() { StopDriveScanner(); }
 
     HWND Handle() const { return m_hwnd; }
     bool IsVisible() const { return m_hwnd && IsWindowVisible(m_hwnd); }

@@ -795,28 +795,8 @@ static bool ShowStartupDialog(HardwareStatus& hwOut) {
 // These hooks close both gaps. They are passed in rather than called
 // directly because the format path and the panel both live inside
 // RunApp, while this is a free function above it.
-struct ProfileApplyHooks {
-    // Null leaves the capture format alone. Supplied only for an
-    // explicit target selection -- startup must stay at full frame.
-    std::function<void(int w, int h, int bits)> setFormat;
-    // Null leaves the panel showing whatever it showed before.
-    std::function<void(const TargetProfile&)>   syncUi;
-    // Phase 95. Null leaves star mode as it was. Told on every profile
-    // apply, because whether the star metrics mean anything depends
-    // entirely on what the scope is pointed at.
-    std::function<void(bool)>                   setStarMode;
-    // Phase 100. Null leaves the assistant's clamp where it was. Told
-    // on every profile apply, because a DSO rail and a planetary rail
-    // differ by four orders of magnitude and an assistant capped at a
-    // planetary ceiling cannot expose a deep-sky sub at all.
-    std::function<void(const TargetProfile&)>   setAERails;
-    // 2026-11-12. True while the centroid tracker holds the mount's axes
-    // (hand control tracking off, the app driving the rates): the
-    // profile's tracking mode and rate are then left alone, because
-    // writing them would switch the hand control's tracking back on
-    // underneath the guider. Null means never busy.
-    std::function<bool()>                       mountBusy;
-};
+// Moved to AppShell.h (architecture A1.1i) so the shell can hold RunApp's.
+using raduk::ProfileApplyHooks;
 
 // ── Phase 95: is this target a star? ─────────────────────────
 //
@@ -1057,6 +1037,8 @@ static void ApplyProfile(const TargetProfile& p,
 // translation unit (src/wiring/WireWebSocket.h says why).
 #include "wiring/WireWebSocket.h"
 #include "wiring/WirePreviewStreamer.h"
+#include "wiring/WireShareView.h"
+#include "wiring/WireObjectPanel.h"
 
 // ── Application core ───────────────────────────────────────────
 static int RunApp(bool useEmulator) {
@@ -2400,7 +2382,8 @@ static int RunApp(bool useEmulator) {
     WireWebSocketCommands(shell);   // A1.2c, wiring/WireWebSocket.h
 
     // ── Control panel ──────────────────────────────────────────
-    ControlPanel controls;
+    ControlPanel& controls = shell.controls.emplace();
+    raduk::DestroyHere<ControlPanel> controlsDestroy{controls};   // its HWND goes where the local's did
     // The mount is the MountProxy, always: a mount connected later through
     // [HW] swaps the proxy's backend, so ESC and the panel's STOP reach it.
     // A null here (when the mount was not connected at startup) left them
@@ -2418,7 +2401,8 @@ static int RunApp(bool useEmulator) {
     // read, never written); telemetry rows are only written with a store,
     // which the emulator never opens.
     namespace usbt = raduk::core::usb;
-    usbt::UsbMonitor usbMonitor;
+    usbt::UsbMonitor& usbMonitor = shell.usbMonitor.emplace();
+    raduk::StopHere<usbt::UsbMonitor> usbMonitorStop{usbMonitor};
     usbMonitor.Start();
 
     // ── 2026-12-23: the DEW tab ───────────────────────────────
@@ -2428,14 +2412,14 @@ static int RunApp(bool useEmulator) {
     // scan above; no other COM port is opened. The emulator talks to the
     // stand-in in core/DewHeaterSim.h (RADUK_EMU_DEW=absent: none).
     namespace dewns = raduk::core::dew;
-    const bool dewAbsent = useEmulator && std::getenv("RADUK_EMU_DEW") &&
-                           std::string(std::getenv("RADUK_EMU_DEW")) == "absent";
-    auto dewSim = std::make_shared<dewns::Sim>(dewns::SimTransport::Now());
-    const std::string dewPin = RigConfig::Get().dewHeaterPort;
-    dewns::Names dewNames;
+    const bool& dewAbsent = shell.dewAbsent.emplace(useEmulator && std::getenv("RADUK_EMU_DEW") &&
+                           std::string(std::getenv("RADUK_EMU_DEW")) == "absent");
+    std::shared_ptr<dewns::Sim>& dewSim = shell.dewSim.emplace(std::make_shared<dewns::Sim>(dewns::SimTransport::Now()));
+    const std::string& dewPin = shell.dewPin.emplace(RigConfig::Get().dewHeaterPort);
+    dewns::Names& dewNames = shell.dewNames.emplace();
     dewNames.h[0] = RigConfig::Get().dewHeater1Name;
     dewNames.h[1] = RigConfig::Get().dewHeater2Name;
-    dewns::Link dewLink(
+    dewns::Link& dewLink = shell.dewLink.emplace(
         [useEmulator, dewSim]() -> std::unique_ptr<dewns::Transport> {
             if (useEmulator) return std::make_unique<dewns::SimTransport>(dewSim);
             return std::make_unique<dewns::SerialTransport>();
@@ -2451,6 +2435,7 @@ static int RunApp(bool useEmulator) {
             return ports;
         },
         useEmulator);
+    raduk::StopHere<dewns::Link> dewLinkStop{dewLink};   // before usbMonitor's: its port lookup reads the monitor
     controls.SetDewCommandCallback([&dewLink](const dewns::Command& c) {
         if (dewLink.Send(c)) Log("[DEW] asked: %s\n", dewns::Describe(c).c_str());
         else Log("[DEW] %s not sent: no controller connected\n", dewns::Describe(c).c_str());
@@ -2487,7 +2472,8 @@ static int RunApp(bool useEmulator) {
     }
 
     // ── Toolbar strip (Win32 native buttons above preview) ─────
-    raduk::gui::ToolbarStrip toolbar;
+    raduk::gui::ToolbarStrip& toolbar = shell.toolbar.emplace();
+    raduk::DestroyHere<raduk::gui::ToolbarStrip> toolbarDestroy{toolbar};
     toolbar.Create(window.Handle(), PANEL_WIDTH);
     toolbar.SnapToMainWindow();
     // Phase 120: the panel's Camera and Mount tabs hold buttons the
@@ -2498,7 +2484,8 @@ static int RunApp(bool useEmulator) {
         [&](int id) { toolbar.HandleCommand((WPARAM)id); });
 
     // ── GoTo Panel (Phase 6) ───────────────────────────────────
-    raduk::gui::GoToPanel gotoPanel;
+    raduk::gui::GoToPanel& gotoPanel = shell.gotoPanel.emplace();
+    raduk::DestroyHere<raduk::gui::GoToPanel> gotoPanelDestroy{gotoPanel};
     gotoPanel.SetMount(mount);
     // Phase 66: last resort. rig.ini, Windows Location and a GPS probe
     // have all been tried above, and the mount was asked on connect.
@@ -2538,7 +2525,7 @@ static int RunApp(bool useEmulator) {
     // carrying an alignment from an earlier setup. It is right only if
     // neither the mount nor the tube has moved since; at the scope tonight
     // it was stale and every GoTo went to the horizon.
-    const bool alignedAtStart = mount && mount->IsConnected() && mount->IsAligned();
+    const bool& alignedAtStart = shell.alignedAtStart.emplace(mount && mount->IsConnected() && mount->IsAligned());
     if (alignedAtStart)
         Log("[ALIGN] The mount was already aligned when the app started (Quick Align on the hand "
             "control before launch)\n");
@@ -2624,8 +2611,10 @@ static int RunApp(bool useEmulator) {
     // are fed and wired through kMaps below rather than by repeating
     // each line, because a pair of objects that must be kept in step by
     // hand is the shape of defect this file already has five of (D3).
-    raduk::gui::SkyMapWindow skyMap;    // the one on the wall
-    raduk::gui::SkyMapWindow skyMap2;   // the one to drive from
+    raduk::gui::SkyMapWindow& skyMap = shell.skyMap.emplace();     // the one on the wall
+    raduk::DestroyHere<raduk::gui::SkyMapWindow> skyMapDestroy{skyMap};
+    raduk::gui::SkyMapWindow& skyMap2 = shell.skyMap2.emplace();   // the one to drive from
+    raduk::DestroyHere<raduk::gui::SkyMapWindow> skyMap2Destroy{skyMap2};
     raduk::gui::SkyMapWindow* const kMaps[] = { &skyMap, &skyMap2 };
 
     {
@@ -2653,12 +2642,12 @@ static int RunApp(bool useEmulator) {
     // moves. Everything it does is clamped to the current desktop:
     // a window placed where no monitor is would be invisible but
     // focusable, which looks exactly like a broken feature.
-    raduk::gui::WorkspaceLayout workspace;
-    const std::string kWorkspacePath = "workspace.ini";
+    raduk::gui::WorkspaceLayout& workspace = shell.workspace.emplace();
+    const std::string& kWorkspacePath = shell.kWorkspacePath.emplace("workspace.ini");
     // 134.5: the dock and a group left in fullscreen. Its own file, beside
     // workspace.ini: WorkspaceLayout::Save rewrites that one whole.
     static const std::string kDockPath = "dock.ini";
-    bool workspaceHadConfig = false;
+    bool& workspaceHadConfig = shell.workspaceHadConfig.emplace(false);
     workspace.SetLogCallback([](const std::string& m) { Log("%s\n", m.c_str()); });
     workspace.Detect();
     workspaceHadConfig = workspace.Load(kWorkspacePath);
@@ -2687,59 +2676,37 @@ static int RunApp(bool useEmulator) {
     // One row per event in data\pointing_log.csv and a [POINT] log line:
     // the measurement behind "after an ALIGN, a slew back two hours later
     // misses by several degrees" (core/PointingRecord.h).
-    struct { std::string name; double raH = 0, decDeg = 0; bool valid = false; } lastGoTo;
+    raduk::LastGoTo& lastGoTo = shell.lastGoTo.emplace();   // (AppShell.h; was an unnamed struct)
     // 2026-12-23 (AltAzPointingModel.h LockTargetRef): the GoTo target's
     // offset from the hand control at the arrival, for the lock's rates.
-    std::mutex lockRefMx;
-    raduk::core::LockTargetRef lockRef;
+    std::mutex& lockRefMx = shell.lockRefMx.emplace();
+    raduk::core::LockTargetRef& lockRef = shell.lockRef.emplace();
     // Phase 176.5: LOCATE. The search itself is pure (core/LocateSearch.h);
     // the frame the owner had is kept here and given back when it ends.
-    raduk::core::LocateSearch locate;
-    struct { bool saved = false; int w = 0, h = 0, cx = 0, cy = 0;
-             bool restoreOnLock = false;
-             raduk::core::LocateSearch::State lastState = raduk::core::LocateSearch::State::Idle;
-    } locateFrame;
+    raduk::core::LocateSearch& locate = shell.locate.emplace();
+    raduk::LocateFrame& locateFrame = shell.locateFrame.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.0: CHASE. The last minute of frames while PLANET LOCK is on,
     // the lock's calibration and the hand control's position near them, so
     // LOCATE pressed after the planet left the frame searches where it went
     // (core/ChaseSolve.h). Main thread only.
-    raduk::core::ChaseRecorder chaseRec;
-    struct {
-        bool on = false;              // the running LOCATE is a chase
-        bool baseMount = false;       // from the hand control's position near the loss (else round the GoTo's target)
-        double baseRa = 0, baseDec = 0;   // J2000, the hand control's frame
-        raduk::core::ChaseLoss loss;
-        raduk::core::ChaseTuning tune;
-        bool offered = false;         // the "press LOCATE to chase it" line, once per loss
-        double offeredFor = -1.0;
-        double altDeg = 45.0;         // the planet's altitude, from the last position read
-        double lastMountRead = -1e9;
-        bool   missRead = false;      // a position read on the first frame without the planet
-    } chaseRun;
+    raduk::core::ChaseRecorder& chaseRec = shell.chaseRec.emplace();
+    raduk::ChaseRun& chaseRun = shell.chaseRun.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.0: a found planet off the middle of the frame is brought to
     // the middle by one GoTo before PLANET LOCK takes it (2026-12-11: found
     // 0.35 deg off at the edge, then calibration refused it there).
-    struct { bool on = false; double t0 = 0; bool moved = false; } locateCentre;
+    raduk::LocateCentre& locateCentre = shell.locateCentre.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.2: with no lock calibration this session, two small probe
     // moves (altitude, then azimuth) read the axes off the planet itself,
     // and a third move centres it before PLANET LOCK takes it.
-    struct {
-        bool on = false;          // a probe sequence is running
-        bool settling = false;    // a move went out; waiting for the mount
-        bool moved = false;       // the mount stopped slewing after it
-        int misses = 0;           // settled frames without the planet; three say it is gone
-        double t0 = 0;
-        double baseDx = 0, baseDy = 0;   // locate.Cur() at the find, deg
-        raduk::core::ProbeCentre p;
-    } locateProbe;
+    raduk::LocateProbe& locateProbe = shell.locateProbe.emplace();   // (AppShell.h; was an unnamed struct)
     // 2026-12-23 (the owner, 2026-12-21: LOCATE "should start from where the
     // hand control moves the scope after he aligns it through the finder, not
     // where the auto slew landed"): the hand control's position at the press,
     // J2000 in its own frame, the centre of a search that is not a chase.
-    struct { bool on = false; double ra = 0, dec = 0; } locateHand;
+    raduk::LocateHand& locateHand = shell.locateHand.emplace();   // (AppShell.h; was an unnamed struct)
     // Phase 208.1: the hand control against the sky, from centred locks.
-    raduk::core::PointingOffsetKeeper ptOffset;
-    std::mutex ptOffsetMx;
+    raduk::core::PointingOffsetKeeper& ptOffset = shell.ptOffset.emplace();
+    std::mutex& ptOffsetMx = shell.ptOffsetMx.emplace();
     auto rigF = [](const char* k, double d) {
         char b[32] = {};
         GetPrivateProfileStringA("Rig", k, "", b, sizeof b, raduk::core::RigConfig::PublicIniPath().c_str());
@@ -2801,9 +2768,9 @@ static int RunApp(bool useEmulator) {
     // the hand control: a sync changes the hand control's model under the
     // points already fitted. The hand control keeps its Quick Align as a
     // fixed frame and the app corrects every GoTo instead.
-    const bool altAzModelOn = GetPrivateProfileIntA("Rig", "AltAzModel", 1,
-                                  raduk::core::RigConfig::PublicIniPath().c_str()) != 0;
-    raduk::core::AltAzPointingModel altAzModel;
+    const bool& altAzModelOn = shell.altAzModelOn.emplace(GetPrivateProfileIntA("Rig", "AltAzModel", 1,
+                                  raduk::core::RigConfig::PublicIniPath().c_str()) != 0);
+    raduk::core::AltAzPointingModel& altAzModel = shell.altAzModel.emplace();
     {   // Phase 218.0: over this rms the model is held back (rig.ini, arcminutes).
         char b[32] = {};
         GetPrivateProfileStringA("Rig", "PointingModelMaxRmsArcmin", "", b, sizeof b,
@@ -2811,11 +2778,11 @@ static int RunApp(bool useEmulator) {
         const double v = b[0] ? atof(b) : raduk::core::AltAzPointingModel::kMaxRmsArcmin;
         altAzModel.SetMaxRmsArcmin(std::isfinite(v) ? v : raduk::core::AltAzPointingModel::kMaxRmsArcmin);
     }
-    raduk::core::TrackLearner trackLearn;   // 2026-12-06: points along a held lock
-    std::mutex altAzMx;   // the solve worker queues points
-    struct AltAzPending { double raJ, decJ, mAlt, mAz; std::string src, target; };
-    std::vector<AltAzPending> altAzQueue;
-    const std::string altAzPath = raduk::core::Paths::Data() + "\\pointing_model.csv";
+    raduk::core::TrackLearner& trackLearn = shell.trackLearn.emplace();   // 2026-12-06: points along a held lock
+    std::mutex& altAzMx = shell.altAzMx.emplace();   // the solve worker queues points
+    using AltAzPending = raduk::AltAzPending;   // the local type, named in AppShell.h, under its old name
+    std::vector<AltAzPending>& altAzQueue = shell.altAzQueue.emplace();
+    const std::string& altAzPath = shell.altAzPath.emplace(raduk::core::Paths::Data() + "\\pointing_model.csv");
     auto altAzTrueNow = [](double raJ, double decJ, double& alt, double& az) {
         double raD = 0, decD = 0;
         raduk::core::PrecessJ2000ToDate(raJ * 15.0, decJ, raduk::core::CurrentJulianDate(), raD, decD);
@@ -2873,8 +2840,8 @@ static int RunApp(bool useEmulator) {
     // 500 ms tick fits it (Log and the file are main-thread only).
     // Phase 176.4: assigned below, once the maps' hooks are in scope; the
     // advice waits for the notification bar (it does not exist yet here).
-    std::function<void(bool)> altAzPushToMapsLocked = [](bool) {};
-    std::string altAzAdvice;
+    std::function<void(bool)>& altAzPushToMapsLocked = shell.altAzPushToMapsLocked.emplace([](bool) {});
+    std::string& altAzAdvice = shell.altAzAdvice.emplace();
     auto altAzQueuePoint = [&](double raJ, double decJ, const char* src,
                                const std::string& target = std::string()) -> bool {
         if (!altAzModelOn || !mount || !mount->IsConnected()
@@ -3121,15 +3088,10 @@ static int RunApp(bool useEmulator) {
     // rail's RUNS keeps rig.ini's run count, and a night plan's visit has
     // its own end). Set by the GoTo panel's callback, armed until the
     // GoTo lands and PLANET LOCK starts.
-    struct PendingRunsBound {
-        bool armed = false;      // a GOTO + RUNS is waiting for its slew
-        bool applyNext = false;  // the next startRunsAs takes the bound
-        std::string target;
-        raduk::gui::GoToPanel::RunsBound b;
-    } runsBound;
+    raduk::PendingRunsBound& runsBound = shell.runsBound.emplace();   // (AppShell.h; was a local struct)
     // Phase 182.2: the end of the night plan's visit whose RUNS start next
     // (UT), so they go on for the whole slot rather than AutorunRuns runs.
-    double nightSlotEndJd = 0.0;
+    double& nightSlotEndJd = shell.nightSlotEndJd.emplace(0.0);
     // Phase 219.3 (core/AltApproach.h): the altitude approach after a GoTo
     // runs on a worker; STOP or a new GoTo ends it. A new GoTo waits for its
     // stop, so that stop cannot land on the new slew.
@@ -3185,7 +3147,8 @@ static int RunApp(bool useEmulator) {
 
     // Phase 50a: Object Info Panel — shown on right-click (sky map) or
     // double-click (Tonight planner)
-    raduk::gui::ObjectInfoPanel objectInfo;
+    raduk::gui::ObjectInfoPanel& objectInfo = shell.objectInfo.emplace();
+    raduk::DestroyHere<raduk::gui::ObjectInfoPanel> objectInfoDestroy{objectInfo};
     objectInfo.Create(window.Handle());
     // DB wired after aiChat is created below — see "Phase 50a DB wire" comment
     // GoTo from info panel — same path as sky map GoTo
@@ -3268,7 +3231,7 @@ static int RunApp(bool useEmulator) {
     // setters are in scope. Declared here because the callbacks below
     // are registered before that point and capture it by reference --
     // they run later, by which time it holds both hooks.
-    ProfileApplyHooks profileHooks;
+    ProfileApplyHooks& profileHooks = shell.profileHooks.emplace();
 
     gotoPanel.SetLogCallback([&](const std::string& m) {
         Log("[GOTO] %s\n", m.c_str());
@@ -3296,26 +3259,26 @@ static int RunApp(bool useEmulator) {
     auto& seeing = core.seeing;          // phase 153.3: owned by AppCore
     // Phase 138: an hourly SEEING line in the session log, the forecast
     // Leoben passed on beside the seeing measured that hour.
-    raduk::core::SeeingTally seeingTally;
+    raduk::core::SeeingTally& seeingTally = shell.seeingTally.emplace();
     // Phase 188.1: seeing in arcseconds (core/SeeingFeed.h). Held here,
     // not inside the loop's block, since 188.1b: the status window, Dash
     // and the REPORT state read what it last worked out (seeingNow).
-    raduk::core::SeeingFeed seeingFeed;
-    raduk::core::SeeingNow  seeingNow;
-    uint64_t    seeingLastFrame = 0;
-    std::string seeingLastText;
-    double      seeingShakeSaidAt = -1e9;   // 188.1b: the shake notice, at most every 10 minutes
-    raduk::core::FadeWatch fadeWatch;   // 133.2
+    raduk::core::SeeingFeed& seeingFeed = shell.seeingFeed.emplace();
+    raduk::core::SeeingNow&  seeingNow  = shell.seeingNow.emplace();
+    uint64_t&    seeingLastFrame   = shell.seeingLastFrame.emplace(0ull);
+    std::string& seeingLastText    = shell.seeingLastText.emplace();
+    double&      seeingShakeSaidAt = shell.seeingShakeSaidAt.emplace(-1e9);   // 188.1b: the shake notice, at most every 10 minutes
+    raduk::core::FadeWatch& fadeWatch = shell.fadeWatch.emplace();   // 133.2
     // Phase 139.3: autofocus readiness, and when a fade last fired.
     auto lastFadeAt = std::chrono::steady_clock::now() - std::chrono::hours(1);
-    raduk::core::AfReadyOut afReady;
+    raduk::core::AfReadyOut& afReady = shell.afReady.emplace();
     // The sequence's runs, its Jupiter note and its announcements are held
     // by core.arCtl (phase 153.3).
 
     // Phase 157.0c: called right before every recording starts, so a frame
     // widened for acquisition is never what gets recorded. Filled in below,
     // beside applyFormat, which it needs and which is defined later.
-    std::function<void()> restoreBeforeRecording = []() {};
+    std::function<void()>& restoreBeforeRecording = shell.restoreBeforeRecording.emplace([]() {});
 
     gotoPanel.SetMosaicCapture(
         [&](int ordinal, int total) -> bool {
@@ -3448,7 +3411,8 @@ static int RunApp(bool useEmulator) {
             Log("[SLEWFRAME] %s: the profile's frame is the full sensor already\n", target.c_str());
         }
     };
-    std::function<void(const std::string&, bool)> profileForTarget =
+    std::function<void(const std::string&, bool)>& profileForTarget = shell.profileForTarget.emplace();
+    profileForTarget =
         [&](const std::string& targetName, bool fromSlew) {
         // Typed coordinates name no object: there is nothing to keep a
         // profile for, so the one in use stays.
@@ -3565,7 +3529,8 @@ static int RunApp(bool useEmulator) {
     // ── Floating Mount Controller (Safety Panel) ───────────────
     // Always-on-top WS_EX_TOPMOST window — visible above all apps.
     // Lets you stop the mount even when RadukCapture is not focused.
-    raduk::gui::MountController mountCtrl;
+    raduk::gui::MountController& mountCtrl = shell.mountCtrl.emplace();
+    raduk::DestroyHere<raduk::gui::MountController> mountCtrlDestroy{mountCtrl};
     mountCtrl.SetMount(mount);
     // 2026-11-22: "TRK: OFF" while PLANET LOCK drove the axes.
     mountCtrl.SetAppDrivingQuery([&] { return core.tracker.IsAppDriving(); });
@@ -3577,7 +3542,7 @@ static int RunApp(bool useEmulator) {
     // re-enabling corrections in the middle of a newer jog: every start OR
     // stop bumps the generation, and a timer only resumes if no newer jog
     // event happened while it slept.
-    auto jogGeneration = std::make_shared<std::atomic<int>>(0);
+    std::shared_ptr<std::atomic<int>>& jogGeneration = shell.jogGeneration.emplace(std::make_shared<std::atomic<int>>(0));
     // Phase 47b. suspendTrackerForJog is defined here, before the
     // preview renderer exists, and is also copied into a detached
     // thread. A shared_ptr to the action solves both: the lambda below
@@ -3585,7 +3550,7 @@ static int RunApp(bool useEmulator) {
     // reference, and the real work is installed once the renderer is
     // up. Until then it is a no-op, which is correct -- there can be
     // no solution to invalidate before there is anything to draw it.
-    auto invalidateWcs = std::make_shared<std::function<void()>>([]{});
+    std::shared_ptr<std::function<void()>>& invalidateWcs = shell.invalidateWcs.emplace(std::make_shared<std::function<void()>>([]{}));
 
     auto suspendTrackerForJog = [&tracker, &workers, invalidateWcs, jogGeneration](bool start) {
         // Phase 47b. Every manual jog and every recentre pulse passes
@@ -3635,7 +3600,7 @@ static int RunApp(bool useEmulator) {
     // clutch, and the mount's count then no longer says where the tube
     // points. Said once per lock (the bar, then the log), never refused.
     // Assigned once the notification bar exists (below).
-    std::function<void(int)> warnFastJog = [](int) {};
+    std::function<void(int)>& warnFastJog = shell.warnFastJog.emplace([](int) {});
     mountCtrl.SetJogCallback([&](int axis, int dir, bool start, int rate) {
         if (!mount) return;
         if (start) {
@@ -3666,7 +3631,8 @@ static int RunApp(bool useEmulator) {
     Log("[INIT] Mount controller ready (always on top)\n");
 
     // Phase 49: Help Window
-    raduk::gui::HelpWindow helpWindow;
+    raduk::gui::HelpWindow& helpWindow = shell.helpWindow.emplace();
+    raduk::DestroyHere<raduk::gui::HelpWindow> helpWindowDestroy{helpWindow};
     {
         wchar_t exePath[MAX_PATH] = {};
         GetModuleFileNameW(nullptr, exePath, MAX_PATH);
@@ -3683,7 +3649,8 @@ static int RunApp(bool useEmulator) {
     raduk::gui::Tooltips::SetHelpHandler([&](const std::string& section) { helpWindow.ShowSection(section); });
 
     // Phase 50: AI Chat Panel
-    raduk::gui::AIChatPanel aiChat;
+    raduk::gui::AIChatPanel& aiChat = shell.aiChat.emplace();
+    raduk::DestroyHere<raduk::gui::AIChatPanel> aiChatDestroy{aiChat};
     {
         wchar_t exePath2[MAX_PATH] = {};
         GetModuleFileNameW(nullptr, exePath2, MAX_PATH);
@@ -3698,7 +3665,7 @@ static int RunApp(bool useEmulator) {
     // Phase 42b: the histogram as a window of its own, for one of the
     // spare screens. Hidden until Shift+H; the overlay on the preview
     // stays as it was for single-screen work.
-    raduk::gui::HistogramWindow histWindow;
+    raduk::gui::HistogramWindow& histWindow = shell.histWindow.emplace();   // no destructor: its HWND was never destroyed here
     histWindow.Create(window.Handle(), 200, 200, 900, 520);
     Log("[INIT] Histogram window ready\n");
 
@@ -3706,13 +3673,13 @@ static int RunApp(bool useEmulator) {
     // screen. Its own history, far longer than the overlay's five
     // seconds -- the overlay answers "is it sharp now", this answers
     // "is it drifting".
-    raduk::gui::SharpnessWindow sharpWindow;
+    raduk::gui::SharpnessWindow& sharpWindow = shell.sharpWindow.emplace();
     sharpWindow.Create(window.Handle(), 240, 240, 1100, 520);
     Log("[INIT] Sharpness window ready\n");
 
     // Phase 42d: temperature over an hour, not the overlay's minute --
     // long enough to see the tube cooling pull focus with it.
-    raduk::gui::TemperatureWindow tempWindow;
+    raduk::gui::TemperatureWindow& tempWindow = shell.tempWindow.emplace();
     tempWindow.Create(window.Handle(), 240, 200, 1280, 640);   // 2026-12-13: room for the larger text
     Log("[INIT] Temperature window ready\n");
 
@@ -3720,7 +3687,8 @@ static int RunApp(bool useEmulator) {
     // the control panel painted onto its own DC instead of building
     // from child controls, which put it on a different plane from
     // everything around it -- see StatusWindow.h.
-    raduk::gui::StatusWindow statusWindow;
+    raduk::gui::StatusWindow& statusWindow = shell.statusWindow.emplace();
+    raduk::EndHere<raduk::gui::StatusWindow, &raduk::gui::StatusWindow::Close> statusWindowEnd{statusWindow};   // its destructor's work
     statusWindow.Create(window.Handle(), 320, 320, 900, 220);
 
     // Phase 212.0: the four windows above are one now. The owner,
@@ -3736,7 +3704,8 @@ static int RunApp(bool useEmulator) {
     sharpWindow.Hide();
     tempWindow.Hide();
     statusWindow.Hide();
-    raduk::gui::TelemetryDeck deck;
+    raduk::gui::TelemetryDeck& deck = shell.deck.emplace();
+    raduk::DestroyHere<raduk::gui::TelemetryDeck> deckDestroy{deck};   // joins its thread, as its destructor did
     deck.Create(window.Handle(), 200, 120, 1600, 900);
     deck.SetLogCallback([](const std::string& s) { Log("%s\n", s.c_str()); });
     deck.SetDetailHandler([&]() { tempWindow.Show(); });
@@ -3750,10 +3719,10 @@ static int RunApp(bool useEmulator) {
     Log("[INIT] Telemetry deck ready\n");
     // Phase 156.2c: SKY RUN's own window (Shift+R). The app is the
     // instrument; Dash's card mirrors this one (the owner, 2026-11-21).
-    raduk::gui::LinesWindow skyRunWindow;
+    raduk::gui::LinesWindow& skyRunWindow = shell.skyRunWindow.emplace();
     skyRunWindow.Create(window.Handle(), L"RadukSkyRun", L"Sky self-test", 360, 260, 640, 560);   // phase 195.0
     // Phase 166.1: the weather's whole reading, and its refresh (Shift+W).
-    raduk::gui::LinesWindow weatherWindow;
+    raduk::gui::LinesWindow& weatherWindow = shell.weatherWindow.emplace();
     weatherWindow.Create(window.Handle(), L"RadukWeather", L"Weather", 400, 300, 420, 420);
     // One refresh for the window's button and Dash's: the app's own fetch,
     // when it makes one (Offline=1 still asks nothing; SatDesk::HttpGet keeps it).
@@ -3773,9 +3742,9 @@ static int RunApp(bool useEmulator) {
     // confirmation, to the Recycle Bin; each delete is re-checked first and
     // recorded. It reads telemetry.db on a read-only connection of its own
     // (the store's writer keeps its own); the emulator never deletes.
-    raduk::gui::LinesWindow serDeleteWindow;
+    raduk::gui::LinesWindow& serDeleteWindow = shell.serDeleteWindow.emplace();
     serDeleteWindow.Create(window.Handle(), L"RadukSerDelete", L"Delete SERs", 380, 280, 640, 540);
-    raduk::app::SerDeleteController::Io serDelIo;
+    raduk::app::SerDeleteController::Io& serDelIo = shell.serDelIo.emplace();
     serDelIo.open = [useEmulator](tel::Query& q, std::string& why) {
         if (useEmulator) { why = "the emulator never deletes files: start RadukCapture on the rig"; return false; }
         auto reader = std::make_shared<tel::SqliteReader>(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
@@ -3792,7 +3761,8 @@ static int RunApp(bool useEmulator) {
         tel::Emit(r);
     };
     serDelIo.now     = [] { return tel::UtcMsNow(); };
-    raduk::app::SerDeleteController serDelete(serDelIo);
+    raduk::app::SerDeleteController& serDelete = shell.serDelete.emplace(serDelIo);
+    raduk::JoinHere<raduk::app::SerDeleteController> serDeleteJoin{serDelete};
     serDeleteWindow.SetButtonCallback([&](const std::string& id) {
         if (serDelete.Press(id)) {
             Log("[SERDEL] %s\n", id.c_str());
@@ -3806,16 +3776,16 @@ static int RunApp(bool useEmulator) {
     // core/DatabaseVault.h; telemetry.db is only read, and SQLite never
     // touches the destination (it may be a share). Settings and the last
     // backup live in rig.ini [Databases].
-    raduk::gui::DatabasesWindow dbWindow;   // 2026-12-23: drawn, no longer lines of text
+    raduk::gui::DatabasesWindow& dbWindow = shell.dbWindow.emplace();   // 2026-12-23: drawn, no longer lines of text
     dbWindow.Create(window.Handle(), 400, 260, 880, 520);
-    const std::wstring dbIni = raduk::core::ToWide(raduk::core::RigConfig::PublicIniPath());
+    const std::wstring& dbIni = shell.dbIni.emplace(raduk::core::ToWide(raduk::core::RigConfig::PublicIniPath()));
     auto dbIniGet = [dbIni](const char* key) {
         wchar_t buf[2048] = {};
         GetPrivateProfileStringW(L"Databases", raduk::core::ToWide(key).c_str(), L"", buf, 2048, dbIni.c_str());
         return raduk::core::ToUtf8(buf);
     };
-    raduk::app::DatabasesController::Io dbIo;
-    const std::string dbTelemetry = raduk::core::Paths::TelemetryDir() + "\\telemetry.db";
+    raduk::app::DatabasesController::Io& dbIo = shell.dbIo.emplace();
+    const std::string& dbTelemetry = shell.dbTelemetry.emplace(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
     dbIo.inventory = [dbTelemetry] {
         namespace vlt = raduk::core::vault;
         auto file = [](const char* name, const std::string& path, const char* role, bool backedUp) {
@@ -3855,7 +3825,8 @@ static int RunApp(bool useEmulator) {
         snprintf(b, sizeof(b), "%04u-%02u-%02u %02u:%02u", loc.wYear, loc.wMonth, loc.wDay, loc.wHour, loc.wMinute);
         return std::string(b);
     };
-    raduk::app::DatabasesController dbVault(dbIo, raduk::core::vault::LoadSettings(dbIniGet));
+    raduk::app::DatabasesController& dbVault = shell.dbVault.emplace(dbIo, raduk::core::vault::LoadSettings(dbIniGet));
+    raduk::EndHere<raduk::app::DatabasesController, &raduk::app::DatabasesController::Close> dbVaultEnd{dbVault};   // its destructor's work
     dbWindow.SetButtonCallback([&](const std::string& id) {
         if (id == "DEST") {
             if (dbVault.Busy() || dbVault.State().running) return;
@@ -3885,26 +3856,27 @@ static int RunApp(bool useEmulator) {
     // do once at the start of a session, not something you watch all
     // night, and on this desk a screen is worth more to anything you do
     // watch. Shift+A.
-    raduk::gui::ADCAlignWindow adcAlignWindow;
+    raduk::gui::ADCAlignWindow& adcAlignWindow = shell.adcAlignWindow.emplace();
     adcAlignWindow.Create(window.Handle(), 360, 360, 980, 560);
-    raduk::core::ADCAlignment adcAlign;
-    bool adcHaveFrame = false;   // set by the measuring pass each loop
-    raduk::core::SkyTracker skyTracker;
+    raduk::core::ADCAlignment& adcAlign = shell.adcAlign.emplace();
+    bool& adcHaveFrame = shell.adcHaveFrame.emplace(false);   // set by the measuring pass each loop
+    raduk::core::SkyTracker& skyTracker = shell.skyTracker.emplace();
 
     // ── Phase 89: the share view ──────────────────────────────
     // A second, deliberately empty window for a screen pointed at other
     // people. Hidden until Shift+V, and the sink below is the only
     // thing the preview does for it -- an empty std::function on every
     // night that is not a star party.
-    raduk::gui::ShareView shareView;
-    shareView.Create(window.Handle(), 200, 200, 1280, 720);
+    raduk::gui::ShareView& shareView = shell.shareView.emplace();
+    raduk::DestroyHere<raduk::gui::ShareView> shareViewDestroy{shareView};
+    WireShareView(shell);   // A1.2d, wiring/WireShareView.h
 
     // ── Phase 92: the object panel ────────────────────────────
     // The educational twin of the share view -- that window is the
     // photograph, this one is the caption. Hidden until Shift+I.
-    raduk::gui::ObjectPanel objectPanel;
-    objectPanel.Create(window.Handle(), 240, 240, 1100, 700);
-    // The sink is wired further down, where `preview` exists.
+    raduk::gui::ObjectPanel& objectPanel = shell.objectPanel.emplace();
+    raduk::DestroyHere<raduk::gui::ObjectPanel> objectPanelDestroy{objectPanel};
+    WireObjectPanel(shell);   // A1.2e, wiring/WireObjectPanel.h
 
     // ── Phase 214.0: the object panel's facts, one at a time ───
     // The owner, 2026-12-20: the knowledge on the object panel changes with
@@ -11459,14 +11431,7 @@ static int RunApp(bool useEmulator) {
         if (skyMap2.IsVisible()) skyMap2.Tick();
         Log("[SKYMAP] second map %s\n", skyMap2.IsVisible() ? "on" : "off");
     });
-    window.SetObjectPanelToggleHandler([&]() {
-        objectPanel.Toggle();
-        Log("[OBJECT] panel %s\n", objectPanel.IsVisible() ? "on" : "off");
-    });
-    window.SetObjectPanelFullscreenHandler([&]() {
-        if (!objectPanel.IsVisible()) objectPanel.Show();
-        objectPanel.ToggleFullscreen();
-    });
+    WireObjectPanelKeys(shell);   // A1.2e, wiring/WireObjectPanel.h: Shift+I and its fullscreen
     // ── Phase 97.5: Ctrl+Shift+M starts or stops a mosaic ─────
     //
     // The same chord does both, so whoever started an eight-minute
@@ -11500,19 +11465,7 @@ static int RunApp(bool useEmulator) {
         gotoPanel.Satellites().NudgeTime(dir * 0.1);
     });
 
-    window.SetShareViewToggleHandler([&]() {
-        shareView.Toggle();
-        Log("[SHARE] view %s\n", shareView.IsVisible() ? "on" : "off");
-    });
-    // Ctrl+Shift+V. The view is borderless on a screen nobody works
-    // at, so the way back to a window it can be dragged by has to be
-    // reachable from the screen the owner IS at.
-    window.SetShareViewFullscreenHandler([&]() {
-        if (!shareView.IsVisible()) shareView.Show();
-        shareView.ToggleFullscreen();
-        Log("[SHARE] view %s\n",
-            shareView.IsFullscreen() ? "filling its screen" : "windowed");
-    });
+    WireShareViewKeys(shell);   // A1.2d, wiring/WireShareView.h: Shift+V and Ctrl+Shift+V
     // Phase 212.0: the four old keys open the one deck; pressed again on an
     // open deck, each shows its own scene alone, and again, the whole deck.
     namespace dl212 = raduk::core::decklayout;

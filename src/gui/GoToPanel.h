@@ -66,7 +66,11 @@ namespace raduk::gui {
 class GoToPanel {
 public:
     GoToPanel() = default;
-    ~GoToPanel() { if (m_hwnd) DestroyWindow(m_hwnd); }
+    ~GoToPanel() { Destroy(); }
+    // The panel's window goes, as the destructor did.
+    // RunApp calls Destroy() where its local used to die (raduk::DestroyHere,
+    // AppShell.h); a second call, from the destructor, does nothing.
+    void Destroy() { if (m_hwnd) { DestroyWindow(m_hwnd); m_hwnd = nullptr; } }
 
     GoToPanel(const GoToPanel&) = delete;
     GoToPanel& operator=(const GoToPanel&) = delete;
