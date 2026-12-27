@@ -244,7 +244,17 @@ int main() {
         std::mutex mu;
         std::vector<std::string> tel;
         std::atomic<int> picStatus{204}, telStatus{204};
-        auto pic = [&](const std::vector<uint8_t>&, RelayCounts& c) { c.viewers = 1; return picStatus.load(); };
+        // 2026-12-27: a gate in the picture's transport, so the test can hold
+        // the sender inside a picture while readings arrive (the sender takes
+        // a waiting reading at once otherwise, and "the newest wins" became a
+        // race CI lost twice on PR 517: 2 readings, then 3).
+        std::atomic<bool> holdPic{false}, inPic{false};
+        auto pic = [&](const std::vector<uint8_t>&, RelayCounts& c) {
+            inPic.store(true);
+            while (holdPic.load()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            inPic.store(false);
+            c.viewers = 1; return picStatus.load();
+        };
         auto tt = [&](const std::string& j) { { std::lock_guard<std::mutex> lk(mu); tel.push_back(j); } return telStatus.load(); };
 
         LivePublisher lp;
@@ -254,10 +264,14 @@ int main() {
         lp.OfferTelemetry("{\"n\":1}");
         for (int i = 0; i < 50 && lp.TelemetrySent() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         Check(lp.TelemetrySent() == 1 && lp.TelemetryLastStatus() == 204, "a reading goes out on its own transport");
-        // Pictures and readings both flow.
+        // Pictures and readings both flow. The two readings arrive while the
+        // sender is inside the picture, so only the newer one is left to go.
+        holdPic.store(true);
         lp.Offer(Jpeg(1));
+        for (int i = 0; i < 200 && !inPic.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         lp.OfferTelemetry("{\"n\":2}");
         lp.OfferTelemetry("{\"n\":3}");
+        holdPic.store(false);
         for (int i = 0; i < 50 && (lp.Sent() < 1 || lp.TelemetrySent() < 2); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         {
             std::lock_guard<std::mutex> lk(mu);
