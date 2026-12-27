@@ -155,10 +155,10 @@ added only where nothing fits, and are marked **new**.
 
 | Order | What | Items |
 |---|---|---|
-| 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording |
-| 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report |
+| 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording; **0.14 (new)**: a bug, the dew heater's AUTO LEVEL slider switching a MANUAL heater into AUTO and raising the current |
+| 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report; **0.9 (new)**: a jolt that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery; **0.10 (new)**: the altitude drive slipping when its rate is slow and the planet high, confirmed or ruled out on a second night ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high)), and **0.11 (new)** beside it: an "Altitude gear settling" state detected and shown; **0.12 (new)**: after a lock loss, keep or restore the last good calibration and retry a failed calibration by itself; **0.13 (new)**: CHASE steps in the moment guiding gives up near the edge, before the planet leaves the frame |
 | 3 | **Mars readiness** | **1.19 (new)**: a Mars target profile (221.0's `TargetProfile.h`), small-ROI high-rate capture, and tracking and autofocus tuned for a disc about 14 arcseconds across |
-| 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night |
+| 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night; **1.14e (new)**: each aircraft in the flight log, so a lock loss can be matched to one |
 | 5 | **Architecture as queued** | 1.10 to 1.12, then reconcile the architecture plan's module map (its 4.1) with what the split produced, adding Hosting and network, Telemetry and data, a Platform layer (for a later Linux build), and Settings and roles under Core *(a docs change to the plan when 1.12 lands)* |
 | 6 | **Timestamps against an independent clock** | **1.21 (new)**: PL-1's exposure-midpoint stamps measured against an outside clock, as phase 191 plans with a GPS pulse |
 | 7 | **One generated status source for the docs** | **1.22 (new)**: FD-7 carried to every doc that states status, generated from one source as the feature table already is (180, `tools/feature_table.py`) |
@@ -174,6 +174,131 @@ threshold, so a change smaller than the noise is not called better.
 long the ROI held the planet, each lock loss and reacquire, and focus
 repeatability and the gain each autofocus gave, into `telemetry.db`, so the
 February nights can be compared with December's.
+
+**The jolt recovery (0.9)** *(proposed)*. The case, from the owner's log of
+2026-12-27 (`D:\RadukCapture\logs\known_good_20261227_0243.txt` on
+StarMachine): at 02:08:55 a sudden shake took the camera's measured motion
+from 2.1 to 27.6 arcseconds a second within half a second, and sharpness from
+74% to 0.74%, with the mount moving at its normal rate. It knocked Jupiter out
+of the 480x360 box during Autorun's 15-second gap between runs. The lock took
+about 9 minutes to come back (02:17:53), and one run was cut short at 101
+seconds. The cause is *likely* a passing helicopter, *not confirmed* (1.14e is
+what would confirm one next time). Today a chase waits for LOCATE and LOCATE
+searches up to `ChaseMaxDeg` with a settle at every point (208.0). The item:
+tell a jolt (motion and sharpness jumping together while the mount's own rate
+is normal) from a slow drift or a runaway; when PLANET LOCK or Autorun loses
+the planet that way, search the nearest few frame-widths round the last seen
+position at once, unattended and without waiting for LOCATE, and fall back to
+the existing chase only if that fails. Done when a bench test replays this
+log's motion and sharpness and calls it a jolt (and calls a drift and a
+runaway not one), an emulator scenario knocks the planet out mid-Autorun and
+the lock is back within 60 seconds *(proposed)* with the cut run logged as
+such, and a clear-night item files a real jolt recovered.
+
+**The flight log (1.14e)** *(proposed)*. On the same night the adsb.fi log
+recorded only how many aircraft were up, so the shake could not be tied to
+one. The feed already carries each aircraft's callsign and type code
+(`Aircraft` in `src/net/FlightFeed.h`), but not its emitter category. The
+item: parse the category (rotorcraft against fixed wing) and log each
+aircraft near the line of sight with its callsign, type, category, and its
+bearing and elevation from the site against the telescope's, with the
+separation, at each poll; a lock loss or transit then names the nearest
+aircraft. Done when a bench test parses the category from a recorded reply
+and works out the separation, and the log of a clear night shows one aircraft
+by name beside a lock loss or transit, or shows none near.
+
+**The altitude slip and "Altitude gear settling" (0.10 and 0.11)**
+*(proposed; figures as reported from StarMachine's analysis,
+`alt_limit_20261227.txt`, not read here)*. The early sign that night: with
+the altitude rate under about 5 "/s near the meridian, the "motor behind"
+notice fired 24 times between 03:21 and 03:42, the motor 20 to 76% short.
+0.11 detects three things, each threshold to be confirmed on another night:
+
+- **A predicted zone**: the altitude rate under about 5 "/s **and** the
+  altitude above about 60°, both together (from StarMachine's Saturn and
+  Jupiter comparison: Saturn at 30 to 50° and 8 to 13 "/s tracked clean).
+  This replaces the first draft's "rate under 5 "/s or the meridian near",
+  which on 2026-12-27 would have flagged about 47 minutes before the first
+  loss; the combined zone's lead time is not yet worked out.
+- **An early warning**: two or more "motor behind" notices a minute at
+  more than 30% short, sustained for 3 minutes.
+- **A jump**: the altitude error growing faster than 5 "/s for about 4
+  seconds with azimuth steady, counted only inside the zone or above 50".
+
+In that state it holds the run, keeps the frame wide, and shows "Altitude
+gear settling" on the HUD, the status window, the log and telemetry. It
+changes nothing in the guiding loop and is off by default until proven.
+Done when a bench test replays the 2026-12-27 figures and flags the zone
+before the first loss without flagging the clean climb or the Saturn run, an emulator
+scenario shows the state and the held run, and a second night confirms or
+moves the thresholds. 0.10 is done when the owner's rig check (the fore-aft balance
+measured in daylight with the full imaging load, then a slightly tail-heavy
+setup compared at a meridian crossing while tracking slowly through 60 to
+70°, with the clutch tension noted and Saturn as the reference) and
+that second night's `[LIMITS]` lines confirm or rule out the cause.
+
+**Lock recovery in the frame (0.12)** *(proposed; the night's figures as
+reported from StarMachine's log, not read here)*. Today a lock lost with the
+altitude motor behind keeps its calibration and resumes (218.0), but any
+other failure clears the kept calibration, so the next lock calibrates in
+full (phase 172, finding 11), and a calibration that fails on azimuth lag
+waits for the owner, with the bar saying a retry will not fix it (219.1).
+The item: after a loss with the planet still in the frame, restore the last
+good calibration (the quick re-measure 172 already does) before falling back
+to a full one; after a failed calibration, retry by itself on a backoff,
+naming the reason each time, and stop and say so after a set count
+*(proposed: three tries over 5 minutes)*. An azimuth-lag failure still says
+what to check at the mount; the retry is for the case that it clears, as it
+did that night once the tube moved. Done when an emulator scenario repeats
+the night's sequence (two losses, one azimuth-lag failure) and the lock comes
+back with no hand jog and no full calibration lost, and a clear night files
+one such recovery.
+
+**CHASE at the edge (0.13)** *(proposed)*. Today CHASE is offered only once
+the planet has left the frame, and nothing moves until LOCATE is pressed
+(208.0). On 2026-12-27 between 05:12 and 05:20 Jupiter stayed in the full
+frame, so CHASE never ran while the lock sat lost (0.12). The item: when
+PLANET LOCK abandons, for the centroid too near the edge or any other
+give-up, CHASE takes over at once with what the lock knew (the last frames,
+the calibration, the drift), re-centres, and hands back to the lock, without
+waiting for the planet to leave the frame or for a press. Two more give-ups from the same night (05:22 to 05:26, as reported from
+StarMachine's log, not read here) are folded in. The automatic re-lock's
+hard limit fired ("lost 3 times in 20 minutes: left to PLANET LOCK"); after
+it nothing kept Jupiter on the sensor, it drifted off the top of the full
+frame in about 3 minutes, and CHASE appeared only as a log label. And the
+"altitude motor fell behind" rule gave up at 05:23:43 while the error was
+already shrinking, 170" to 78".
+
+Done when:
+
+- after **any** give-up, the re-lock limit included, CHASE actually runs
+  (not only a label in the log) and keeps the planet on the sensor until the
+  lock takes it back or the owner stops it;
+- the "altitude motor fell behind" give-up looks at the error's trend and
+  does not fire while the error is shrinking *(proposed: over the last few
+  seconds)*;
+- the CHASE emulator scenarios gain one where the lock gives up at the edge
+  and CHASE re-centres before the planet leaves the frame, one for the
+  re-lock limit, and one replaying the shrinking error, each passing;
+- a clear night files one such hand-off on the mount.
+
+**The dew heater bug (0.14).** The owner turned the heater down and the
+current went up. In `ControlPanel::HandleDewScroll` (`src/gui/ControlPanel.cpp`,
+checked on `master` at 13fa443), the end of every drag or key step on the
+AUTO LEVEL slider sends `AUTO` for that heater, whatever mode it was in, so a
+MANUAL heater pulled down on that slider is switched to AUTO; `Command::Auto`
+clamps the level to 1 to 10, so even the bottom position sends AUTO 1.
+`DewHeaterAux.h` notes that AUTO at aggression 0 keeps heating at about 18 W
+(seen on hardware by AlpacaBridge). StarMachine's reading of the night's log
+(`dew_overcurrent_20261227.txt`, as reported, not read here): every
+over-current warning between 05:45 and 05:46 fell in AUTO stretches, AUTO's
+lowest level draws more than MANUAL 50%, and MANUAL's scaling (percent x
+255 / 100) is right. A separate over-current at 05:33:11 came 4 seconds after
+a GoTo started, which may be a power supply the mount and heater share
+*(not confirmed)*; it is noted here, not part of the fix. Done when the
+bench test passes, the real controller's AUTO scale and draw are written
+into item 173's record, and the telemetry rows and the website's readout
+show volts, amps, the over-current flag and the reported mode.
 
 **Gated on people outside actually using RadukCapture** (not before):
 
@@ -192,6 +317,12 @@ helpers working for him, and outside people help as testers (the owner,
 |---|---|---|---|---|---|---|---|---|
 | 0.7 | — | Owed test debt: 1.10 and 1.11 scenario parity on StarMachine; `focuser_safety`'s race check; the self-test's park wording | the owner's order, 2026-12-26 | P0 | 1.10 and 1.11 merged | — | rig, emu | S |
 | 0.8 | FD-1, FD-2 | Capture and recovery proven on the rig: full-sensor throughput, long runs, disk saturation, power loss, crash mid-recording, USB pull; reported in `QUALIFICATION.md` | 146.2, 157 | P0 | — | — | rig | M |
+| 0.9 | PL-2, FD-2 | Jolt recovery: a sudden shake that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery (the owner's log of 2026-12-27, 02:08:55) | 208.0 (CHASE); the owner, 2026-12-27 | P0 before February 11, 2027 *(proposed)* | — | AZ | bench, emu, sky | S |
+| 0.10 | PL-2, FD-2 | The altitude drive slips when its rate is slow and the planet high ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high)): on 2026-12-27 the lock was clean for 3 hours climbing, then lost every 10 to 17 minutes after Jupiter crossed at 69°, with six runaways and four slips, azimuth steady. Saturn the same evening, 30 to 50° up at a steady 8 to 13"/s, tracked clean, so the zone is a slow altitude rate (under about 5"/s) above about 60°, not the meridian or the descent alone. StarMachine's readings (the drive failing to hold the tube back; near vertical the gears floating in their slack, *inferred*) and the owner's theory (the mount at its limit lifting) are both kept, neither confirmed. **The owner's rig check**: measure the fore-aft balance in daylight with the full imaging load (camera, EAF, dew heater ring), then at the next meridian crossing on a clear night compare a slightly tail-heavy setup tracking slowly through 60 to 70° altitude, with the altitude clutch's tension noted, `[LIMITS]` logged, and Saturn that night as the good-tracking reference. At setup on 2026-12-26 the mount could not lift the nose with the dew ring forward, so the owner slid it back, and it stayed there all night (the owner: "The mount could not handle being front heavy"). No guiding change until a second night confirms; full-sensor recording lets CHASE recover meanwhile | the owner, 2026-12-27 ("Add to backlog") | P1 | — | AZ: the altitude drive at its load limit *(not confirmed)* | rig, sky | — |
+| 0.11 | PL-2, FD-2 | "Altitude gear settling": detect the 0.10 limit and show it as a state, with a predicted zone, an early warning and a jump detector (thresholds below, *proposed*); in that state hold the run, keep the frame wide, and show "Altitude gear settling". No change to the guiding loop; off by default until proven | the owner, 2026-12-27: "We need to understand the limit. And if we can detect it. 'Altitude gear settling' could be a code that we have" | P1 | 0.10; thresholds confirmed on a second night from `alt_limit_20261227.txt`'s figures | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high)) | bench, emu, sky | S |
+| 0.12 | PL-2, FD-2 | Lock recovery while the planet stays in the frame: after a lock loss, keep or restore the last good calibration instead of discarding it, and retry a failed calibration by itself rather than sitting in searching. On 2026-12-27 (05:12 to 05:20) two losses in a row discarded the calibration, the next one failed on azimuth lag, the app waited 2 min 20 s with no retry, and the lock came back 8 minutes after the first loss only after the owner jogged by hand; CHASE never ran because Jupiter stayed in the full frame. Linked to 0.11 (the same zone) and 0.9 (which covers the planet leaving the frame) | the owner's night of 2026-12-27, from StarMachine's log | P1 | 0.11 for the zone it runs in | AZ ([hardware limit 1.7](HARDWARE-LIMITS.md#17-the-altitude-drive-slips-when-slow-and-high), [1.5](HARDWARE-LIMITS.md#15-azimuth-lags-its-motor)) | bench, emu, sky | S |
+| 0.13 | PL-2, FD-2 | CHASE starts when guiding gives up, not when the planet has left the frame: the moment PLANET LOCK abandons (the centroid too near the edge, or guiding gives up), hand off to CHASE at once to re-centre, unattended. That covers every give-up, including the automatic re-lock's limit ("lost 3 times in 20 minutes"), after which CHASE actually runs and keeps the planet on the sensor; and the "altitude motor fell behind" give-up checks the error's trend first, so it does not fire while the error is shrinking. Linked to 0.11 (the zone where it happens), 0.12 (calibration kept and retried) and 0.9 (a jolt); goes into the next release, after the 2026-12-27 sky-proven build | the owner, 2026-12-27: "Chase should begin before Jupiter leaves the frame. Basically at the point the application gives up trying to track because the centoid is to near the edge is where Chase should step in" | P1 | 208.0 (CHASE) | AZ | emu, sky | S |
+| 0.14 | FD-2 | **Bug:** releasing the dew heater's AUTO LEVEL slider always sends AUTO, so pulling it down switches a MANUAL heater into AUTO, which draws more (`HandleDewScroll` in `src/gui/ControlPanel.cpp`; checked on `master`). Fix: the slider only stores its value unless that heater is already in AUTO; verify AUTO's scale direction and draw on the real controller (the protocol is UNVERIFIED, item 173); log the controller's volts, amps, over-current flag and reported state to telemetry and show them on the website (2.23); a test that releasing the AUTO slider on a MANUAL heater sends no AUTO | the owner, 2026-12-27: "When I turned down the settings it turned up the amps" | P0, next release | — | — | bench, rig | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | Phase 232; the owner's order, 2026-12-26, started 2026-12-27 *(232.0 built: Mars's face on the object panel and in the emulator; 232.1 built: the frame, exposure and gain for a 14" disc; 232.2: focus, finding and following measured on the bench)* | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
@@ -278,6 +409,7 @@ helps 3.5 rather than competing with it (architecture plan, section 8).
 | 1.14b | — | The USB panel names what is plugged in: one line per device (a combined keyboard and mouse receiver, the mouse named), the PC's built-in Bluetooth not shown as plugged in, and no "Stand-ins only" over a real scan in the emulator | the owner's REPORT 2026-12-25 19:40 | P1 | 1.14a | — | bench, emu | S |
 | 1.14c | — | The sky map's NEXT LAUNCH box and the observing-site box moved off the sky disc, so the disc, its compass labels and altitude rings are never covered (1080p, 4K, night vision) | the owner, 2026-12-25 | P1 | 1.14b | — | emu | S |
 | 1.14d | — | The README and every wiki page brought up to date with `master`, then the wiki published (no site coordinates in any screenshot) | the owner, 2026-12-25 | P1 | 1.14c | — | bench | M |
+| 1.14e | NE-5 | The flight log names each aircraft: callsign, type, category (rotorcraft or fixed wing), and bearing and elevation against the line of sight, not only the count | 204.3; the owner, 2026-12-27 | P1 | 1.14 | — | bench, sky | S |
 | 1.15 | PL-10 | Lunar explorer: tonight's suggestion and the journal; the sky map and the Moon map tied together | 162f, 162g | P1 | — | — | emu, sky | M |
 | 1.16 | A1.t | Frame taps replace the sink lambda | Architecture stage 1 | P1 | A0.3, AD-1 | — | rig | S |
 | 1.17 | A1.k | The tick list replaces the render-loop lambda | Architecture stage 1 | P1 | 1.10, AD-1 | — | emu | S |
