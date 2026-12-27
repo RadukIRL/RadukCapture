@@ -2036,6 +2036,26 @@ rest of what you would look up before recording, one line each:
   - When the moons' events have not been fetched from JPL Horizons yet
     (the app was offline), one amber **MOONS** line says so and nothing
     is guessed.
+- For **Mars** (phase 232.0, backlog 1.19, Mars readiness):
+  - **CENTRAL MERIDIAN**: the longitude of the disc's middle now, in west
+    longitude as Mars maps and WinJUPOS give it, and how fast it turns
+    (14.6° an hour, so a marking crosses the disc in about six hours).
+  - **TILT**: which pole is tipped toward you and by how much, and so
+    which polar cap is in view. Around the February 2027 opposition it is
+    the north pole, about 20°.
+  - **IN VIEW**: the classical markings on the side facing you, nearest
+    the middle first, up to four: `Syrtis Major near the middle; Utopia
+    leaving; Mare Tyrrhenum leaving; Hellas low on the limb`. "Coming
+    into view" is the east (morning) side, "leaving" the west.
+  - **NEXT ON THE MERIDIAN**: the next marking to reach the middle of the
+    disc, at least 10 minutes off, with its time.
+
+  These come from the IAU's 2015 model of Mars's pole and rotation, and
+  agree with JPL Horizons to a few thousandths of a degree
+  (`tests/mars_face.cpp`). The markings are placed from the classical
+  maps, so take their positions as within a few degrees. In the emulator,
+  Mars now shows the same face, cap and pole angle as the panel, and turns
+  at Mars's rate from there.
 
 Every line is computed from what the app already has (the ephemeris, the
 Red Spot model, the cached moon events). A line with nothing true to say

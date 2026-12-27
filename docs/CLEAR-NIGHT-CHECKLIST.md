@@ -3201,3 +3201,19 @@ the bench already showed, so the night only has to confirm it. The plan is
     mirrored) and set `GrsImageMirrored` to match. Then run it again with
     `--write` and restart the app: the log's `[GRS]` line names "your own
     stacks" in the fit's source.
+
+193. **Mars shows the face the object panel says** (phase 232.0, backlog
+    1.19, added 2026-12-27; on the bench by `mars_face` against JPL
+    Horizons and `mars_surface`, not yet against the sky). On any night
+    with Mars up, GoTo Mars and open the object panel (`Shift+I`). Note
+    its CENTRAL MERIDIAN, TILT and IN VIEW lines and the time. Look at the
+    live preview (or a quick stack of a short run). Pass: the cap is at
+    the pole TILT names (the north one around the February 2027
+    opposition), and the dark marking IN VIEW says is near the middle is
+    near the middle of the disc, the "leaving" ones toward the west limb
+    and the "coming into view" ones toward the east. Wait for the time
+    NEXT ON THE MERIDIAN gives and look again. Pass: that marking is near
+    the middle then. Note anything that sits more than a tenth of the disc
+    from where the panel put it, and send the log (`[EMU]` lines do not
+    count: this is the real camera).
+

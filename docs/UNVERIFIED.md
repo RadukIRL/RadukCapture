@@ -6,7 +6,7 @@ Line numbers are left out on purpose, so an edit elsewhere in a file does not ma
 
 A tag is removed when its clear-night item has been run and the value confirmed or replaced, with the night noted in the checklist.
 
-100 constants across 70 checklist items.
+101 constants across 71 checklist items.
 
 ## Item 1: SHARP_CEIL = 1000
 
@@ -457,3 +457,9 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `class CrossingWarner {` |  | `src/net/FlightWatch.h` | the countdown's seconds checked against a plane crossing where the tube points |
+
+## Item 193: Mars shows the face the object panel says
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `if (IsNamed(in.target, "Mars")) {` |  | `src/core/TargetProfile.h` | the face these rows name is the one the camera shows on a Mars night |
