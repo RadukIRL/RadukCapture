@@ -60,6 +60,24 @@ int main() {
         Check(JpegHasMetadata({}), "  and nothing at all");
     }
 
+    printf("\n1b. The token from Credential Manager\n");
+    {
+        const char* tok = "0123abcd";
+        std::vector<uint8_t> utf16;
+        for (const char* c = tok; *c; ++c) { utf16.push_back((uint8_t)*c); utf16.push_back(0); }
+        Check(DecodeCredentialBlob(utf16.data(), utf16.size()) == tok, "cmdkey's UTF-16LE blob reads as the token");
+        std::vector<uint8_t> bytes(tok, tok + 8);
+        Check(DecodeCredentialBlob(bytes.data(), bytes.size()) == tok, "  and a plain 8-byte blob too, not as UTF-16");
+        std::vector<uint8_t> nl = utf16;
+        for (char c : std::string("\r\n ")) { nl.push_back((uint8_t)c); nl.push_back(0); }
+        Check(DecodeCredentialBlob(nl.data(), nl.size()) == tok, "  a pasted line end or space is trimmed");
+        Check(DecodeCredentialBlob(nullptr, 0).empty(), "  nothing stored reads as empty");
+        Check(DescribePublishStatus(401, 0).find("token") != std::string::npos &&
+              DescribePublishStatus(0, 12002).find("12002") != std::string::npos &&
+              DescribePublishStatus(204, 0) == "ok",
+              "a failure is said in words, with the WinHTTP error when nothing answered");
+    }
+
     printf("\n2. Pacing\n");
     {
         LivePacer p;

@@ -136,6 +136,8 @@ function createRelay(cfg = config()) {
       const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
       if (!cfg.publishToken || !safeEqual(cfg.publishToken, token)) {
         state.counts.refused++;
+        // For `gcloud run services logs read`: why, never the token itself.
+        console.warn(`[relay] publish refused 401: ${!cfg.publishToken ? 'no PUBLISH_TOKEN set' : !token ? 'no Bearer token sent' : `token does not match (sent ${token.length} characters, expected ${cfg.publishToken.length})`}`);
         req.resume();
         return send(res, 401, '{"error":"publish token"}');
       }
@@ -152,15 +154,24 @@ function createRelay(cfg = config()) {
         chunks.push(c);
       });
       req.on('end', () => {
-        if (over) { state.counts.refused++; return send(res, 413, '{"error":"too large"}'); }
+        if (over) {
+          state.counts.refused++;
+          console.warn(`[relay] publish refused 413: ${size} bytes, the limit is ${cfg.maxBytes}`);
+          return send(res, 413, '{"error":"too large"}');
+        }
         const buf = Buffer.concat(chunks);
         const why = checkJpeg(buf);
-        if (why) { state.counts.refused++; return send(res, 415, JSON.stringify({ error: why })); }
+        if (why) {
+          state.counts.refused++;
+          console.warn(`[relay] publish refused 415: ${why}`);
+          return send(res, 415, JSON.stringify({ error: why }));
+        }
         state.frame = buf;
         state.frameAt = Date.now();
         state.lastPublishAt = state.frameAt;
         state.version++;
         state.counts.published++;
+        if (state.counts.published === 1) console.log('[relay] first picture taken');
         // The only thing StarMachine hears back: a status and a number.
         send(res, 204, '', 'text/plain', { 'X-Viewers': String(state.viewers.size) });
       });

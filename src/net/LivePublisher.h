@@ -66,6 +66,44 @@ inline bool JpegHasMetadata(const std::vector<uint8_t>& b) {
     return true;
 }
 
+// A generic credential's blob as text. cmdkey and Credential Manager
+// store the password as UTF-16LE (every second byte 0 for a hex token);
+// another tool may store plain bytes. Either way the token comes back as
+// ASCII, with surrounding spaces and line ends trimmed, since a token
+// pasted with a trailing newline must still match.
+inline std::string DecodeCredentialBlob(const uint8_t* b, size_t n) {
+    std::string out;
+    if (!b || !n) return out;
+    bool utf16 = n >= 2 && n % 2 == 0;
+    for (size_t i = 1; utf16 && i < n; i += 2)
+        if (b[i] != 0) utf16 = false;
+    if (utf16) {
+        for (size_t i = 0; i + 1 < n; i += 2) {
+            if (b[i] == 0) break;
+            out.push_back((char)b[i]);
+        }
+    } else {
+        for (size_t i = 0; i < n && b[i]; ++i) out.push_back((char)b[i]);
+    }
+    auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!out.empty() && ws(out.back())) out.pop_back();
+    size_t s = 0;
+    while (s < out.size() && ws(out[s])) ++s;
+    return out.substr(s);
+}
+
+// What a publish failure means, for the log and the notice. Never holds
+// the token.
+inline std::string DescribePublishStatus(int status, unsigned long winhttpError) {
+    if (status >= 200 && status < 300) return "ok";
+    if (status == 401) return "the relay refused the publish token (store it again with cmdkey)";
+    if (status == 413) return "the picture was larger than the relay takes";
+    if (status == 415) return "the relay refused the picture as not a plain JPEG";
+    if (status == 429) return "the relay asked it to slow down";
+    if (status == 0) return "no answer from the relay (WinHTTP error " + std::to_string(winhttpError) + ")";
+    return "the relay answered HTTP " + std::to_string(status);
+}
+
 // When to send. Times in ms on any steady clock.
 struct LivePacer {
     int64_t  minIntervalMs = 1000;            // one picture a second

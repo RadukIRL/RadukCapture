@@ -5649,6 +5649,8 @@ static int RunApp(bool useEmulator) {
     raduk::net::LivePublisher      livePublisher;
     raduk::net::LiveRelayTransport liveTransport;
     long long                      liveDropBase = 0;
+    uint64_t                       liveFailSeen = 0;      // failures already told
+    int                            liveStatusTold = -1;   // the status last told
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
         raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
@@ -5661,9 +5663,10 @@ static int RunApp(bool useEmulator) {
         if (!livePublisher.Active()) return;
         livePublisher.Stop();
         liveTransport.Close();
-        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, last viewers %d\n", why,
+        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, last viewers %d\n", why,
             (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
-            (unsigned long long)livePublisher.Failed(), livePublisher.Viewers());
+            (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
+            livePublisher.LastStatus(), livePublisher.Viewers());
     };
     window.SetLiveViewHandler([&]() {
         if (livePublisher.Active()) {
@@ -5687,6 +5690,8 @@ static int RunApp(bool useEmulator) {
             return;
         }
         liveDropBase = liveDropsNow();
+        liveFailSeen = 0;
+        liveStatusTold = -1;
         livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
             return liveTransport.Post(j, v);
         });
@@ -15018,6 +15023,22 @@ static int RunApp(bool useEmulator) {
                                     L"Ctrl+Shift+L turns it back on.");
             }
             liveDropBase = drops;
+            // Say why publishing fails, once each time the reason changes,
+            // in the log and on screen, and when it starts working.
+            const uint64_t failed = livePublisher.Failed();
+            const int status = livePublisher.LastStatus();
+            if (livePublisher.Active() && status != liveStatusTold &&
+                ((failed > liveFailSeen) || (status >= 200 && status < 300))) {
+                const std::string what = raduk::net::DescribePublishStatus(status, liveTransport.LastError());
+                Log("[LIVE] relay status %d: %s\n", status, what.c_str());
+                if (status >= 200 && status < 300)
+                    notifBar.NotifyInfo(L"Live view: the relay is taking pictures.");
+                else
+                    notifBar.NotifyWarn(L"Live view: " + std::wstring(what.begin(), what.end()) +
+                                        L". It keeps trying; Ctrl+Shift+L turns it off.");
+                liveStatusTold = status;
+                liveFailSeen = failed;
+            }
         }
 
         // ── COLLIMATE (phase 187.1) ───────────────────────────
