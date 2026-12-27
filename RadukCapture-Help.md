@@ -5249,6 +5249,7 @@ are drawn rather than made of controls.
 - `status.format` **Format**: the frame size and bit depth being captured. More: Getting the field back (capture format)
 - `status.mount` **Mount**: where the mount says it points, and whether it is tracking. More: TELESCOPE
 - `status.flights` **FLIGHTS**: live aircraft near the site, asked for directly from this PC (adsb.fi, or a local receiver). Green with the number in the air while the feed answers; red, **DOWN**, when it does not, and the log says why. **OFF** when `FlightSource=off`. Nothing else waits on it. More: Flights overhead
+- `status.live` **SHARING**: the live view's state while it is on (`Ctrl+Shift+L`): green with how many are watching while the relay takes pictures, amber until its first answer, red with the reason (token refused, no answer) when it does not. Hidden while the live view is off. More: Quick Key Reference
 - `status.focuser` **EAF**: the focuser's position in steps, and MOVING while it moves. More: FOCUSER
 - `status.eafbattery` **EAF BAT / EAF BT**: the EAF's battery charge, as the EAF reports it; BT while it runs on Bluetooth with its cable out. Amber at 25%, red at 10%: plug it in. More: FOCUSER
 - `status.temps` **CAM / FOC**: the camera sensor's temperature, and the focuser's. More: STATUS
