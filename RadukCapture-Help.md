@@ -2030,10 +2030,10 @@ camera runs.
   well as it does on Saturn, the finder keeps the disc out to heavy
   defocus, and the ROI follower keeps it in 480 x 360 through a 27" coast
   and a 25" jolt. Whether autofocus finds focus on Mars at the scope is
-  still to be seen (clear-night item 194).
+  still to be seen (clear-night item 195).
 
-Sky checks: clear-night items 192 (the face), 193 (the frame and the
-rate) and 194 (autofocus against your eye).
+Sky checks: clear-night items 193 (the face), 194 (the frame and the
+rate) and 195 (autofocus against your eye).
 
 ### The object panel's profile: the target at a glance (phase 221.0)
 

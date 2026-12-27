@@ -112,6 +112,7 @@ and [`RadukCapture-Help.md`](https://github.com/RadukIRL/RadukCapture/blob/maste
 ### Presentation and remote
 - **[Rendering and UI](Rendering-and-UI)** — Direct2D preview, overlays, night vision, control panel
 - **[Telemetry and Dashboard](Telemetry-and-Dashboard)** — RFC 6455 server, APEX JSON, remote commands
+- **[Live View](Live-View)** — the picture and the Telemetry deck on your own website, outbound only
 - **[Security and Privacy](Security-and-Privacy)** — who can connect, every remote command by what it moves, what leaves the PC
 
 ### Reference

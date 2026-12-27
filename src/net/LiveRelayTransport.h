@@ -14,6 +14,7 @@
 #include <winhttp.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstdint>
 #include <memory>
@@ -22,6 +23,9 @@
 
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "advapi32.lib")
+
+#include "net/LivePublisher.h"   // DecodeCredentialBlob
+#include "net/LiveTelemetry.h"   // TelemetryPathFor
 
 namespace raduk::net {
 
@@ -32,23 +36,9 @@ namespace raduk::net {
 inline std::string ReadLiveToken(const wchar_t* target = L"RadukCapture/LiveView/relay") {
     PCREDENTIALW cred = nullptr;
     if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &cred) || !cred) return {};
-    std::string out;
-    const BYTE* b = cred->CredentialBlob;
-    const DWORD n = cred->CredentialBlobSize;
-    if (b && n) {
-        if (n % 2 == 0) {   // UTF-16LE, as cmdkey and the Credential Manager UI store it
-            for (DWORD i = 0; i + 1 < n; i += 2) {
-                const wchar_t c = (wchar_t)(b[i] | (b[i + 1] << 8));
-                if (c == 0) break;
-                if (c < 0x80) out.push_back((char)c);
-            }
-        } else {
-            out.assign((const char*)b, (const char*)b + n);
-        }
-    }
+    std::string out = DecodeCredentialBlob(cred->CredentialBlob, cred->CredentialBlobSize);
     SecureZeroMemory(cred->CredentialBlob, cred->CredentialBlobSize);
     CredFree(cred);
-    while (!out.empty() && (out.back() == ' ' || out.back() == '\r' || out.back() == '\n')) out.pop_back();
     return out;
 }
 
@@ -68,13 +58,19 @@ public:
         if (!host[0]) { why = "the publish URL has no host"; return false; }
         if (token.empty()) { why = "no publish token in Credential Manager (RadukCapture/LiveView/relay)"; return false; }
         m_path = path[0] ? path : L"/publish";
-        m_auth = L"Authorization: Bearer " + std::wstring(token.begin(), token.end()) +
-                 L"\r\nContent-Type: image/jpeg";
+        {
+            const std::string narrow(m_path.begin(), m_path.end());
+            const std::string tp = TelemetryPathFor(narrow);
+            m_telPath.assign(tp.begin(), tp.end());
+        }
+        m_auth = L"Authorization: Bearer " + std::wstring(token.begin(), token.end());
         m_session = WinHttpOpen(L"RadukCapture-LivePublisher/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (!m_session) { why = "WinHttpOpen failed"; return false; }
-        // resolve, connect, send, receive: a dead line costs seconds, not minutes.
-        WinHttpSetTimeouts(m_session, 5000, 5000, 5000, 5000);
+        // resolve, connect, send, receive: a dead line costs seconds, not
+        // minutes. Receive is longer: a relay asleep at zero instances
+        // takes some seconds to start on the first picture.
+        WinHttpSetTimeouts(m_session, 5000, 5000, 5000, 15000);
         m_connect = WinHttpConnect(m_session, host, uc.nPort, 0);
         if (!m_connect) { why = "WinHttpConnect failed"; Close(); return false; }
         return true;
@@ -91,15 +87,31 @@ public:
 
     // LivePublisher::Transport.
     int Post(const std::vector<uint8_t>& jpeg, int& viewers) {
+        return Send(m_path, L"image/jpeg", jpeg.data(), jpeg.size(), viewers);
+    }
+
+    // LivePublisher::TelemetryTransport: one small JSON to /telemetry.
+    int PostTelemetry(const std::string& json) {
+        int viewers = -1;
+        return Send(m_telPath, L"application/json", json.data(), json.size(), viewers);
+    }
+
+    // The WinHTTP error behind the last "no answer" (status 0).
+    unsigned long LastError() const { return m_lastError.load(); }
+
+private:
+    int Send(const std::wstring& urlPath, const wchar_t* contentType,
+             const void* body, size_t size, int& viewers) {
         viewers = -1;
         if (!m_connect) return 0;
-        HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", m_path.c_str(), nullptr,
+        const std::wstring headers = m_auth + L"\r\nContent-Type: " + contentType;
+        HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", urlPath.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                            WINHTTP_FLAG_SECURE);
-        if (!req) return 0;
+        if (!req) { m_lastError.store(GetLastError()); return 0; }
         int status = 0;
-        if (WinHttpSendRequest(req, m_auth.c_str(), (DWORD)-1L,
-                               (LPVOID)jpeg.data(), (DWORD)jpeg.size(), (DWORD)jpeg.size(), 0) &&
+        if (WinHttpSendRequest(req, headers.c_str(), (DWORD)-1L,
+                               (LPVOID)body, (DWORD)size, (DWORD)size, 0) &&
             WinHttpReceiveResponse(req, nullptr)) {
             DWORD code = 0, len = sizeof(code);
             if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -118,15 +130,17 @@ public:
                 if (!WinHttpReadData(req, sink.data(), (DWORD)sink.size(), &got) || !got) break;
             }
         }
+        if (status == 0) m_lastError.store(GetLastError());
         WinHttpCloseHandle(req);
         return status;
     }
 
-private:
     HINTERNET    m_session = nullptr;
     HINTERNET    m_connect = nullptr;
     std::wstring m_path;
+    std::wstring m_telPath;
     std::wstring m_auth;
+    std::atomic<unsigned long> m_lastError{0};
 };
 
 } // namespace raduk::net

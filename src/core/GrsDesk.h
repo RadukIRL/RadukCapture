@@ -18,7 +18,9 @@
 //  (.gitignore) and nothing here sends it anywhere.
 //
 //  The owner's WinJUPOS .mea files (rig.ini GrsOwnMeaFolder) are read on
-//  each Load by the same parser, source "own".
+//  each Load by the same parser, source "own". So is grs_own_images.csv,
+//  the Red Spot measured from the owner's own stacks by the grs_measure
+//  tool (phase 215.1), source "image".
 //
 //  The fit and its backtest run after each load or fetch; Model() is the
 //  result, or !Have() when there is not enough for a fit, and the caller
@@ -53,6 +55,8 @@ public:
     static std::string Folder()      { return Paths::Data() + "\\grs"; }
     static std::string TablePath()   { return Folder() + "\\grs_measurements.csv"; }
     static std::string CheckedPath() { return Folder() + "\\checked.txt"; }
+    // Phase 215.1: the owner's own stacks measured by grs_measure, source "image".
+    static std::string OwnImagesPath() { return Folder() + "\\grs_own_images.csv"; }
 
     // Read the table and the owner's folder, fit. On the caller's thread:
     // a table of some thousands of rows reads and fits in well under a second.
@@ -81,7 +85,15 @@ public:
             }
             if (ec) Say("could not read GrsOwnMeaFolder " + folder + ": " + ec.message());
         }
-        Fit(all, own);
+        int images = 0;
+        {
+            std::ifstream in(OwnImagesPath());
+            std::string line;
+            raduk::sky::grs::Measure m;
+            while (in && std::getline(in, line))
+                if (raduk::sky::grs::ParseCsvLine(line, m)) { m.source = "image"; all.push_back(m); ++images; }
+        }
+        Fit(all, own, images);
     }
 
     // A run that must not fetch (a scenario sandbox): Refresh says why,
@@ -140,7 +152,7 @@ private:
         if (out) out << (long long)std::time(nullptr) << " " << archive << "\n";
     }
 
-    void Fit(const std::vector<raduk::sky::grs::Measure>& all, int own) {
+    void Fit(const std::vector<raduk::sky::grs::Measure>& all, int own, int images = 0) {
         const auto f = raduk::sky::grs::FitDrift(all);
         std::lock_guard<std::mutex> lk(m_mutex);
         m_have = f.ok;
@@ -152,6 +164,7 @@ private:
         const auto err = raduk::sky::grs::Backtest(all);
         std::string src = "JUPOS";
         if (own > 0) src += " and own WinJUPOS measurements";
+        if (images > 0) src += images == 1 ? " and 1 of your own stacks" : " and " + std::to_string(images) + " of your own stacks";
         m_model = raduk::sky::grs::ModelFromFit(f, err, src);
         m_why.clear();
         char b[256];

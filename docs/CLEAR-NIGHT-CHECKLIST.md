@@ -3187,7 +3187,22 @@ the bench already showed, so the night only has to confirm it. The plan is
     passes near is never warned of, and the same one is not warned twice.
     Send the log (`[FLIGHTS] Aircraft:` lines).
 
-192. **Mars shows the face the object panel says** (phase 232.0, backlog
+192. **Your own stacks give the Red Spot where the published fit says**
+    (phase 215.1, added 2026-12-27; on the bench by `grs_measure` with
+    rendered discs and the 2026-12-12 gallery image, not yet on a night's
+    stacks). Indoors, after a Jupiter night with the spot within about
+    50 degrees of the central meridian (the runs of 2026-12-27 at 01:35,
+    01:39 and 01:42 MST, around its 01:34 transit, do), stack two or more
+    runs at least 4 minutes apart with AutoStakkert as usual, then run
+    `RadukCapture.exe --tool grs_measure "<captures folder>"`.
+    Pass: each stack shows "spot at about 22 deg south", the session says
+    mirrored or not "from the run", and each longitude is within 2 degrees
+    of "the published fit says". Note which it said (as the sky or
+    mirrored) and set `GrsImageMirrored` to match. Then run it again with
+    `--write` and restart the app: the log's `[GRS]` line names "your own
+    stacks" in the fit's source.
+
+193. **Mars shows the face the object panel says** (phase 232.0, backlog
     1.19, added 2026-12-27; on the bench by `mars_face` against JPL
     Horizons and `mars_surface`, not yet against the sky). On any night
     with Mars up, GoTo Mars and open the object panel (`Shift+I`). Note
@@ -3202,7 +3217,7 @@ the bench already showed, so the night only has to confirm it. The plan is
     from where the panel put it, and send the log (`[EMU]` lines do not
     count: this is the real camera).
 
-193. **480 x 360 holds Mars and runs faster than 640 x 480** (phase
+194. **480 x 360 holds Mars and runs faster than 640 x 480** (phase
     232.1, backlog 1.19, added 2026-12-27; on the bench by `disc_window`
     and `rec_checklist`; the frame rates are inferred from the camera's
     quoted figures, not measured). On a Mars night, GoTo Mars, let PLANET
@@ -3218,7 +3233,7 @@ the bench already showed, so the night only has to confirm it. The plan is
     leaves the small frame. If a jolt took it out, note when (the log's
     `[LIMITS]` let-go lines).
 
-194. **Autofocus on Mars, against your eye** (phase 232.2, backlog 1.19,
+195. **Autofocus on Mars, against your eye** (phase 232.2, backlog 1.19,
     added 2026-12-27; on the bench by `mars_small_disc`, which shows the
     focus measurement separates one fine step on a 68 px Mars as well as
     on Saturn, not that autofocus finds focus on the real rig). On a Mars

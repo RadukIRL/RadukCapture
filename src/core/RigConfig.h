@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
+#include <limits>
 #include "CoreLog.h"
 #include "IniKeep.h"   // 2026-12-06: a hand edit is not overwritten
 #include "CacheGuard.h"   // phase 210.0
@@ -609,6 +610,19 @@ struct RigConfig {
     // never here. Empty = the live view cannot be turned on.
     std::string livePublishUrl;
 
+    // The site as the live page shows it (2026-12-27). Hand-set, never
+    // written by Save(), and never taken from SiteLatDeg/SiteLonDeg: these
+    // are public values the owner chooses, such as a town's center.
+    //   LiveSiteName=<town, state>
+    //   LiveSiteLatDeg=<deg, +N>   LiveSiteLonDeg=<deg, +E>
+    //   LiveSiteElevM=<metres>     LiveSiteBortle=<1..9>
+    // Empty name = the panel shows no site. See net/LiveTelemetry.h.
+    std::string liveSiteName;
+    double      liveSiteLatDeg = std::numeric_limits<double>::quiet_NaN();
+    double      liveSiteLonDeg = std::numeric_limits<double>::quiet_NaN();
+    double      liveSiteElevM  = std::numeric_limits<double>::quiet_NaN();
+    int         liveSiteBortle = 0;
+
     // Phase 165.2: where the weather comes from. internal = RadukCapture
     // fetches it itself (Open-Meteo, 7Timer, NWS; through the Offline
     // switch, never without a site); leoben = Leoben only, as before;
@@ -813,6 +827,11 @@ struct RigConfig {
     // source "own". Empty: none.
     //   GrsOwnMeaFolder=D:\WinJUPOS\Measurements
     std::string grsOwnMeaFolder;
+    // Phase 215.1: whether this camera's stacks are mirrored, for
+    // grs_measure (the Red Spot measured from the owner's stacks). Empty:
+    // not known, and a run of stacks 4 minutes or more apart settles it.
+    //   GrsImageMirrored=no
+    std::string grsImageMirrored;
 
     // Phase 228.0: where the dew-heater controller is mounted tonight,
     // "tube" (on the tube's front, which moves the balance forward) or
@@ -958,6 +977,7 @@ struct RigConfig {
         wf("GrsLonSys2", grsLonSys2);
         ws("GrsEpoch", grsEpoch);
         ws("GrsOwnMeaFolder", grsOwnMeaFolder);
+        ws("GrsImageMirrored", grsImageMirrored);   // phase 215.1
         ws("HeaterControllerOn", heaterControllerOn);   // phase 228.0
         wf("GrsDriftDegPerMonth", grsDriftDegPerMonth);
         wf("NeoMagLimit", neoMagLimit);
@@ -1263,6 +1283,7 @@ private:
         cfg.grsLonSys2            = rf("GrsLonSys2", cfg.grsLonSys2);
         cfg.grsEpoch              = rs("GrsEpoch", cfg.grsEpoch);
         cfg.grsOwnMeaFolder       = rs("GrsOwnMeaFolder", cfg.grsOwnMeaFolder);
+        cfg.grsImageMirrored      = rs("GrsImageMirrored", cfg.grsImageMirrored);   // phase 215.1
         cfg.heaterControllerOn    = rs("HeaterControllerOn", cfg.heaterControllerOn);   // phase 228.0
         cfg.grsDriftDegPerMonth   = rf("GrsDriftDegPerMonth", cfg.grsDriftDegPerMonth);
         cfg.neoMagLimit           = (float)rf("NeoMagLimit", cfg.neoMagLimit);
@@ -1306,6 +1327,11 @@ private:
         cfg.leobenUrl   = rs("LeobenUrl", "");
         cfg.leobenToken = rs("LeobenToken", "");
         cfg.livePublishUrl = rs("LivePublishUrl", "");
+        cfg.liveSiteName   = rs("LiveSiteName", "");
+        cfg.liveSiteLatDeg = rf("LiveSiteLatDeg", cfg.liveSiteLatDeg);
+        cfg.liveSiteLonDeg = rf("LiveSiteLonDeg", cfg.liveSiteLonDeg);
+        cfg.liveSiteElevM  = rf("LiveSiteElevM", cfg.liveSiteElevM);
+        cfg.liveSiteBortle = (int)rf("LiveSiteBortle", 0);
         cfg.weatherSource = rs("WeatherSource", "");
         cfg.skyHorizon    = rs("SkyHorizon", "");
         cfg.skySlewAltMax = rs("SkySlewAltMax", "");
