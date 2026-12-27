@@ -429,8 +429,12 @@ public:
         // "unsteady", "refused", "undone" or "failed"); its why ends with
         // the inputs as key=value pairs (refine::NudgeInputs).
         bool nudge = false; int slackSteps = -1;
+        int mirrorMoved = 0;   // the nudge's estimate of the mirror's move (the count can differ by the slack)
     };
     const RefineRec& LastRefine() const { return m_refineRec; }
+    // 2026-12-27: the knob's slack as a nudge's walk measured it this
+    // session (steps); -1 until one has.
+    int LearnedSlack() const { return m_learnedSlack.load(); }
     // The last approach's figures, for telemetry (198.5); read in the
     // completion callback. When it handed over, LastRefine() is the REFINE
     // that followed (its start is the handover).
@@ -1979,7 +1983,7 @@ private:
         if (m_params.refineZoneSteps > 0 && !m_params.refineZoneSource.empty()) z.source = m_params.refineZoneSource;
         rec.zone = z.steps;
         rec.zoneSource = z.source;
-        const int takeup = (std::max)(Over(), 2 * z.steps);
+        const int takeup = TakeupFor(z.steps);
         const int cap = (std::max)(z.Half(), m_params.refineCap);
         Emit("[REFINE] start pos=%d, zone %d steps (%s), probes %d each side one zone apart, reached %s "
              "after %d steps of take-up, correction capped at %d, %d frames a point, exposure held\n",
@@ -2255,7 +2259,7 @@ private:
         if (m_params.refineZoneSteps > 0 && !m_params.refineZoneSource.empty()) z.source = m_params.refineZoneSource;
         rec.zone = z.steps;
         rec.zoneSource = z.source;
-        const int takeup = (std::max)(Over(), 2 * z.steps);
+        const int takeup = TakeupFor(z.steps);
         ap::Config c;
         c.zone = z.steps;
         c.finalDir = finalDir;
@@ -2346,7 +2350,7 @@ private:
         rec.fitSigma = plan.HandoverSigma();
         rec.predictedHfd = plan.PredictedHfd();
         Emit("[APPROACH] handing over: %s\n", done.why.c_str());
-        SetStatus("FOCUS FROM FAR: handing over to REFINE");
+        SetStatus("FOCUS FROM FAR: handing over to the nudge");
         if (!reach(done.pos, finalDir)) { giveUp("the move to the handover did not complete"); return; }
         Sleep(m_params.settleMs);
         ArmSamples(frames);
@@ -2372,7 +2376,10 @@ private:
         m_approachRec = rec;
         m_approachFrom = rec.start;
         m_startPosition = done.pos;
-        RunRefine();
+        // 2026-12-27 (the owner: "Fix both too"): the nudge finishes it, not
+        // REFINE: it decides first (is the air steady enough to refine?),
+        // then corrects at most a zone with no take-up legs.
+        RunNudge(NudgeMode::AfterApproach);
     }
 
     // ── Phase 198.2: the in-run keeper ────────────────────────
@@ -2448,39 +2455,34 @@ private:
             done(true, to, "micro", b);
             return;
         }
-        // A micro-REFINE: REFINE's probes, its correction capped by the
-        // keeper's remaining room from the baseline.
+        // A micro-correction. 2026-12-27 (the owner: "Fix both too"): the
+        // button's nudge, not REFINE's micro-REFINE, whose take-up legs
+        // assume the take-up exceeds the knob's slack (on the 8SE it does
+        // not). One zone, kept only if better; a worse zone walked back until
+        // this look's picture returns. Inside the keeper's room.
+        const int zsK = (std::max)(1, z.steps);
         const int room = (std::max)(0, m_params.keeper.maxFromBaseline - std::abs(m_keep.applied));
-        if (room < z.Half()) {
+        if (room < zsK) {
             m_keep.stopped = true;
             m_keep.stopWhy = "no room left inside the keeper's limit for a correction";
             done(true, m_startPosition, "stop", a.why + "; but " + m_keep.stopWhy);
             return;
         }
         Emit("[KEEP] %s\n", a.why.c_str());
-        // Narrower than the button's REFINE: one zone each side, so between
-        // runs the probes stay within a zone of the run's focus (the
-        // take-up before them is the only larger travel, and it returns).
-        const int savedCap = m_params.refineCap, savedEach = m_params.refineEach;
-        m_params.refineCap = (std::min)(savedCap, room);
-        m_params.refineEach = 1;
         m_runKeep = false;
-        RunRefine(false);   // finishes the run itself; 198.6: the keeper never walks
-        m_params.refineCap = savedCap;
-        m_params.refineEach = savedEach;
-        const RefineRec& rr = m_refineRec;
-        const int moved = rr.end - rr.start;
-        // REFINE itself undoes a correction that scores worse, so a move it
-        // kept is booked as no worse.
-        rf::KeeperAfterMove(m_keep, moved, o.scoreRatio, o.scoreRatio, o.scoreNoise);
-        if (std::isfinite(rr.fitPos)) {
-            // The refine's fit is a measurement of where best focus is now.
-            const double sig = std::isfinite(rr.fitSigma) ? (std::max)(1.0, rr.fitSigma) : (double)z.steps;
-            rf::KeeperObserve(m_keep, rr.fitPos - m_keepBaselinePos, sig * sig);
-        }
-        rec.kind = "refine"; rec.why = a.why + "; REFINE " + rr.decision + ": " + rr.why;
-        rec.predicted = m_keep.x; rec.applied = m_keep.applied; rec.variance = m_keep.P;
-        m_keepRec = rec;
+        const std::string keepWhy = a.why;
+        const double before = o.scoreRatio, noise = o.scoreNoise;
+        // The keeper's ledger and record are written before the run reports,
+        // so its telemetry row carries them (REFINE wrote them after).
+        RunNudge(NudgeMode::Keeper, &here, pk, [&, keepWhy, before, noise](const RefineRec& rr) {
+            const double after = (rr.decision == "improved" && m_keepBaseScore > 0 && !rr.points.empty())
+                                     ? rr.points.back().score / m_keepBaseScore : before;
+            rf::KeeperAfterMove(m_keep, rr.mirrorMoved, before, after, noise);
+            rec.kind = "nudge";
+            rec.why = keepWhy + "; nudge " + rr.decision + ": " + rr.why;
+            rec.predicted = m_keep.x; rec.applied = m_keep.applied; rec.variance = m_keep.P;
+            m_keepRec = rec;
+        });
     }
 
     // 2026-12-23: the button's fine-tune. 2026-12-27: a nudge, not a
@@ -2499,8 +2501,28 @@ private:
     // reversing the walk by count is exact, because the walk began against
     // the knob's loaded side. At most one zone's correction a press.
     static constexpr int kNudgeLooks = 3;   // looks at the start before any move
+    // 2026-12-27: a take-up must exceed the knob's slack. When a nudge has
+    // measured the slack this session, REFINE and focus from far take up at
+    // least that much (plus two zones), whatever FocuserOvershootSteps says.
+    int TakeupFor(int zoneSteps) {
+        const int base = (std::max)(Over(), 2 * zoneSteps);
+        const int learned = m_learnedSlack.load();
+        if (learned > 0 && learned + 2 * zoneSteps > base) {
+            Emit("[AF] take-up %d steps: the knob's slack measured %d tonight, more than the %d configured\n",
+                 learned + 2 * zoneSteps, learned, base);
+            return learned + 2 * zoneSteps;
+        }
+        return base;
+    }
     static int FineTuneCap(int refineCap, int zoneSteps) { return (std::max)(1, (std::min)(refineCap, zoneSteps)); }
-    void RunFineTune() {
+    // 2026-12-27 (the owner: "Fix both too"): the same nudge serves the
+    // button, the end of focus from far (in place of REFINE and its
+    // take-ups) and RUNS' keeper (in place of its micro-REFINE). The keeper
+    // has already decided from its own look, so it starts from that look.
+    enum class NudgeMode { Button, AfterApproach, Keeper };
+    void RunFineTune() { RunNudge(NudgeMode::Button); }
+    void RunNudge(NudgeMode mode, const refine::PointScore* givenBase = nullptr, double givenPeak = 0.0,
+                  std::function<void(const RefineRec&)> beforeFinish = {}) {
         namespace rf = refine;
         RefineRec rec;
         rec.ran = true;
@@ -2513,6 +2535,8 @@ private:
         const int zs = (std::max)(1, z.steps);
         const int d = m_params.finalDir < 0 ? -1 : 1;
         const int walkMax = (std::max)(m_params.nudgeWalkSteps, 2 * Over());
+        if (mode == NudgeMode::AfterApproach) Emit("[APPROACH] the nudge finishes it (no REFINE take-ups)\n");
+        if (mode == NudgeMode::Keeper) Emit("[KEEP] a nudge (no REFINE take-up), from the keeper's look\n");
         Emit("[AF] fine-tune from pos=%d: a nudge of one zone (%d steps, %s), kept only if the picture measures better; "
              "no take-up; a worse probe is walked back a zone at a time until the start's picture returns (at most %d steps); "
              "exposure and gain as the camera has them\n", S, zs, z.source.c_str(), walkMax);
@@ -2522,6 +2546,7 @@ private:
         { std::lock_guard<std::mutex> lk(m_baseMx); cond = m_nudgeCondNext; m_nudgeCondNext = rf::NudgeConditions{}; }
         rf::NudgeAssess assess;
         int at = S;   // the count
+        int mirror = 0;   // the mirror's estimated move from S, for the keeper's ledger
         // decision: good, improved, unsteady, refused, undone, failed.
         auto finish = [&](bool ok, const std::string& decision, const std::string& why, float fin, float st) {
             int pos = at;
@@ -2531,9 +2556,19 @@ private:
             rec.why = why + rf::NudgeMisleadText(rf::NudgeMisleading(cond)) + rf::NudgeInputs(assess, cond, rec.baseScore, rec.slackSteps);
             m_refineRec = rec;
             EmitText("[NUDGE] " + decision + ": " + rec.why + "\n");
-            m_verdictOnly = !ok && (decision == "unsteady" || decision == "refused") && pos == S;
+            rec.mirrorMoved = mirror;
+            if (rec.slackSteps >= zs) m_learnedSlack.store(rec.slackSteps);
+            m_refineRec = rec;
+            const bool verdict = !ok && (decision == "unsteady" || decision == "refused") && pos == S;
+            std::string lead = mode == NudgeMode::Keeper ? "keeper: nudge " : "fine-tune: ";
+            if (mode == NudgeMode::AfterApproach) {
+                lead = "nudge: ";
+                if (verdict) ok = true;   // the approach's own result stands; the nudge only declined to refine it
+            }
+            m_verdictOnly = mode == NudgeMode::Button && verdict;
+            if (beforeFinish) beforeFinish(rec);
             const std::string mislead = rf::NudgeMisleadText(rf::NudgeMisleading(cond));
-            Finish(ok, pos, fin, st, ("fine-tune: " + why + mislead).c_str());
+            Finish(ok, pos, fin, st, (lead + why + mislead).c_str());
         };
         auto moveFailed = [&]() {
             const char* mf = MoveFailure();
@@ -2562,30 +2597,42 @@ private:
         // 1. The decision, before any move (the owner, 2026-12-27: "Is this
         // focus good? Are conditions stable enough to make meaningful
         // improvement?"). Three looks at the same focus.
-        std::vector<rf::PointScore> looks;
-        std::vector<double> lookPeaks;
-        std::vector<double> allFrames;
-        for (int k = 0; k < kNudgeLooks; ++k) {
-            double pk = 0.0;
-            std::vector<float> raw;
-            char what[48];
-            std::snprintf(what, sizeof what, "is this focus good? look %d of %d", k + 1, kNudgeLooks);
-            SetStatus((std::string("Fine-tune: ") + what).c_str());
-            const rf::PointScore p = ScorePointHere(&pk, &raw);
-            looks.push_back(p); lookPeaks.push_back(pk);
-            for (float v : raw) allFrames.push_back(v);
-            Emit("[NUDGE] look %d pos=%d score=%.5f spread=%.5f snr=%.1f peak=%.0f (%d frames used, %d spikes)\n",
-                 k + 1, S, p.score, p.spread, p.snr, pk, p.used, p.dropped);
-            if (m_abortFlag.load()) { finish(false, "failed", "aborted", 0.0f, 0.0f); return; }
+        rf::PointScore base;
+        double basePeak = 0.0;
+        if (mode == NudgeMode::Keeper && givenBase) {
+            base = *givenBase;
+            basePeak = givenPeak;
+            assess.lightHeld = assess.steady = assess.measurable = base.ok && basePeak > 0;
+            assess.why = "the keeper's look decided it";
+            rec.baseScore = base.score;
+            rec.basePeak = basePeak;
+            Emit("[NUDGE] start pos=%d score=%.5f spread=%.5f peak=%.0f: %s\n", S, base.score, base.spread, basePeak, assess.why.c_str());
+        } else {
+            std::vector<rf::PointScore> looks;
+            std::vector<double> lookPeaks;
+            std::vector<double> allFrames;
+            for (int k = 0; k < kNudgeLooks; ++k) {
+                double pk = 0.0;
+                std::vector<float> raw;
+                char what[48];
+                std::snprintf(what, sizeof what, "is this focus good? look %d of %d", k + 1, kNudgeLooks);
+                SetStatus((std::string("Fine-tune: ") + what).c_str());
+                const rf::PointScore p = ScorePointHere(&pk, &raw);
+                looks.push_back(p); lookPeaks.push_back(pk);
+                for (float v : raw) allFrames.push_back(v);
+                Emit("[NUDGE] look %d pos=%d score=%.5f spread=%.5f snr=%.1f peak=%.0f (%d frames used, %d spikes)\n",
+                     k + 1, S, p.score, p.spread, p.snr, pk, p.used, p.dropped);
+                if (m_abortFlag.load()) { finish(false, "failed", "aborted", 0.0f, 0.0f); return; }
+            }
+            base = rf::ScorePoint(allFrames);
+            std::vector<double> pks = lookPeaks;
+            basePeak = rf::Median(pks);
+            rec.baseScore = base.score;
+            rec.basePeak = basePeak;
+            assess = rf::AssessNudge(looks, lookPeaks, base);
+            Emit("[NUDGE] start pos=%d score=%.5f spread=%.5f peak=%.0f (%d frames used of %d looks): %s\n",
+                 S, base.score, base.spread, basePeak, base.used, kNudgeLooks, assess.why.c_str());
         }
-        const rf::PointScore base = rf::ScorePoint(allFrames);
-        std::vector<double> pks = lookPeaks;
-        const double basePeak = rf::Median(pks);
-        rec.baseScore = base.score;
-        rec.basePeak = basePeak;
-        assess = rf::AssessNudge(looks, lookPeaks, base);
-        Emit("[NUDGE] start pos=%d score=%.5f spread=%.5f peak=%.0f (%d frames used of %d looks): %s\n",
-             S, base.score, base.spread, basePeak, base.used, kNudgeLooks, assess.why.c_str());
         if (!assess.lightHeld) {
             finish(false, "refused", "not judged, nothing moved: " + assess.why + ".", 0.0f, 0.0f);
             return;
@@ -2664,6 +2711,52 @@ private:
             return std::string(b);
         };
 
+        // 4. After a walk back has brought the start's picture back, the knob
+        // is loaded the way the walk went (nd), so one zone further that way
+        // moves the mirror one zone: the side the first probes could not
+        // test (a zone into the slack moves nothing). Kept only if better.
+        auto afterRecovery = [&](int nd, int travelled) {
+            const int recoveredAt = at;
+            rec.slackSteps = (std::max)(0, travelled - zs);
+            const char* way = nd > 0 ? "out" : "in";
+            rf::NudgeRead r3 = rf::NudgeRead::Lost;
+            rf::PointScore p3; double pk3 = 0.0;
+            if (!probe(recoveredAt + nd * zs, nd, "one zone further, now the slack is taken up", r3, p3, pk3)) { moveFailed(); return; }
+            mirror = nd * zs;
+            if (r3 == rf::NudgeRead::Better) {
+                char b[200];
+                std::snprintf(b, sizeof b, "moved one zone %s from the start's picture: it measured better (%.5f against %.5f)",
+                              way, p3.score, base.score);
+                finish(true, "improved", b + slackNote(travelled), (float)p3.score, s0);
+                return;
+            }
+            if (r3 == rf::NudgeRead::Same) {
+                // No better: back by count. With little slack that is back to
+                // the start's picture; with more the mirror stays where it
+                // measured the same. Never worse either way.
+                if (!go(recoveredAt)) { moveFailed(); return; }
+                mirror = 0;
+                finish(true, "good", "focus is good: a zone either side was no better; the start's picture is back" + slackNote(travelled), s0, s0);
+                return;
+            }
+            if (r3 == rf::NudgeRead::Lost) {
+                finish(false, "refused", "the start's picture came back, then the light or the framing changed; left one zone past it" +
+                       slackNote(travelled), 0.0f, s0);
+                return;
+            }
+            std::string why2; int travelled2 = 0;
+            const Walk w2 = walkBack(-nd, p3, why2, travelled2);
+            if (w2 == Walk::Failed) { moveFailed(); return; }
+            if (w2 == Walk::Recovered) {
+                mirror = 0;
+                rec.slackSteps = (std::max)(0, travelled2 - zs);
+                finish(true, "good", "focus is good: a zone either side was no better; the start's picture is back" + slackNote(travelled2),
+                       s0, s0);
+                return;
+            }
+            finish(false, "undone", "a zone either side measured worse and " + why2 + "; left one zone from the start's picture", 0.0f, s0);
+        };
+
         rf::NudgeRead r1 = rf::NudgeRead::Lost;
         rf::PointScore p1; double pk1 = 0.0;
         if (!probe(S + d * zs, d, "one zone out", r1, p1, pk1)) { moveFailed(); return; }
@@ -2676,6 +2769,7 @@ private:
             return;
         }
         if (r1 == rf::NudgeRead::Better) {
+            mirror = d * zs;
             char b[200];
             std::snprintf(b, sizeof b, "moved %+d steps (one zone): it measured better (%.5f against %.5f); press again for another zone",
                           d * zs, p1.score, base.score);
@@ -2689,6 +2783,7 @@ private:
             rf::PointScore p2; double pk2 = 0.0;
             if (!probe(S - d * zs, -d, "one zone the other way", r2, p2, pk2)) { moveFailed(); return; }
             if (r2 == rf::NudgeRead::Better) {
+                mirror = -d * zs;
                 char b[200];
                 std::snprintf(b, sizeof b, "moved %+d steps (one zone): it measured better (%.5f against %.5f); press again for another zone",
                               -d * zs, p2.score, base.score);
@@ -2699,12 +2794,8 @@ private:
                 std::string why; int travelled = 0;
                 const Walk w = walkBack(d, p2, why, travelled);
                 if (w == Walk::Failed) { moveFailed(); return; }
-                if (w == Walk::Recovered) {
-                    rec.slackSteps = (std::max)(0, travelled - zs);
-                    finish(true, "good", "focus is good: a zone each side was no better; the start's picture is back" + slackNote(travelled),
-                           s0, s0);
-                    return;
-                }
+                if (w == Walk::Recovered) { afterRecovery(d, travelled); return; }
+                mirror = -d * zs;
                 finish(false, "undone", "a zone " + std::string(d > 0 ? "in" : "out") + " measured worse and " + why +
                        "; left one zone from where it began", 0.0f, s0);
                 return;
@@ -2725,43 +2816,12 @@ private:
         const Walk w = walkBack(-d, p1, why, travelled);
         if (w == Walk::Failed) { moveFailed(); return; }
         if (w == Walk::Undone) {
+            mirror = d * zs;
             finish(false, "undone", "a zone " + std::string(d > 0 ? "out" : "in") + " measured worse and " + why +
                    "; left one zone from where it began", 0.0f, s0);
             return;
         }
-        const int recoveredAt = at;
-        rec.slackSteps = (std::max)(0, travelled - zs);
-        // 4. The start's picture is back and the knob is loaded the other
-        // way now, so one zone further that way moves the mirror one zone.
-        rf::NudgeRead r3 = rf::NudgeRead::Lost;
-        rf::PointScore p3; double pk3 = 0.0;
-        if (!probe(recoveredAt - d * zs, -d, "one zone the other way", r3, p3, pk3)) { moveFailed(); return; }
-        if (r3 == rf::NudgeRead::Better) {
-            char b[200];
-            std::snprintf(b, sizeof b, "moved one zone %s from the start's picture: it measured better (%.5f against %.5f)",
-                          d > 0 ? "in" : "out", p3.score, base.score);
-            finish(true, "improved", b + slackNote(travelled), (float)p3.score, s0);
-            return;
-        }
-        if (r3 == rf::NudgeRead::Same) {
-            finish(true, "good", "focus is good: a zone either side was no better; the picture is the start's" + slackNote(travelled), s0, s0);
-            return;
-        }
-        if (r3 == rf::NudgeRead::Lost) {
-            finish(false, "refused", "the start's picture came back, then the light or the framing changed; left one zone past it" + slackNote(travelled),
-                   0.0f, s0);
-            return;
-        }
-        std::string why2; int travelled2 = 0;
-        const Walk w2 = walkBack(d, p3, why2, travelled2);
-        if (w2 == Walk::Failed) { moveFailed(); return; }
-        if (w2 == Walk::Recovered) {
-            rec.slackSteps = (std::max)(0, travelled2 - zs);
-            finish(true, "good", "focus is good: a zone either side was no better; the start's picture is back" + slackNote(travelled2),
-                   s0, s0);
-            return;
-        }
-        finish(false, "undone", "a zone either side measured worse and " + why2 + "; left one zone from the start's picture", 0.0f, s0);
+        afterRecovery(-d, travelled);
     }
 
     // The Moon, or anything else that fills the frame: no disc, so no
@@ -3366,6 +3426,7 @@ private:
     RefineBaseline   m_refineBaselineNext;      // 198.6: read once by the next REFINE
     refine::NudgeConditions m_nudgeCondNext;    // 2026-12-27: read once by the next nudge
     bool             m_verdictOnly = false;     // 2026-12-27: the nudge's verdict, for Finish
+    std::atomic<int> m_learnedSlack{-1};        // 2026-12-27: the slack a nudge's walk measured (steps), this session
     bool             m_runRefine = false;       // this run is one
     RefineRec        m_refineRec;
     // Phase 198.5: focus from far.

@@ -154,10 +154,14 @@ struct Keeper {
     EAFFocuser f; AutofocusRoutine af; World w; int home = 0, baselinePos = 0;
     std::atomic<bool> feed{true}, done{false}; AFResult res; std::thread feeder;
     std::vector<std::string> log; std::mutex lm;
-    explicit Keeper(const refine::KeeperConfig& kc) {
+    std::atomic<int> lo{0}, hi{0};   // 2026-12-27: the mirror's reach from home
+    // slack/foundFrom (2026-12-27): the knob's slack, taken up fully the way
+    // the owner's last move went (+1 from below, -1 from above).
+    explicit Keeper(const refine::KeeperConfig& kc, int slack = 0, int foundFrom = +1) {
         f.Open(0); f.SetMaxTravel(0); f.SetApproachBacklash(1500); f.SetApproachDirection(+1);
+        f.SetSimulatedSlack(slack);
         const int at = f.GetPosition();
-        f.MoveToDirect(at - 2000); for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
+        f.MoveToDirect(at - foundFrom * std::max(2000, slack + 500)); for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
         f.MoveToDirect(at);        for (int i = 0; i < 4000 && f.IsMoving(); ++i) Ms(2);
         home = f.GetOpticalPosition();
         f.TryGetPosition(baselinePos);
@@ -171,7 +175,10 @@ struct Keeper {
             std::mt19937 rng(99);
             std::normal_distribution<double> seeing(1.0, 0.04);
             while (feed.load()) {
-                const double d = (f.GetOpticalPosition() - home - w.focus.load()) / (2.5 * kZone);
+                const int op = f.GetOpticalPosition() - home;
+                if (op < lo.load()) lo.store(op);
+                if (op > hi.load()) hi.store(op);
+                const double d = (op - w.focus.load()) / (2.5 * kZone);
                 const double L = w.light.load();
                 const int peak = (int)std::lround(L * (150.0 + 50.0 / (1.0 + d * d)));
                 af.SubmitSharpness((float)(50.0 / (1.0 + d * d)), true, peak);
@@ -198,6 +205,27 @@ struct Keeper {
 
 static void KeeperTests() {
     std::printf("\n7. The in-run keeper (phase 198.2)\n");
+    {
+        // 2026-12-27 (the owner: "Fix both too"): the keeper's correction is
+        // the nudge. Tonight's knob: 3,500 steps of slack, the owner's last
+        // move inward. REFINE's micro-REFINE took up 1,500 steps first, the
+        // way the slack was loaded, and left the mirror there.
+        refine::KeeperConfig kc;
+        Keeper k(kc, 3500, -1);
+        k.Look();   // the picture to keep
+        k.w.focus.store(70);
+        const std::string r = k.Look();
+        Check(k.lo.load() >= -2 * kZone - 2 && k.hi.load() <= 70 + 2 * kZone,
+              "3,500 steps of slack: the keeper's correction never takes the mirror more than two zones out",
+              "lo " + std::to_string(k.lo.load()) + ", hi " + std::to_string(k.hi.load()) + ": " + r.substr(0, 90));
+        Check(std::abs(k.Mirror() - 70) < 70, "and it ends nearer focus than it began", "mirror " + std::to_string(k.Mirror()));
+        Check(std::abs(k.af.LastKeep().applied) <= 100, "the slack is not booked against the keeper's 100-step limit",
+              std::to_string((int)k.af.LastKeep().applied));
+        Check(k.af.LastKeep().kind == "nudge", "the keeper's record says nudge", k.af.LastKeep().kind);
+        Check(k.af.LearnedSlack() >= 3500 - kZone && k.af.LearnedSlack() <= 3500 + kZone,
+              "the slack it crossed is learned, for REFINE's and focus from far's take-ups",
+              std::to_string(k.af.LearnedSlack()));
+    }
     {
         refine::KeeperConfig kc;   // no confident temperature model
         Keeper k(kc);

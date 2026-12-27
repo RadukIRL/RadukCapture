@@ -2672,9 +2672,14 @@ picture does not come back (the light changed, or 6,000 steps), the walk
 is reversed by count, which returns the mirror exactly to one zone from
 where you left it. A press corrects at most one zone; press again for
 another. Each press writes its verdict and inputs to telemetry for the
-rig model. For a planet far from focus use Shift+click (focus from far).
-Autorun and the Moon map still run the full REFINE at the target's
-standard exposure, as described next. Not yet sky tested.
+rig model. For a planet far from focus use Shift+click (focus from far):
+it walks on the disc's size, then finishes with the same nudge (look
+first, at most a zone) instead of REFINE. RUNS' keeper corrects with the
+nudge too, from its own look. Once a nudge has measured the knob's slack,
+REFINE and focus from far take up at least that much (plus two zones)
+for the rest of the session, whatever `FocuserOvershootSteps` says.
+Autorun's first focus and the Moon map still run the full REFINE at the
+target's standard exposure, as described next. Not yet sky tested.
 
 **Exposure first, then focus.** On the seven planets and the Moon,
 AUTO FOCUS sets the target's standard exposure and gain before the first
