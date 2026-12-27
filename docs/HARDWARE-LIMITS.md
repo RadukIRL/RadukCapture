@@ -171,6 +171,32 @@ along azimuth. A jump of more than 0.05° from the fit is reported as a
 slip (phase 208.1). From phase 228.0 the guider's own creep (the steady
 rate it has to add on each axis) is logged each night in "/min.
 
+### 1.7 The altitude drive slips under load after the meridian
+
+**Found:** 2026-12-26/27, on Jupiter, as reported from the night's logs
+(`meridian_settle_20261227.txt` and `known_good_20261227_0243.txt` on
+StarMachine; the figures below are as reported and have not yet been
+checked against the logs here). Jupiter crossed the meridian about 04:07 at
+69° altitude. After that the altitude axis ran away at 04:16, 04:34, 04:38,
+04:49, 04:52 and 05:05. At 05:05 the altitude error grew about 27 "/s while
+the motor was commanded 3 to 6 "/s and the correction pushed the right way.
+The mount's position jumped ("drive slipped") by 0.17°, 0.05°, 0.08° and
+0.10°. Azimuth held within a few arcseconds throughout.
+
+**Cause:** not known. The owner's theory: "I suspect it's the mount at its
+limit. It was having a hard time lifting from parallel with horizon."
+(Owner.) The factors that fit are the load on the altitude axis near the
+mount's limit, the balance (1.4), and the altitude clutch's tension
+(Inferred). It differs from 1.3, where the gears float in their slack as
+the rate passes zero: here the error ran several times faster than the
+motor was driving, which slack alone cannot do (Inferred).
+
+**Workaround:** none in the guiding code yet, and none is planned until a
+second night's data confirms the cause. Recording on the full sensor lets
+CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
+lines log each let-go with the heater controller's mounting, which a second
+night needs beside the balance and the clutch tension (backlog 0.10).
+
 ---
 
 ## 2. The NexStar hand control
