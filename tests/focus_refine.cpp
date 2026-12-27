@@ -276,6 +276,95 @@ static void TestKeeperNight() {
     CHECK(std::fabs(focuser - 72.0) <= z.steps, "ended within a zone of focus (%d vs 72)", focuser);
 }
 
+// 2026-12-27: the button's nudge. Tonight's 18:14:56 numbers: the start
+// 1.48526 (spread 0.22491, 5 frames, peak 222); after the 1,500-step
+// take-up the "same" step read 0.08283 at peak 102.
+static void TestNudge() {
+    PointScore base; base.ok = true; base.score = 1.48526; base.spread = 0.22491; base.used = 5;
+    std::string why;
+    PointScore p = base; p.score = 0.08283; p.spread = 0.00721;
+    CHECK(JudgeNudge(base, 222, p, 102, &why) == NudgeRead::Lost, "peak 102 against 222: lost, not judged: %s", why.c_str());
+    CHECK(why.find("the light changed") != std::string::npos, "why names the light: %s", why.c_str());
+    CHECK(JudgeNudge(base, 222, p, 0, &why) == NudgeRead::Lost, "no peak at all: lost");
+    PointScore none; CHECK(JudgeNudge(base, 222, none, 222) == NudgeRead::Lost, "no score: lost");
+    p = base; p.score = 1.40;
+    CHECK(JudgeNudge(base, 222, p, 215) == NudgeRead::Same, "inside the noise: the same picture");
+    p.score = 1.05; p.spread = 0.05;
+    CHECK(JudgeNudge(base, 222, p, 210) == NudgeRead::Worse, "29 percent down at the same light: worse");
+    p.score = 1.95;
+    CHECK(JudgeNudge(base, 222, p, 230) == NudgeRead::Better, "31 percent up: better");
+
+    // The walk back: flat while the slack is crossed, then it climbs back.
+    PointScore start; start.ok = true; start.score = 0.020; start.spread = 0.0006; start.used = 5;
+    PointScore worse = start; worse.score = 0.0170;
+    {
+        NudgeWalk w; w.base = start; w.basePeak = 200; w.from = worse;
+        PointScore q = worse;
+        for (int i = 0; i < 30; ++i) { q.score = 0.0170 + ((i % 2) ? 0.0002 : -0.0002);
+            CHECK(w.Next(q, 195) == NudgeWalk::Step::Continue, "crossing the slack, step %d: continue", i); }
+        q.score = 0.0183; CHECK(w.Next(q, 197) == NudgeWalk::Step::Continue, "climbing: continue");
+        q.score = 0.0197; CHECK(w.Next(q, 199) == NudgeWalk::Step::Recovered, "the start's picture: recovered");
+    }
+    {
+        NudgeWalk w; w.base = start; w.basePeak = 200; w.from = worse;
+        PointScore q = worse; q.score = 0.0140;
+        CHECK(w.Next(q, 190, &why) == NudgeWalk::Step::Fell, "worse than the walk began before climbing: fell (%s)", why.c_str());
+    }
+    {
+        PointScore low = start; low.score = 0.0140;
+        NudgeWalk w; w.base = start; w.basePeak = 200; w.from = low;
+        PointScore q = low; q.score = 0.0165; CHECK(w.Next(q, 196) == NudgeWalk::Step::Continue, "climb 1");
+        q.score = 0.0175; CHECK(w.Next(q, 196) == NudgeWalk::Step::Continue, "top");
+        q.score = 0.0150; CHECK(w.Next(q, 194, &why) == NudgeWalk::Step::Passed, "climbed and fell short of the start: passed (%s)", why.c_str());
+    }
+    {
+        NudgeWalk w; w.base = start; w.basePeak = 200; w.from = worse;
+        PointScore q = worse; CHECK(w.Next(q, 90) == NudgeWalk::Step::Lost, "cloud during the walk: lost");
+    }
+}
+
+// 2026-12-27: the decision before the nudge, and its words.
+static void TestNudgeDecision() {
+    auto look = [](double score, double spread) { PointScore p; p.ok = true; p.score = score; p.spread = spread; p.used = 5; return p; };
+    PointScore all = look(0.0200, 0.0010); all.used = 15;
+    NudgeAssess a = AssessNudge({look(0.0200, 0.001), look(0.0203, 0.001), look(0.0198, 0.001)}, {200, 198, 202}, all);
+    CHECK(a.lightHeld && a.steady && a.measurable, "steady looks: steady and measurable (%s)", a.why.c_str());
+    a = AssessNudge({look(0.0200, 0.001), look(0.0140, 0.001), look(0.0230, 0.001)}, {200, 198, 202}, all);
+    CHECK(a.lightHeld && !a.steady, "looks 30 percent apart: the air is unsteady (%s)", a.why.c_str());
+    CHECK(a.why.find("unsteady") != std::string::npos, "and says so: %s", a.why.c_str());
+    a = AssessNudge({look(0.0200, 0.001), look(0.0200, 0.001), look(0.0200, 0.001)}, {200, 120, 202}, all);
+    CHECK(!a.lightHeld, "the light varied 1.7x: not judged (%s)", a.why.c_str());
+    // Tonight's 18:14:56 start: spread 0.22 on 1.49, 5 frames a look.
+    PointScore t = look(1.485, 0.2249); PointScore tall = t; tall.used = 15;
+    a = AssessNudge({t, look(1.50, 0.22), look(1.46, 0.23)}, {222, 220, 224}, tall);
+    CHECK(a.steady && !a.measurable, "tonight's noise: a zone's difference is hidden (%s)", a.why.c_str());
+
+    NudgeConditions c;
+    c.thermal = "cooling"; c.tubeDeltaC = 2.3; c.mirrorDeltaC = 3.1; c.readyInMin = 27;
+    std::string w = NudgeWaitAdvice(c);
+    CHECK(w.find("+2.3 C") != std::string::npos && w.find("about 30 min") != std::string::npos && w.find("estimate") != std::string::npos,
+          "cooling: names the tube and about 30 min, as an estimate: %s", w.c_str());
+    c = NudgeConditions{}; c.thermal = "learning"; c.tubeDeltaC = 2.3;
+    w = NudgeWaitAdvice(c);
+    CHECK(w.find("still cooling") != std::string::npos && w.find("about 30 min") != std::string::npos, "learning: %s", w.c_str());
+    c = NudgeConditions{}; c.thermal = "ready"; c.tubeDeltaC = 0.4; c.altDeg = 24;
+    w = NudgeWaitAdvice(c);
+    CHECK(w.find("sky's seeing") != std::string::npos && w.find("30 to 60 min") != std::string::npos, "settled and low: %s", w.c_str());
+    c = NudgeConditions{};
+    w = NudgeWaitAdvice(c);
+    CHECK(w.find("no tube and air temperature") != std::string::npos && w.find("estimate") != std::string::npos, "unknown: %s", w.c_str());
+
+    c = NudgeConditions{}; c.liveStackFrames = 8; c.planetLock = 0; c.edgeMarginPx = 60; c.frameMinPx = 1080;
+    c.readout = "FOCUSED"; c.tubeDeltaC = 2.3;
+    const NudgeMislead m = NudgeMisleading(c);
+    CHECK(m.codes.size() == 5, "live stack, no lock, edge, readout and tube: %zu found", m.codes.size());
+    CHECK(NudgeMisleadText(m).find("What may mislead you") == 1, "the sentence opens the note");
+    c = NudgeConditions{}; c.liveStackFrames = 1; c.planetLock = 1; c.edgeMarginPx = 500; c.frameMinPx = 1080; c.readout = "NO REF";
+    CHECK(NudgeMisleading(c).codes.empty(), "nothing misleading: no note");
+    const std::string in = NudgeInputs(a, c, 1.485, 3498);
+    CHECK(in.find("slack_steps=3498") != std::string::npos && in.find("mislead=none") != std::string::npos, "inputs: %s", in.c_str());
+}
+
 int main() {
     TestZone();
     TestScorePoint();
@@ -287,6 +376,8 @@ int main() {
     TestOldSweepGuards();
     TestKeeperRules();
     TestKeeperNight();
+    TestNudge();
+    TestNudgeDecision();
     if (g_fail) { std::printf("focus_refine: %d FAILED\n", g_fail); return 1; }
     std::printf("focus_refine: all passed\n");
     return 0;

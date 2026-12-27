@@ -88,6 +88,12 @@ struct AutofocusHooks {
     // target (core/FocusExpect.h). Not called for a sweep, a calibration
     // or focus from far.
     std::function<void(int pos)>               beforeRefine;
+    // 2026-12-27: called with the start position just before the button's
+    // fine-tune (the nudge), so the app can hand the routine the
+    // conditions: tube and air temperatures, altitude, and what the owner
+    // was looking at (live stack, planet lock, the planet's place in the
+    // frame, the focus readout) (core/FocusRefine.h NudgeConditions).
+    std::function<void(int pos)>               beforeFineTune;
 };
 
 template <class Routine, class Ae>
@@ -185,7 +191,8 @@ public:
         std::snprintf(b, sizeof(b), "AutoFocus fine-tune: from pos=%d", pos);
         Session(b);
         if (m_hooks.running) m_hooks.running(true);
-        Status("Fine-tuning focus (one focus zone each side), exposure held");
+        Status("Fine-tuning focus: is it already good? Looking first, exposure held");
+        if (m_hooks.beforeFineTune) m_hooks.beforeFineTune(pos);
         if (!m_af.StartFineTune(pos)) {
             if (m_hooks.running) m_hooks.running(false);
             Status("Autofocus could not start");
@@ -594,17 +601,27 @@ private:
             // Phase 161.4: with the fine pass's error bar when it has one.
             char pm[40] = "";
             if (r.errorSteps >= 0.0f) std::snprintf(pm, sizeof(pm), " \xC2\xB1%.0f", (double)r.errorSteps);   // " ±N"
-            std::snprintf(b, sizeof(b), "AF done: pos=%d%s  sharp=%.1f%%  +%.1f%%%s%s",
-                          r.bestPosition, pm, r.bestSharpness, r.improvement, sep, r.message.c_str());
-            Status(ae.empty() ? std::string(b) : std::string(b) + kAeStillAutoShort);
-            std::snprintf(b, sizeof(b), "AutoFocus: pos=%d%s  sharp=%.1f%%  +%.1f%%%s%s",
-                          r.bestPosition, pm, r.bestSharpness, r.improvement, sep, r.message.c_str());
-            Session(b);
-            std::snprintf(b, sizeof(b), "[AF] Complete: pos=%d  sharp=%.1f%%  improvement=+%.1f%%%s%s\n",
-                          r.bestPosition, r.bestSharpness, r.improvement, sep, r.message.c_str());
-            Line(b);
+            // 2026-12-27: the message after the figures as a string, so the
+            // nudge's verdict and "what may mislead you" are not cut at 320.
+            std::snprintf(b, sizeof(b), "AF done: pos=%d%s  sharp=%.1f%%  +%.1f%%",
+                          r.bestPosition, pm, r.bestSharpness, r.improvement);
+            const std::string tail = std::string(sep) + r.message;
+            Status(ae.empty() ? std::string(b) + tail : std::string(b) + tail + kAeStillAutoShort);
+            std::snprintf(b, sizeof(b), "AutoFocus: pos=%d%s  sharp=%.1f%%  +%.1f%%",
+                          r.bestPosition, pm, r.bestSharpness, r.improvement);
+            Session(std::string(b) + tail);
+            std::snprintf(b, sizeof(b), "[AF] Complete: pos=%d  sharp=%.1f%%  improvement=+%.1f%%",
+                          r.bestPosition, r.bestSharpness, r.improvement);
+            Line(std::string(b) + tail + "\n");
             if (m_hooks.succeeded) m_hooks.succeeded();
             if (m_hooks.outcome) m_hooks.outcome(true, r.bestPosition);
+        } else if (VerdictOnlyOf(r, 0)) {
+            // 2026-12-27: the nudge looked and decided not to move (the air is
+            // unsteady, or the light changed): a verdict, not a failure.
+            Status(ae.empty() ? r.message : r.message + kAeStillAutoShort);
+            Session("AutoFocus: " + r.message);
+            Line("[AF] Verdict, nothing moved: " + r.message + "\n");
+            if (m_hooks.outcome) m_hooks.outcome(false, -1);
         } else {
             Status(ae.empty() ? r.message : r.message + kAeStillAutoShort);
             Session("AutoFocus failed: " + r.message);
@@ -719,6 +736,10 @@ private:
     static constexpr const char* kAeStillAutoShort =
         "  |  AE still AUTO: check exposure and gain before recording";
 
+    // 2026-12-27: the routine's result says when the nudge only gave a
+    // verdict; a result type without the field (the tests' fakes) never does.
+    template <class R> static auto VerdictOnlyOf(const R& r, int) -> decltype((void)r.verdictOnly, bool()) { return r.verdictOnly; }
+    template <class R> static bool VerdictOnlyOf(const R&, long) { return false; }
     void Status(const std::string& s)  { if (m_hooks.status) m_hooks.status(s); }
     void Session(const std::string& s) { if (m_hooks.session) m_hooks.session(s); }
     void Line(const std::string& s)    { m_ui->Line(s); }
