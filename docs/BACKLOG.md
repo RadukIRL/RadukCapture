@@ -433,7 +433,143 @@ rehearsal improve a public night; they do not make it honest.
   Starting point: a placeholder landing page is live at `radukcapture.com`
   (Firebase Hosting, site ID `radukcapture`, deployed from Cloud Shell on
   2026-12-26). Its source is committed to this repository as 2.19's first
-  step, as the owner agreed, so the site has one source from then on.
+  step, as the owner agreed, so the site has one source from then on. The
+  site stays on Firebase Hosting however the imaging and hosting roles fall
+  (live view spec 4.7); no home machine serves it.
+
+### Web telemetry views (Candidate, after the current architecture work)
+
+The owner, 2026-12-26 12:31 PM (relayed from the main channel): "For future
+phases let's add additional telemetry views to be available on the web. We
+will have to be careful to not negatively impact imaging or my home network
+so let me know what the risks are", and at 12:33 PM, after seeing the risks,
+"Add to the backlog". Proposed, not queued: it waits on backlog items 1.10
+and 1.11, so the web code lands in its own files rather than in `RunApp`.
+
+| Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
+|---|---|---|---|---|---|---|---|---|
+| 2.23 | Candidate | **Telemetry views on the web**: StarMachine pushes small summarized telemetry to Elminster, which hosts the web views and the history queries; LAN only, and remote viewing only through the live view's relay ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md)) | **Candidate**; the owner, 2026-12-26 | P2 *(proposed)* | 1.10 and 1.11; the live view's publish token (PO-27) | — | bench, emu, rig | M |
+
+**The design, as the main channel set it out with the owner:**
+
+- **StarMachine publishes, Elminster serves.** StarMachine pushes small,
+  summarized telemetry updates to Elminster on the LAN. Elminster hosts the
+  web views and answers history queries, so no browser ever talks to
+  StarMachine for them.
+- **Live views read memory, not the database.** The live numbers come from
+  an in-memory buffer. Nothing queries `telemetry.db` while a recording
+  runs, because a 4K capture already outran the S: cache on 2026-12-20.
+- **History reads never block the writer.** History comes from a read-only
+  WAL connection or from a copy of the database, never from a connection
+  that can take the writer's lock.
+- **Its own part of the split.** The web code sits in its own files from
+  the 1.10 and 1.11 split, so it can be throttled or switched off without
+  touching capture.
+- **Summarized and rate-capped.** Telemetry goes out summarized, at a capped
+  rate. The preview image is a separate stream and opt-in.
+- **LAN only, the live view's way.** It binds to the LAN only and
+  authenticates with a publish token kept like the live view's (PO-27). No
+  port forwarding. Any viewing from outside goes through the planned relay.
+- **No site coordinates**, ever, on any view, the live view's rule (its
+  section 8).
+- **An imaging-mode switch** pauses non-essential web traffic while
+  recording.
+- **Two roles, imaging and hosting and processing** (the owner,
+  2026-12-26, relayed from the main channel: "Concept is imaging machine.
+  Hosting/peocessing machine. A single machine can play one or both roles.
+  This will help so later we can build a Linux imaging machine that uses
+  RadukCapture native", after "Today we push with the two machine setup
+  because im the only user. I want preferences set so that we can
+  eventually change things"). Any machine can hold either role or both. A
+  ROLES setting in PREFS picks this machine's roles and names the machine
+  holding the other, so no host is hard-coded. Built for StarMachine
+  imaging and Elminster hosting first. One machine holding both keeps the
+  isolation another way: the hosting runs as a separate process at lower
+  priority, capture and `telemetry.db` sit on different drives, and the
+  imaging-mode switch stays. The nearer next step, after the two-machine
+  build, is one more capable Windows PC replacing StarMachine and holding
+  both roles (the owner: "It's more likely I'll have a more robust windows
+  PC replace Star machine that can handle all roles"). A mini computer and
+  a native Linux imaging machine are years out; the Linux one depends on Windows code
+  staying behind the layer boundaries (1.9, and the 1.10 and 1.11 split)
+  and would amend the PRD's NF-7. The live view spec's section 4.7 has the
+  detail.
+
+**The risks it answers** *(the main channel's, as relayed)*: capture
+frames lost to database or disk contention (the in-memory buffer and the
+read-only history path); the home network loaded during gaming, video and
+work calls (summaries, rate caps, the preview opt-in, the imaging-mode
+switch); a new way in from the network (LAN only, the token, no port
+forwarding, the relay for remote access); and the site's position leaking
+(the live view's privacy rule).
+
+**Acceptance criteria (2.23)** *(proposed)*: 146.4's throughput test and
+the drop ledger with the web views open on Elminster show no unexplained
+drop against the same run with them closed; a test shows no `telemetry.db`
+query while recording; StarMachine opens no listening port for it; the
+imaging-mode switch stops the non-essential traffic within one update;
+no view shows a site coordinate. With both roles on one
+machine, the same throughput test passes with the hosting process running
+beside capture, and that process runs below the capture process's priority with
+`telemetry.db` on a different drive from the recordings. Where each
+role runs comes from the PREFS ROLES setting; a test fails if any code
+names a host itself.
+
+### Premium hosting (Candidate, far future)
+
+The owner, 2026-12-26 (relayed from the main channel): "And one machine mode
+I can test with Star Machine. And one machine mode is easier to enlist
+others to test. And one machine mode makes "sign up for Premium" which could
+be a service that I offer through RadukCapture that lets you host viewing
+sessions, and even gives you a gallery", then "Add it to the roadmap".
+
+| Rank | ID | Item | Roadmap | Pri | Depends on | Gate | Venue | Size |
+|---|---|---|---|---|---|---|---|---|
+| — | Candidate | **Premium**: an optional service from the owner that hosts viewing sessions and a gallery for other RadukCapture users, layered on the self-hosted setup | **Candidate, far future**; the owner, 2026-12-26 | **Lowest on the roadmap** | 2.23 and the live view phases (self-hosting first, with one machine and with two) | **People outside actually using RadukCapture** | — | L |
+
+- **Lowest priority, gated by real users.** The owner, the same minute:
+  "Lowest priority gated by people actually using my software". Nothing
+  here is planned until people other than the owner use RadukCapture.
+- **Domains.** The owner, 2026-12-26: "Right, so for now the prefernces
+  allow you to only configure via your own web domain. Future we will add
+  premium that will let you use my domain (and we willl have workflows
+  setup to automate all of it )". Until Premium, the hosting settings in
+  PREFS accept only the user's own domain and relay. Premium adds the
+  option to use the owner's domain, with automated setup.
+- **Order.** Self-hosting comes first: one machine holding both roles, and
+  two machines (live view spec 4.7). Premium comes after, as an optional
+  relay and gallery on top, so a free user never depends on the owner's
+  servers.
+- **One machine first helps here.** One-machine mode can be tested on
+  StarMachine now, and it is the easier setup for outside testers.
+- **What Premium brings that self-hosting does not** *(inferred)*: accounts
+  and payments; storage and bandwidth cost per user; uptime and support for
+  other people's nights; and protecting other users' site coordinates and
+  images with the same care as the owner's (live view spec section 8).
+- **Licence: settled.** The repository is under the PolyForm
+  Noncommercial License 1.0.0, and the README says code contributions are
+  not accepted. The owner, 2026-12-26: "I have no intention of accepting
+  outside code except other AI helpers like you. Any outside human help
+  will be testers". So code comes only from the owner and the AI helpers
+  working for him, outside people help only as testers, and no contributor
+  agreement is needed for him, as the licensor, to offer a paid service. If
+  a tester ever sends a patch, it is declined or the change is written
+  fresh, never merged as sent *(proposed)*.
+- **Only the owner sells it.** The owner, 2026-12-26: "I don't want anyone
+  else to be able to sell this service using my software". The PolyForm
+  Noncommercial licence stays, and it is what does this: it permits only
+  noncommercial purposes (its "Noncommercial Purposes" section), so no one
+  else may sell a hosted service built on RadukCapture's code. The relay
+  and the site live in this repository under the same licence when they
+  are built. What the licence does not cover *(inferred; not legal
+  advice)*: someone running a free, noncommercial service on it, which the
+  licence permits; a rewrite that copies none of the code; and the
+  RadukCapture name, which the licence text does not address and which
+  only trademark law would protect.
+- **Open before it is planned:**
+  - **PRD D3.** "Adoption is not a goal." A service offered to other users
+    is the first item that serves users other than the owner, so D3 would
+    need the owner's word when Premium is planned.
 
 ---
 

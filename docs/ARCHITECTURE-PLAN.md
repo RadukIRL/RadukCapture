@@ -304,6 +304,32 @@ A presenter action that would move hardware (a tour slew, PO-11) does not
 move it: it asks the operator, and the operator's confirm goes through the
 same controller and the same READY gate as any other slew.
 
+### 4.4 The north star and the two roles
+
+The PRD now records the owner's north star ([PRD 2.1](PRD.md#21-the-north-star)):
+a small Linux mini PC as the imaging machine, controlled from whatever client
+he picks (phone, iPad, Mac or PC). The live view spec splits the work into
+two roles that one machine or two can hold, **imaging** and **hosting and
+processing** ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md) 4.7; backlog 2.23).
+The owner puts the Linux machine years out; the nearer path is a more
+capable Windows PC replacing StarMachine and holding both roles, after
+today's two-machine setup.
+
+This plan builds neither a Linux port nor headless control. What it already
+does keeps both possible, and new work should not undo it:
+
+- **The layer rule** (4.1) and its check (A0.4, backlog 1.9) keep Win32 and
+  Direct2D in `gui/`, sockets and WinHTTP in `net/`, and vendor SDKs in the
+  device backends (CE-11). Everything below them is the part a second
+  platform would reuse.
+- **The command table** (A1.c) is the one path for remote commands, so a
+  client on any device drives the same handlers as the app's own controls.
+- **Stage 1's split** (backlog 1.10 and 1.11) turns `RunApp`'s wiring into
+  files a second composition root could replace.
+
+NF-7 (Windows-native) is in tension with the north star but holds for the
+foreseeable future; the PRD's OD-9 records how they meet.
+
 ---
 
 ## 5. The seams to cut
