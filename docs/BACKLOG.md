@@ -156,9 +156,9 @@ added only where nothing fits, and are marked **new**.
 | Order | What | Items |
 |---|---|---|
 | 1 | **Owed test debt** | **0.7 (new)**: scenario parity on StarMachine for 1.10 and 1.11; the `focuser_safety` race check ("moves sent, some dropped" read 0 dropped on the owner's run); the self-test's park wording |
-| 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report |
+| 2 | **Capture and recovery proven on the rig** | 0.4 (FD-2) and 0.6 (FD-1), plus **0.8 (new)**: full-sensor throughput (146.2), long runs, disk saturation, power loss, a crash mid-recording and a USB pull, from phase 157's fault table, with the results in [`QUALIFICATION.md`](QUALIFICATION.md) as the reliability report; **0.9 (new)**: a jolt that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery |
 | 3 | **Mars readiness** | **1.19 (new)**: a Mars target profile (221.0's `TargetProfile.h`), small-ROI high-rate capture, and tracking and autofocus tuned for a disc about 14 arcseconds across |
-| 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night |
+| 4 | **Autofocus by confidence, and night metrics** | 1.1 and 1.3 (PL-3) gain the confidence steps below; **1.20 (new)**: tracking and autofocus metrics every clear night; **1.14e (new)**: each aircraft in the flight log, so a lock loss can be matched to one |
 | 5 | **Architecture as queued** | 1.10 to 1.12, then reconcile the architecture plan's module map (its 4.1) with what the split produced, adding Hosting and network, Telemetry and data, a Platform layer (for a later Linux build), and Settings and roles under Core *(a docs change to the plan when 1.12 lands)* |
 | 6 | **Timestamps against an independent clock** | **1.21 (new)**: PL-1's exposure-midpoint stamps measured against an outside clock, as phase 191 plans with a GPS pulse |
 | 7 | **One generated status source for the docs** | **1.22 (new)**: FD-7 carried to every doc that states status, generated from one source as the feature table already is (180, `tools/feature_table.py`) |
@@ -174,6 +174,38 @@ threshold, so a change smaller than the noise is not called better.
 long the ROI held the planet, each lock loss and reacquire, and focus
 repeatability and the gain each autofocus gave, into `telemetry.db`, so the
 February nights can be compared with December's.
+
+**The jolt recovery (0.9)** *(proposed)*. The case, from the owner's log of
+2026-12-27 (`D:\RadukCapture\logs\known_good_20261227_0243.txt` on
+StarMachine): at 02:08:55 a sudden shake took the camera's measured motion
+from 2.1 to 27.6 arcseconds a second within half a second, and sharpness from
+74% to 0.74%, with the mount moving at its normal rate. It knocked Jupiter out
+of the 480x360 box during Autorun's 15-second gap between runs. The lock took
+about 9 minutes to come back (02:17:53), and one run was cut short at 101
+seconds. The cause is *likely* a passing helicopter, *not confirmed* (1.14e is
+what would confirm one next time). Today a chase waits for LOCATE and LOCATE
+searches up to `ChaseMaxDeg` with a settle at every point (208.0). The item:
+tell a jolt (motion and sharpness jumping together while the mount's own rate
+is normal) from a slow drift or a runaway; when PLANET LOCK or Autorun loses
+the planet that way, search the nearest few frame-widths round the last seen
+position at once, unattended and without waiting for LOCATE, and fall back to
+the existing chase only if that fails. Done when a bench test replays this
+log's motion and sharpness and calls it a jolt (and calls a drift and a
+runaway not one), an emulator scenario knocks the planet out mid-Autorun and
+the lock is back within 60 seconds *(proposed)* with the cut run logged as
+such, and a clear-night item files a real jolt recovered.
+
+**The flight log (1.14e)** *(proposed)*. On the same night the adsb.fi log
+recorded only how many aircraft were up, so the shake could not be tied to
+one. The feed already carries each aircraft's callsign and type code
+(`Aircraft` in `src/net/FlightFeed.h`), but not its emitter category. The
+item: parse the category (rotorcraft against fixed wing) and log each
+aircraft near the line of sight with its callsign, type, category, and its
+bearing and elevation from the site against the telescope's, with the
+separation, at each poll; a lock loss or transit then names the nearest
+aircraft. Done when a bench test parses the category from a recorded reply
+and works out the separation, and the log of a clear night shows one aircraft
+by name beside a lock loss or transit, or shows none near.
 
 **Gated on people outside actually using RadukCapture** (not before):
 
@@ -192,6 +224,7 @@ helpers working for him, and outside people help as testers (the owner,
 |---|---|---|---|---|---|---|---|---|
 | 0.7 | — | Owed test debt: 1.10 and 1.11 scenario parity on StarMachine; `focuser_safety`'s race check; the self-test's park wording | the owner's order, 2026-12-26 | P0 | 1.10 and 1.11 merged | — | rig, emu | S |
 | 0.8 | FD-1, FD-2 | Capture and recovery proven on the rig: full-sensor throughput, long runs, disk saturation, power loss, crash mid-recording, USB pull; reported in `QUALIFICATION.md` | 146.2, 157 | P0 | — | — | rig | M |
+| 0.9 | PL-2, FD-2 | Jolt recovery: a sudden shake that knocks the planet out of the frame is caught at once and searched for nearby, before the slow recovery (the owner's log of 2026-12-27, 02:08:55) | 208.0 (CHASE); the owner, 2026-12-27 | P0 before February 11, 2027 *(proposed)* | — | AZ | bench, emu, sky | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | **Candidate**; the owner's order, 2026-12-26 | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
@@ -278,6 +311,7 @@ helps 3.5 rather than competing with it (architecture plan, section 8).
 | 1.14b | — | The USB panel names what is plugged in: one line per device (a combined keyboard and mouse receiver, the mouse named), the PC's built-in Bluetooth not shown as plugged in, and no "Stand-ins only" over a real scan in the emulator | the owner's REPORT 2026-12-25 19:40 | P1 | 1.14a | — | bench, emu | S |
 | 1.14c | — | The sky map's NEXT LAUNCH box and the observing-site box moved off the sky disc, so the disc, its compass labels and altitude rings are never covered (1080p, 4K, night vision) | the owner, 2026-12-25 | P1 | 1.14b | — | emu | S |
 | 1.14d | — | The README and every wiki page brought up to date with `master`, then the wiki published (no site coordinates in any screenshot) | the owner, 2026-12-25 | P1 | 1.14c | — | bench | M |
+| 1.14e | NE-5 | The flight log names each aircraft: callsign, type, category (rotorcraft or fixed wing), and bearing and elevation against the line of sight, not only the count | 204.3; the owner, 2026-12-27 | P1 | 1.14 | — | bench, sky | S |
 | 1.15 | PL-10 | Lunar explorer: tonight's suggestion and the journal; the sky map and the Moon map tied together | 162f, 162g | P1 | — | — | emu, sky | M |
 | 1.16 | A1.t | Frame taps replace the sink lambda | Architecture stage 1 | P1 | A0.3, AD-1 | — | rig | S |
 | 1.17 | A1.k | The tick list replaces the render-loop lambda | Architecture stage 1 | P1 | 1.10, AD-1 | — | emu | S |
