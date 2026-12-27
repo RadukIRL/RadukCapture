@@ -217,29 +217,32 @@ comes with a slow altitude rate (under about 5 "/s) and a high altitude
 
 **Mechanism (Inferred):** near vertical the tube's imbalance barely loads
 the altitude gears, so at a slow rate they float in their slack, as in 1.3;
-near the horizon the opposite limit applies, too little lift for a
-front-heavy tube (1.4). Neither is proven by the logs.
+near the horizon the opposite limit applies, too little lift for the
+load (1.4, with the balance now fixed as below). Neither is proven by the logs.
 
-**Setup that night (Owner):** at setup on 2026-12-26 the mount could not
-lift the nose with the dew heater ring forward, so the owner slid the ring
-back, and it stayed there all night. The fore-aft balance with the full
-imaging load (camera, EAF, dew ring) was not measured.
+**Balance (Owner):** fixed, middle to back heavy, by necessity. At setup
+on 2026-12-26 the mount could not lift the nose with the dew heater
+equipment forward, so it went back and stayed there all night. The owner,
+2026-12-27: "We don't need a balance test; I don't have any other option
+besides what is setup now. If I move the dew controller forward on the
+mount then the motor will not have the strength for moving it. So we have
+to live with it being middle to back heavy." Balance is therefore not a
+variable in the tests below.
 
 The factors that fit either are the load on the altitude axis near the
-mount's limit, the balance (1.4), and the altitude clutch's tension
-(Inferred). It differs from 1.3, where the gears float in their slack as
+mount's limit and the altitude clutch's tension, with the balance fixed as
+above (Inferred). It differs from 1.3, where the gears float in their slack as
 the rate passes zero: here the error ran several times faster than the
 motor was driving, which slack alone cannot do (Inferred).
 
 **Workaround:** none in the guiding code yet, and none is planned until a
 second night's data confirms the cause. Recording on the full sensor lets
 CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
-lines log each let-go with the heater controller's mounting, which a second
-night needs beside the balance and the clutch tension. The owner's check
-(backlog 0.10): measure the fore-aft balance in daylight with the full
-imaging load, then compare a slightly tail-heavy setup at the next meridian
-crossing, tracking slowly through 60 to 70° altitude, with the clutch
-tension noted and Saturn that night as the good-tracking reference. Backlog 0.11 would
+lines log each let-go with the heater controller's mounting. The next
+meridian test (backlog 0.10), and only this: a baseline track through 60
+to 70° altitude as set up, then a reseat slew, then a GoTo that finishes
+with a downward approach, with Saturn that night as the good-tracking
+reference. Backlog 0.11 would
 detect the zone (a slow altitude rate high in the sky) and show an "Altitude gear settling" state, off by default
 and with no change to the guiding loop, once a second night confirms its
 thresholds.
