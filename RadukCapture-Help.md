@@ -3448,6 +3448,32 @@ predictions within 1.2 degrees 30 days out, 1.7 at 90, 2.7 at 150 and 3.1 at
 your WinJUPOS `.mea` files; they are read by the same parser on each start and
 join the table as source `own`.
 
+*From your own stacks (phase 215.1).* The app can measure the spot on your
+AutoStakkert stacks itself, with no WinJUPOS step:
+
+```
+RadukCapture.exe --tool grs_measure "<captures folder>" --write
+```
+
+It finds each Jupiter recording's stack (`<recording>_AS\AS_Pnn\`, the one
+nearest 25%, sharpened copies left out), takes the moment from the UT stamp at
+the front of the recording's name, fits the disc (limb, and the polar axis from
+the belts), finds the spot as the reddest oval in the South Tropical band within
+60 degrees of the central meridian, and gives its System II longitude next to
+what the published fit says for that moment. `--write` keeps the measurements
+in `grs_own_images.csv` beside the table (source `image`, a stack measured again
+replaces its row), and the Red Spot fit uses them from its next load. Without
+`--write` nothing is kept.
+
+One image cannot show whether it is mirrored, and mirrored or not gives two
+longitudes, apart by twice the spot's distance from the meridian. Stacks within
+3 hours are one session, and a session of two or more stacks 4 minutes or more
+apart settles it (the right reading holds still, the wrong one moves 1.2
+degrees a minute). Otherwise `--mirrored yes|no` (or `GrsImageMirrored` in
+`rig.ini`), then the terminator on a gibbous disc, then the published fit
+(the nearer reading, when the other is more than 6 degrees off) decide; a
+stack none of them settles is shown and not kept.
+
 *Without a table* (before the first fetch, or with a table too thin to fit),
 the figure comes from rig.ini as before:
 - `GrsLonSys2`: the longitude, degrees, System II;
@@ -5603,6 +5629,7 @@ written as found.
 | `AutofocusChannel` | What the fine pass scores: `luminance` (default, all four sites of each Bayer cell) or `green` (the two green sites). Low in the sky, atmospheric dispersion draws red and blue apart and no focuser position sharpens all three; green alone avoids that. Not yet compared on the sky. A mono camera always uses luminance. |
 | `GrsLonSys2` / `GrsEpoch` / `GrsDriftDegPerMonth` | The Red Spot's System II longitude, the date it was measured, and its drift a month: the fallback until the measurement table (JUPOS, phase 225) gives a fit. See [Jupiter's Red Spot](#jupiters-red-spot-moons-and-shadows-j-phases-137-and-144). |
 | `GrsOwnMeaFolder` | A folder of your own WinJUPOS `.mea` measurement files, read into the Red Spot table as source `own` (phase 225). Empty: none. |
+| `GrsImageMirrored` | Whether your stacks are mirrored, for `--tool grs_measure` (phase 215.1): `no`, `yes`, or empty (default: not known; a run of stacks 4 minutes apart settles it). |
 | `AutorunPrimeDeferMin` | On Jupiter, how long `[RUNS]` puts a due focus sweep off for the Red Spot or a moon. Default 30; `0` never. |
 | `RunsFocusMaxDrift` | How far, in focuser steps, a `[RUNS]` refocus may end from the baseline set when RUNS was pressed before the focuser is sent back to the baseline. Default 2000. |
 | `GoToRunsShown` | 1 shows GOTO + RUNS on the GoTo tab. Default 0 (hidden) since 2026-12-06: it needs alignment, and RUN on the OUTPUT tab does not. |
