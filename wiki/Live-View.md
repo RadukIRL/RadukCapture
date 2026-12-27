@@ -28,6 +28,18 @@ star party you can hand people the address.
   are watching, while the relay is taking pictures; a grey light and
   `no active live session on RadukCapture.com` when it is not (off, or the
   relay refusing or not answering).
+- **Who watched.** The relay counts each night's visits, distinct visitors
+  and the most watching at once, with the time, and tells the app with every
+  picture. The app writes a line to the night's log every minute while the
+  live view is on (`[LIVE] viewers 3; this session's peak 5 at 21:14;
+  tonight on the relay 12 visits, 9 visitors, peak 5`) and sums the session
+  up when it turns off (`[LIVE] session viewers: ...`). A night starts with
+  the first picture after ten minutes without one. The relay's
+  `/status.json` shows tonight's numbers and the totals since it started;
+  Cloud Run stops an idle relay, so the night's log and the relay's log
+  lines (`viewer joined`, `night ended`) are the lasting record. Viewers'
+  addresses are never kept or logged, only a salted hash to tell visitors
+  apart.
 - **The status strip's SHARING field** shows the viewer count, or why the
   relay is refusing (`TOKEN REFUSED`, `TOO LARGE`, `NO ANSWER`), and the log
   says more.

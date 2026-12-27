@@ -34,6 +34,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -150,6 +152,72 @@ inline LiveBadge MakeLiveBadge(bool active, int lastStatus, uint64_t sent, int v
     return b;
 }
 
+// Who watched (the owner, 2026-12-27: "Add it after 507"). The relay
+// answers each picture with the number watching now (X-Viewers) and
+// tonight's visits, distinct visitors and peak (X-Viewer-Visits,
+// -Visitors, -Peak), -1 where an older relay sends none. The app logs
+// them once a minute and sums the session up when live view turns off.
+struct RelayCounts {
+    int viewers  = -1;
+    int visits   = -1;
+    int visitors = -1;
+    int peak     = -1;
+};
+
+// The session's own record, from the counts seen while live view was on:
+// the most watching at once and when (local time), and the relay's
+// latest night totals.
+struct ViewerTally {
+    int     peak      = 0;
+    int64_t peakAt    = 0;      // time_t of the first time it reached the peak; 0 = never
+    int     visits    = -1;     // the relay's, tonight
+    int     visitors  = -1;
+    int     relayPeak = -1;
+
+    void Observe(const RelayCounts& c, int64_t now) {
+        if (c.viewers > peak) { peak = c.viewers; peakAt = now; }
+        if (c.visits >= 0)   visits = c.visits;
+        if (c.visitors >= 0) visitors = c.visitors;
+        if (c.peak >= 0)     relayPeak = c.peak;
+    }
+};
+
+inline std::string ClockText(int64_t t) {
+    if (t <= 0) return "-";
+    std::time_t tt = (std::time_t)t;
+    std::tm lt{};
+#ifdef _WIN32
+    localtime_s(&lt, &tt);
+#else
+    localtime_r(&tt, &lt);
+#endif
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%02d:%02d", lt.tm_hour, lt.tm_min);
+    return buf;
+}
+
+// The once-a-minute log line.
+inline std::string ViewerMinuteLine(const RelayCounts& now, const ViewerTally& t) {
+    std::string s = "[LIVE] viewers " + (now.viewers < 0 ? std::string("?") : std::to_string(now.viewers));
+    s += "; this session's peak " + std::to_string(t.peak);
+    if (t.peakAt) s += " at " + ClockText(t.peakAt);
+    if (t.visits >= 0) s += "; tonight on the relay " + std::to_string(t.visits) + " visits, " +
+                            std::to_string(t.visitors < 0 ? 0 : t.visitors) + " visitors, peak " +
+                            std::to_string(t.relayPeak < 0 ? 0 : t.relayPeak);
+    return s + "\n";
+}
+
+// The line written when live view turns off.
+inline std::string ViewerSummaryLine(const ViewerTally& t) {
+    std::string s = "[LIVE] session viewers: peak " + std::to_string(t.peak);
+    if (t.peakAt) s += " at " + ClockText(t.peakAt);
+    if (t.visits >= 0) s += "; tonight on the relay " + std::to_string(t.visits) + " visits, " +
+                            std::to_string(t.visitors < 0 ? 0 : t.visitors) + " visitors, peak " +
+                            std::to_string(t.relayPeak < 0 ? 0 : t.relayPeak);
+    else s += "; the relay sent no totals (redeploy it for visits and visitors)";
+    return s + "\n";
+}
+
 // When to send. Times in ms on any steady clock.
 struct LivePacer {
     int64_t  minIntervalMs = 1000;            // one picture a second
@@ -191,8 +259,8 @@ struct LivePacer {
 class LivePublisher {
 public:
     // Sends one JPEG; returns the HTTP status (0 when nothing answered)
-    // and sets `viewers` from the reply's X-Viewers, or -1.
-    using Transport = std::function<int(const std::vector<uint8_t>& jpeg, int& viewers)>;
+    // and sets the counts from the reply's X-Viewers* headers, or -1.
+    using Transport = std::function<int(const std::vector<uint8_t>& jpeg, RelayCounts& counts)>;
     // Sends one telemetry JSON (2026-12-27); returns the HTTP status.
     using TelemetryTransport = std::function<int(const std::string& json)>;
 
@@ -213,6 +281,8 @@ public:
             m_pendingTel.clear();
             m_pacer = LivePacer{};
         }
+        // A new session hears its own numbers, not the last one's.
+        m_viewers.store(-1); m_visits.store(-1); m_visitors.store(-1); m_relayPeak.store(-1);
         m_active.store(true);
         m_thread = std::thread(&LivePublisher::Run, this);
     }
@@ -271,6 +341,13 @@ public:
     uint64_t Refused() const { return m_refused.load(); }   // metadata found: never sent
     int      LastStatus() const { return m_lastStatus.load(); }
     int      Viewers()    const { return m_viewers.load(); }
+    // The newest counts the relay sent back (-1 where it sent none).
+    RelayCounts Counts() const {
+        RelayCounts c;
+        c.viewers = m_viewers.load(); c.visits = m_visits.load();
+        c.visitors = m_visitors.load(); c.peak = m_relayPeak.load();
+        return c;
+    }
     uint64_t TelemetrySent()    const { return m_telSent.load(); }
     uint64_t TelemetryFailed()  const { return m_telFailed.load(); }
     uint64_t TelemetryDropped() const { return m_telDropped.load(); }
@@ -329,12 +406,15 @@ private:
                 if (!m_pacer.Fits(now, jpeg.size())) { m_skipped.fetch_add(1); continue; }
                 m_pacer.Sent(now, jpeg.size());
             }
-            int viewers = -1;
-            const int status = m_transport ? m_transport(jpeg, viewers) : 0;
+            RelayCounts counts;
+            const int status = m_transport ? m_transport(jpeg, counts) : 0;
             m_lastStatus.store(status);
             if (status >= 200 && status < 300) {
                 m_sent.fetch_add(1);
-                if (viewers >= 0) m_viewers.store(viewers);
+                if (counts.viewers >= 0)  m_viewers.store(counts.viewers);
+                if (counts.visits >= 0)   m_visits.store(counts.visits);
+                if (counts.visitors >= 0) m_visitors.store(counts.visitors);
+                if (counts.peak >= 0)     m_relayPeak.store(counts.peak);
             } else {
                 m_failed.fetch_add(1);
             }
@@ -368,6 +448,7 @@ private:
     std::atomic<uint64_t>   m_sent{0}, m_skipped{0}, m_failed{0}, m_refused{0};
     std::atomic<int>        m_lastStatus{0};
     std::atomic<int>        m_viewers{-1};
+    std::atomic<int>        m_visits{-1}, m_visitors{-1}, m_relayPeak{-1};
 };
 
 } // namespace raduk::net

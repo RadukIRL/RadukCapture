@@ -3,7 +3,7 @@
 // LiveRelayTransport.h -- WinHTTP POST for LivePublisher (LV1)
 //
 // One HTTPS POST /publish per picture: Bearer token, image/jpeg. Reads
-// back the status code and X-Viewers, nothing else. https only. Short
+// back the status code and the X-Viewers numbers, nothing else. https only. Short
 // timeouts, so the kill switch never waits long on a dead line. The
 // token is read from Windows Credential Manager by ReadLiveToken() and
 // held only in this object; it is never logged.
@@ -86,14 +86,14 @@ public:
     ~LiveRelayTransport() { Close(); }
 
     // LivePublisher::Transport.
-    int Post(const std::vector<uint8_t>& jpeg, int& viewers) {
-        return Send(m_path, L"image/jpeg", jpeg.data(), jpeg.size(), viewers);
+    int Post(const std::vector<uint8_t>& jpeg, RelayCounts& counts) {
+        return Send(m_path, L"image/jpeg", jpeg.data(), jpeg.size(), counts);
     }
 
     // LivePublisher::TelemetryTransport: one small JSON to /telemetry.
     int PostTelemetry(const std::string& json) {
-        int viewers = -1;
-        return Send(m_telPath, L"application/json", json.data(), json.size(), viewers);
+        RelayCounts counts;
+        return Send(m_telPath, L"application/json", json.data(), json.size(), counts);
     }
 
     // The WinHTTP error behind the last "no answer" (status 0).
@@ -101,8 +101,8 @@ public:
 
 private:
     int Send(const std::wstring& urlPath, const wchar_t* contentType,
-             const void* body, size_t size, int& viewers) {
-        viewers = -1;
+             const void* body, size_t size, RelayCounts& counts) {
+        counts = RelayCounts{};
         if (!m_connect) return 0;
         const std::wstring headers = m_auth + L"\r\nContent-Type: " + contentType;
         HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", urlPath.c_str(), nullptr,
@@ -117,11 +117,20 @@ private:
             if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                     WINHTTP_HEADER_NAME_BY_INDEX, &code, &len, WINHTTP_NO_HEADER_INDEX))
                 status = (int)code;
-            wchar_t buf[16] = {};
-            DWORD blen = sizeof(buf);
-            if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CUSTOM, L"X-Viewers", buf, &blen,
-                                    WINHTTP_NO_HEADER_INDEX))
-                viewers = _wtoi(buf);
+            // The relay's viewer numbers; an older relay sends only X-Viewers.
+            auto header = [&](const wchar_t* name) -> int {
+                wchar_t buf[16] = {};
+                DWORD blen = sizeof(buf);
+                if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_CUSTOM, name, buf, &blen,
+                                         WINHTTP_NO_HEADER_INDEX))
+                    return -1;
+                const int v = _wtoi(buf);
+                return v < 0 ? -1 : v;
+            };
+            counts.viewers  = header(L"X-Viewers");
+            counts.visits   = header(L"X-Viewer-Visits");
+            counts.visitors = header(L"X-Viewer-Visitors");
+            counts.peak     = header(L"X-Viewer-Peak");
             // Drain whatever body there is (204 has none); never parsed.
             DWORD avail = 0;
             while (WinHttpQueryDataAvailable(req, &avail) && avail) {

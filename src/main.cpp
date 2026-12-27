@@ -5653,6 +5653,8 @@ static int RunApp(bool useEmulator) {
     long long                      liveDropBase = 0;
     uint64_t                       liveFailSeen = 0;      // failures already told
     auto                           liveCountersAt = std::chrono::steady_clock::now();
+    raduk::net::ViewerTally        liveViewers;              // who watched this session
+    auto                           liveViewersAt = std::chrono::steady_clock::now();
     int                            liveStatusTold = -1;   // the status last told
     auto                           liveTelAt = std::chrono::steady_clock::now();   // the last deck reading
     // The deck's feed (core/DeckJson.h): what the relay is known to hold
@@ -5681,6 +5683,9 @@ static int RunApp(bool useEmulator) {
             (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
             livePublisher.LastStatus(), livePublisher.Viewers(),
             (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed());
+        // Who watched this session (the owner, 2026-12-27).
+        liveViewers.Observe(livePublisher.Counts(), (int64_t)std::time(nullptr));
+        Log("%s", raduk::net::ViewerSummaryLine(liveViewers).c_str());
     };
     window.SetLiveViewHandler([&]() {
         if (livePublisher.Active()) {
@@ -5710,8 +5715,10 @@ static int RunApp(bool useEmulator) {
         liveTelAt = std::chrono::steady_clock::now() - std::chrono::seconds(10);   // the first reading at once
         liveFeedSent = {};          // the first reading is the whole night
         liveFeedInFlight = false;
-        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
-            return liveTransport.Post(j, v);
+        liveViewers = {};
+        liveViewersAt = std::chrono::steady_clock::now();
+        livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, raduk::net::RelayCounts& c) {
+            return liveTransport.Post(j, c);
         }, [&liveTransport](const std::string& json) {
             return liveTransport.PostTelemetry(json);
         });
@@ -15087,6 +15094,17 @@ static int RunApp(bool useEmulator) {
                                         L". It keeps trying; Ctrl+Shift+L turns it off.");
                 liveStatusTold = status;
                 liveFailSeen = failed;
+            }
+            // Who is watching, from the relay's answers: the peak and when as
+            // they happen, and a line in the night's log every minute
+            // (the owner, 2026-12-27: "Add it after 507").
+            {
+                const raduk::net::RelayCounts vc = livePublisher.Counts();
+                liveViewers.Observe(vc, (int64_t)std::time(nullptr));
+                if (std::chrono::steady_clock::now() - liveViewersAt >= std::chrono::minutes(1)) {
+                    liveViewersAt = std::chrono::steady_clock::now();
+                    Log("%s", raduk::net::ViewerMinuteLine(vc, liveViewers).c_str());
+                }
             }
             // The counters every 5 minutes while it runs, for the night's log.
             if (std::chrono::steady_clock::now() - liveCountersAt >= std::chrono::minutes(5)) {

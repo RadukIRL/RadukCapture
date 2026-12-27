@@ -140,9 +140,9 @@ int main() {
         std::mutex mu;
         std::vector<std::vector<uint8_t>> got;
         std::atomic<int> status{204};
-        auto fake = [&](const std::vector<uint8_t>& j, int& viewers) {
+        auto fake = [&](const std::vector<uint8_t>& j, RelayCounts& c) {
             { std::lock_guard<std::mutex> lk(mu); got.push_back(j); }
-            viewers = 7;
+            c.viewers = 7; c.visits = 12; c.visitors = 9; c.peak = 8;
             return status.load();
         };
 
@@ -160,6 +160,11 @@ int main() {
         for (int i = 0; i < 50 && lp.Sent() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         Check(lp.Sent() == 1 && lp.Viewers() == 7, "a picture goes out, and the viewer count comes back",
               std::to_string(lp.Sent()) + " sent, viewers " + std::to_string(lp.Viewers()));
+        {
+            const RelayCounts c = lp.Counts();
+            Check(c.visits == 12 && c.visitors == 9 && c.peak == 8, "and tonight's visits, visitors and peak",
+                  std::to_string(c.visits) + " " + std::to_string(c.visitors) + " " + std::to_string(c.peak));
+        }
 
         // Ten pictures inside one interval: only the newest goes.
         for (uint8_t t = 10; t < 20; t++) lp.Offer(Jpeg(t));
@@ -239,7 +244,7 @@ int main() {
         std::mutex mu;
         std::vector<std::string> tel;
         std::atomic<int> picStatus{204}, telStatus{204};
-        auto pic = [&](const std::vector<uint8_t>&, int& v) { v = 1; return picStatus.load(); };
+        auto pic = [&](const std::vector<uint8_t>&, RelayCounts& c) { c.viewers = 1; return picStatus.load(); };
         auto tt = [&](const std::string& j) { { std::lock_guard<std::mutex> lk(mu); tel.push_back(j); } return telStatus.load(); };
 
         LivePublisher lp;
@@ -280,6 +285,41 @@ int main() {
         lp.OfferTelemetry("{\"n\":6}");
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         { std::lock_guard<std::mutex> lk(mu); Check(tel.size() == before && !lp.Active(), "after Stop no reading leaves"); }
+    }
+
+    printf("\n5. Who watched: the minute line and the session's sum\n");
+    {
+        ViewerTally t;
+        const int64_t t0 = 1798400000;   // any time; the line shows it as the local clock
+        RelayCounts a; a.viewers = 0;
+        t.Observe(a, t0);
+        Check(t.peak == 0 && t.peakAt == 0, "nobody watching: no peak yet");
+        RelayCounts b; b.viewers = 3; b.visits = 4; b.visitors = 3; b.peak = 3;
+        t.Observe(b, t0 + 60);
+        RelayCounts c; c.viewers = 2; c.visits = 5; c.visitors = 4; c.peak = 3;
+        t.Observe(c, t0 + 120);
+        RelayCounts d; d.viewers = 3; d.visits = 6; d.visitors = 4; d.peak = 3;
+        t.Observe(d, t0 + 180);
+        Check(t.peak == 3 && t.peakAt == t0 + 60, "the peak keeps the first time it was reached");
+        Check(t.visits == 6 && t.visitors == 4 && t.relayPeak == 3, "the relay's latest totals are kept");
+        const std::string at = ClockText(t0 + 60);
+        const std::string minute = ViewerMinuteLine(d, t);
+        Check(minute == "[LIVE] viewers 3; this session's peak 3 at " + at +
+                        "; tonight on the relay 6 visits, 4 visitors, peak 3\n",
+              "the minute line", minute);
+        const std::string sum = ViewerSummaryLine(t);
+        Check(sum == "[LIVE] session viewers: peak 3 at " + at +
+                     "; tonight on the relay 6 visits, 4 visitors, peak 3\n",
+              "the line when live view turns off", sum);
+        // An older relay sends only X-Viewers.
+        ViewerTally old;
+        RelayCounts o; o.viewers = 2;
+        old.Observe(o, t0);
+        const std::string oldSum = ViewerSummaryLine(old);
+        Check(oldSum.find("peak 2") != std::string::npos && oldSum.find("redeploy") != std::string::npos,
+              "an older relay: the peak, and a word that the relay needs redeploying", oldSum);
+        Check(ViewerMinuteLine(RelayCounts{}, ViewerTally{}) == "[LIVE] viewers ?; this session's peak 0\n",
+              "before any answer", ViewerMinuteLine(RelayCounts{}, ViewerTally{}));
     }
 
     printf("\n%s\n", g_fail == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
