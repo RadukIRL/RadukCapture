@@ -421,6 +421,11 @@ struct RigConfig {
     // -1 means unasked; 0 is a legal bearing (due north).
     double observerBearingDeg = -1.0;
     bool ObserverBearingSet() const { return observerBearingDeg >= 0.0; }
+    // 2026-12-27: the bearing (mount to eye, degrees true) the telemetry
+    // deck's SKY AND MOUNT scene is seen from, saved when the owner turns
+    // it with a drag. -1 means follow observerBearingDeg (the startup
+    // check's answer); a double-click on the scene goes back to that.
+    double deckSkyBearingDeg = -1.0;
     // Set by "Don't show again" on the align helper.
     bool showAlignHelper = true;
     // Phase 68: the readiness dialog appears only on a failure. This
@@ -970,6 +975,7 @@ struct RigConfig {
         wf("KeepOutStartDeg", keepOutStartDeg);
         wf("KeepOutEndDeg",   keepOutEndDeg);
         wf("ObserverBearingDeg", observerBearingDeg);
+        wf("DeckSkyBearingDeg", deckSkyBearingDeg);
         wf("ShowAlignHelper", showAlignHelper ? 1.0 : 0.0);
         wf("ShowReadinessCheck", showReadinessCheck ? 1.0 : 0.0);
         wf("NightVision", nightVision ? 1.0 : 0.0);
@@ -1061,6 +1067,7 @@ private:
         cfg.keepOutStartDeg       = rf("KeepOutStartDeg", cfg.keepOutStartDeg);
         cfg.keepOutEndDeg         = rf("KeepOutEndDeg",   cfg.keepOutEndDeg);
         cfg.observerBearingDeg    = rf("ObserverBearingDeg", cfg.observerBearingDeg);
+        cfg.deckSkyBearingDeg     = rf("DeckSkyBearingDeg", cfg.deckSkyBearingDeg);
         cfg.showAlignHelper       = rf("ShowAlignHelper", 1.0) != 0.0;
         cfg.showReadinessCheck    = rf("ShowReadinessCheck", 1.0) != 0.0;
         cfg.nightVision           = rf("NightVision", 0.0) != 0.0;

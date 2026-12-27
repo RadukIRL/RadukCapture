@@ -20,8 +20,9 @@
 //   RIBBONS    the FOCUS, TEMP and AIR lanes as lit curtains standing on a
 //              floor, one row per line, the clock along the floor, each AF
 //              run and keeper move a sheet of light through every row;
-//   SKY        the sky as a dome seen from the north (the planets are in
-//              the south from here), the tube a beam to where the mount
+//   SKY        the sky as a dome seen from where the computer stands (the
+//              startup check's answer, or where the owner turned it; north
+//              when neither), never swaying, the tube a beam to where the mount
 //              says it points, and the last half hour of where it pointed
 //              as a trail on the dome (a stick-slip or a creep shows as a
 //              kink or a drift in it);
@@ -416,7 +417,33 @@ inline V3 SkyDir(float altDeg, float azDeg) {
     return { -std::sin(z) * std::cos(a), std::sin(a), std::cos(z) * std::cos(a) };
 }
 
+// 2026-12-27, the owner, outside: "I see the directions moving when just the
+// sky should be moving. The directions should stay where I set them. They
+// should default to how the computer and mount are positioned as reported on
+// the startup check". The scene used to sway 14 degrees each way every two
+// minutes when not recording, and N E S W swung with it. Now it never sways:
+// the ground and its compass stand still, seen from one bearing, and only
+// the mount's pointing and its trail move.
+//
+// The bearing it is seen from, mount to eye, degrees true: the one the owner
+// set by turning the scene (setDeg), else the startup check's (the Quick
+// Align helper's "which way is the scope from you", stored mount to
+// observer), else north (the old view: south away, east on the left).
+// Negative means unset.
+inline double SkyStandBearing(double setDeg, double observerDeg) {
+    double b = setDeg >= 0.0 ? setDeg : observerDeg >= 0.0 ? observerDeg : 0.0;
+    b = std::fmod(b, 360.0);
+    return b < 0.0 ? b + 360.0 : b;
+}
+// The camera's yaw that puts the eye at that bearing. Orbit's eye is at
+// (sin yaw, cos yaw) and SkyDir's ground direction at (-sin az, cos az), so
+// the two run opposite ways.
+inline float SkyYawFor(double standBearingDeg) { return -(float)standBearingDeg; }
+// And back: the bearing a yaw (the scene turned by a drag) stands at, 0..360.
+inline double SkyBearingOfYaw(float yawDeg) { return SkyStandBearing(-(double)yawDeg, -1.0); }
+
 inline Out DrawSky(Canvas& c, const Data& d, double tSec, const View& v, const Style& st) {
+    (void)tSec;
     Out o;
     c.ResetCounts();
     c.Clear({ 0.030f, 0.038f, 0.060f, 1 }, { 0.010f, 0.012f, 0.018f, 1 });
@@ -424,7 +451,7 @@ inline Out DrawSky(Canvas& c, const Data& d, double tSec, const View& v, const S
     Orbit cam;
     cam.target = { 0.0f, 0.95f, -0.2f };
     cam.distance = 10.2f;
-    cam.yawDeg = (v.sway ? Sway(tSec, 120.0, 14.0f) : 0.0f) + v.yaw;
+    cam.yawDeg = v.yaw;   // never swayed (2026-12-27): the deck sets v.yaw from SkyStandBearing
     cam.pitchDeg = (std::max)(5.0f, (std::min)(85.0f, 28.0f + v.pitch));
     cam.fovDeg = 38.0f;
     c.SetMatrix(cam.ViewProj((float)c.W() / (float)c.H()));

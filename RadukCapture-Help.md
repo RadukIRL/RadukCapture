@@ -2261,11 +2261,14 @@ Five panels, in 3D:
   ribbons standing on a floor, the clock along it, each autofocus run and
   keeper move a sheet of light through every line. The panel's lines (the
   last AF, since AF, the trend) run along its title.
-- **2 Sky and mount**: the sky as a dome seen from the north, the planets'
-  side away from you; the tube a beam to where the mount says it points,
-  with its altitude, azimuth and airmass; the last half hour of where it
-  pointed as a trail on the dome, so a slip or a creep shows as a kink or a
-  drift.
+- **2 Sky and mount**: the sky as a dome seen from where the computer
+  stands (the answer to the startup check's "which way is the scope from
+  you", or north if it was never asked); the tube a beam to where the mount
+  says it points, with its altitude, azimuth and airmass; the last half hour
+  of where it pointed as a trail on the dome, so a slip or a creep shows as a
+  kink or a drift. Its compass (N, E, S, W) never sways: drag it round to
+  where you want the directions and they stay there, across restarts;
+  double-click it to go back to the startup check's view.
 - **3 Histogram**: a frame's histogram once a second for a minute, newest
   in front, on a log scale so a planet's few per cent of the frame shows.
   On a colour camera (2026-12-23) it is three see-through sheets, red,
