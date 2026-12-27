@@ -9,6 +9,9 @@
 //   POST /publish      StarMachine only: Bearer publish token, one JPEG
 //   GET  /             the viewer page (from public/, nothing else)
 //   GET  /status.json  live | captured | nothing, and the viewer count
+//   GET  /public-status.json  for the site (radukcapture.com): whether a
+//                      public live view is on now, with CORS for the
+//                      site's origins only. No key, nothing else in it.
 //   WS   /watch        newest frame, read-only; any message closes it
 //   GET  /healthz      for Cloud Run
 //
@@ -19,6 +22,9 @@
 //
 // VIEWER_KEY, when set, is required on the page, status and socket
 // (?key=...): a private test before the page is public. Unset = public.
+// SITE_ORIGINS: the pages that may read /public-status.json and open the
+// socket from another origin (comma-separated). A socket from any other
+// web page is refused; scripts and the relay's own page are not affected.
 // ============================================================
 
 const http = require('http');
@@ -40,6 +46,9 @@ function config(env = process.env) {
     minPublishMs: num(env.MIN_PUBLISH_MS, 200),
     liveForMs: num(env.LIVE_FOR_MS, 15000),
     capturedForMs: num(env.CAPTURED_FOR_MS, 10 * 60 * 1000),
+    siteOrigins: (env.SITE_ORIGINS ||
+      'https://radukcapture.com,https://www.radukcapture.com,https://radukcapture.web.app,https://radukcapture.firebaseapp.com')
+      .split(',').map((o) => o.trim()).filter(Boolean),
   };
 }
 
@@ -168,6 +177,17 @@ function createRelay(cfg = config()) {
       });
     }
 
+    if (req.method === 'GET' && url.pathname === '/public-status.json') {
+      // The site's question: is there a live view anyone may watch now?
+      // "live" only when a frame is fresh AND no viewer key is required,
+      // so a private test never shows on the public site.
+      const origin = req.headers.origin || '';
+      const extra = cfg.siteOrigins.includes(origin)
+        ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : { Vary: 'Origin' };
+      const live = stateName() === 'live' && !cfg.viewerKey;
+      return send(res, 200, JSON.stringify({ live }), 'application/json', extra);
+    }
+
     if (req.method === 'GET' && url.pathname === '/status.json') {
       if (!keyOk(url)) return send(res, 403, '{"error":"key"}');
       return send(res, 200, JSON.stringify(status()));
@@ -181,6 +201,16 @@ function createRelay(cfg = config()) {
     let url;
     try { url = new URL(req.url, 'http://relay'); } catch (e) { socket.destroy(); return; }
     if (url.pathname !== '/watch') { socket.destroy(); return; }
+    // A browser says which page opened the socket. Our own page (same
+    // host) and the site may; any other web page may not. No Origin: a
+    // script, not a browser page.
+    const origin = req.headers.origin || '';
+    const sameHost = origin && (() => { try { return new URL(origin).host === req.headers.host; } catch (e) { return false; } })();
+    if (origin && !sameHost && !cfg.siteOrigins.includes(origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!keyOk(url)) return ws.close(4403, 'key');
       const addr = clientAddress(req);

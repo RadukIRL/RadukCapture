@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RadukCapture</title>
+<meta name="description" content="RadukCapture: planetary imaging from Arizona, live when the telescope is out.">
+<style>
+  :root{color-scheme:dark}
+  html,body{margin:0;background:#05070b;color:#c9d1d9;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:1100px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:8px 0 4px;letter-spacing:1px}
+  .sub{color:#8b949e;margin:0 0 20px}
+  #live{display:none;margin:0 0 24px}
+  #livebar{display:flex;gap:10px;align-items:center;font-size:14px;margin:0 0 8px}
+  #dot{width:10px;height:10px;border-radius:50%;background:#e33;animation:p 1.6s infinite}
+  @keyframes p{50%{opacity:.35}}
+  #age{color:#8b949e}
+  #stage{background:#000;border:1px solid #1f2630;border-radius:8px;display:flex;align-items:center;justify-content:center;min-height:240px;overflow:hidden}
+  #img{max-width:100%;max-height:80vh;object-fit:contain;display:block}
+  #none{color:#8b949e;border:1px solid #1f2630;border-radius:8px;padding:28px;text-align:center;margin:0 0 24px}
+  footer{color:#6e7681;font-size:13px;margin-top:32px}
+</style></head>
+<body><main>
+  <h1>RadukCapture</h1>
+  <p class="sub">Planetary imaging, live when the telescope is out.</p>
+
+  <section id="live" aria-live="polite">
+    <div id="livebar"><span id="dot"></span><b>LIVE</b><span id="age"></span></div>
+    <div id="stage"><img id="img" alt="Live view from the telescope"></div>
+  </section>
+  <div id="none">No live view at this time.</div>
+
+  <footer>RadukCapture is a hobby project by Raduk.</footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  // live-config.json holds the relay's address (written by deploy.sh).
+  // The page asks the relay's public status every 20 s; only when it says
+  // live does it open the stream. Nothing here holds a key or a token.
+  var live = document.getElementById('live'), none = document.getElementById('none');
+  var img = document.getElementById('img'), ageEl = document.getElementById('age');
+  var relay = '', ws = null, url = null, lastFrame = 0;
+
+  function showLive(on) {
+    live.style.display = on ? 'block' : 'none';
+    none.style.display = on ? 'none' : 'block';
+  }
+  function openStream() {
+    if (ws) return;
+    ws = new WebSocket(relay.replace(/^http/, 'ws') + '/watch');
+    ws.binaryType = 'blob';
+    ws.onmessage = function (e) {
+      if (typeof e.data === 'string') return;
+      var u = URL.createObjectURL(e.data);
+      img.onload = function () { if (url) URL.revokeObjectURL(url); url = u; };
+      img.src = u; lastFrame = Date.now(); showLive(true);
+    };
+    ws.onclose = function () { ws = null; };
+  }
+  function closeStream() { if (ws) { ws.onclose = null; ws.close(); ws = null; } showLive(false); }
+
+  function poll() {
+    fetch(relay + '/public-status.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (s) { if (s && s.live) openStream(); else closeStream(); })
+      .catch(function () { closeStream(); });
+  }
+  setInterval(function () {
+    if (lastFrame) {
+      var a = Math.round((Date.now() - lastFrame) / 1000);
+      ageEl.textContent = a <= 2 ? '' : a + ' s ago';
+      if (a > 20) closeStream();
+    }
+  }, 1000);
+
+  fetch('/live-config.json', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (c) {
+      relay = String((c && c.relay) || '').replace(/\/+$/, '');
+      if (!/^https:\/\/[a-z0-9.-]+\.run\.app$/.test(relay)) return;   // not set up: stay on "No live view"
+      poll();
+      setInterval(poll, 20000 + Math.floor(Math.random() * 3000));
+    })
+    .catch(function () {});
+})();
+</script>
+</body></html>

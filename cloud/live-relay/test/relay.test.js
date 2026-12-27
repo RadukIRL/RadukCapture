@@ -170,3 +170,39 @@ test('nothing else is served', async () => {
     assert.strictEqual((await fetch(r.base + '/healthz')).status, 200);
   } finally { await r.stop(); }
 });
+
+test('the site reads a public status that never shows a private test', async () => {
+  const site = 'https://radukcapture.com';
+  const r = await start({ viewerKey: 'k'.repeat(24), siteOrigins: [site] });
+  try {
+    await publish(r.base, SAMPLE);
+    const res = await fetch(r.base + '/public-status.json', { headers: { Origin: site } });
+    assert.strictEqual(res.headers.get('access-control-allow-origin'), site);
+    assert.deepStrictEqual(await res.json(), { live: false }, 'keyed relay: not public, so not live');
+    const other = await fetch(r.base + '/public-status.json', { headers: { Origin: 'https://evil.example' } });
+    assert.strictEqual(other.headers.get('access-control-allow-origin'), null);
+  } finally { await r.stop(); }
+  const pub = await start({ siteOrigins: [site] });
+  try {
+    assert.deepStrictEqual(await (await fetch(pub.base + '/public-status.json')).json(), { live: false });
+    await publish(pub.base, SAMPLE);
+    assert.deepStrictEqual(await (await fetch(pub.base + '/public-status.json')).json(), { live: true });
+  } finally { await pub.stop(); }
+});
+
+test('a socket from another web page is refused; the site and scripts are not', async () => {
+  const site = 'https://radukcapture.com';
+  const r = await start({ siteOrigins: [site] });
+  try {
+    const url = r.base.replace('http', 'ws') + '/watch';
+    const bad = new WebSocket(url, { origin: 'https://evil.example' });
+    const badResult = await new Promise((res) => { bad.on('error', () => res('refused')); bad.on('open', () => res('open')); });
+    assert.strictEqual(badResult, 'refused');
+    const good = new WebSocket(url, { origin: site });
+    await new Promise((res, rej) => { good.on('open', res); good.on('error', rej); });
+    good.close();
+    const script = viewer(r.base);
+    await script.opened;
+    script.close();
+  } finally { await r.stop(); }
+});
