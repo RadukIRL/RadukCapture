@@ -16,6 +16,9 @@
   #age{color:#8b949e}
   #stage{background:#000;border:1px solid #1f2630;border-radius:8px;display:flex;align-items:center;justify-content:center;min-height:240px;overflow:hidden}
   #img{max-width:100%;max-height:80vh;object-fit:contain;display:block}
+  #deck{display:none;margin:16px 0 0}
+  #deckcanvas{display:none;width:100%;height:auto;border-radius:8px;background:#0c0d0f}
+  #site{display:none;color:#8b949e;font-size:14px;margin:8px 2px 0}
   #none{color:#8b949e;border:1px solid #1f2630;border-radius:8px;padding:28px;text-align:center;margin:0 0 24px}
   footer{color:#6e7681;font-size:13px;margin-top:32px}
 </style></head>
@@ -26,11 +29,18 @@
   <section id="live" aria-live="polite">
     <div id="livebar"><span id="dot"></span><b>LIVE</b><span id="age"></span></div>
     <div id="stage"><img id="img" alt="Live view from the telescope"></div>
+    <!-- 2026-12-27: RadukCapture's Telemetry deck, drawn in the cloud with
+         the app's own code (deck.js), and the site. -->
+    <div id="deck">
+      <canvas id="deckcanvas" aria-label="RadukCapture telemetry: focus and temperature, sky and mount, histogram, sharpness and seeing, capture"></canvas>
+      <div id="site"></div>
+    </div>
   </section>
   <div id="none">No live view at this time.</div>
 
   <footer><a href="/" style="color:#8b949e">RadukCapture home</a></footer>
 </main>
+<script src="/deck.js"></script>
 <script>
 (function () {
   'use strict';
@@ -50,7 +60,11 @@
     ws = new WebSocket(relay.replace(/^http/, 'ws') + '/watch');
     ws.binaryType = 'blob';
     ws.onmessage = function (e) {
-      if (typeof e.data === 'string') return;
+      if (typeof e.data === 'string') {
+        // The relay's status, or the deck (2026-12-27).
+        try { var m = JSON.parse(e.data); if (m && m.type === 'deck' && window.RadukDeck) window.RadukDeck.show(m); } catch (x) {}
+        return;
+      }
       var u = URL.createObjectURL(e.data);
       img.onload = function () { if (url) URL.revokeObjectURL(url); url = u; };
       img.src = u; lastFrame = Date.now(); showLive(true);
@@ -71,6 +85,7 @@
       ageEl.textContent = a <= 2 ? '' : a + ' s ago';
       if (a > 20) closeStream();
     }
+    if (window.RadukDeck) window.RadukDeck.hideIfStale(60000);
   }, 1000);
 
   fetch('/live-config.json', { cache: 'no-store' })

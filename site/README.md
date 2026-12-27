@@ -18,3 +18,13 @@ cd RadukCapture/site && bash deploy.sh
 
 `deploy.sh` copies the two gallery images (`jupiter.png`, `saturn.png`)
 from `~/radukcapture-site`; they are not kept in the repository.
+
+## The Telemetry deck on /live (2026-12-27)
+
+Below the picture, `/live` shows RadukCapture's own Telemetry deck: the
+relay draws it in the cloud with the app's deck code and sends the picture
+with its words; `public/deck.js` puts the words over it in the app's fonts
+(`public/fonts`, copies of `assets/fonts` kept identical by
+`tools/deck_sync.py --check`, under the SIL Open Font License in the same
+folder). Under it, the site line from rig.ini's `LiveSite*` keys. See
+`CONTRIBUTING.md`: the panels on the site and in the app stay the same.

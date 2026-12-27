@@ -172,19 +172,24 @@ public:
     // Sends one JPEG; returns the HTTP status (0 when nothing answered)
     // and sets `viewers` from the reply's X-Viewers, or -1.
     using Transport = std::function<int(const std::vector<uint8_t>& jpeg, int& viewers)>;
+    // Sends one telemetry JSON (2026-12-27); returns the HTTP status.
+    using TelemetryTransport = std::function<int(const std::string& json)>;
 
     LivePublisher() = default;
     ~LivePublisher() { Stop(); }
     LivePublisher(const LivePublisher&) = delete;
     LivePublisher& operator=(const LivePublisher&) = delete;
 
-    void Start(Transport t) {
+    void Start(Transport t, TelemetryTransport tt = {}) {
         Stop();
         {
             std::lock_guard<std::mutex> lk(m_mutex);
             m_transport = std::move(t);
+            m_telTransport = std::move(tt);
             m_stop = false;
             m_have = false;
+            m_haveTel = false;
+            m_pendingTel.clear();
             m_pacer = LivePacer{};
         }
         m_active.store(true);
@@ -200,6 +205,8 @@ public:
             m_stop = true;
             m_have = false;
             m_pending.clear();
+            m_haveTel = false;
+            m_pendingTel.clear();
         }
         m_cv.notify_all();
         if (m_thread.joinable()) m_thread.join();
@@ -222,6 +229,20 @@ public:
         m_cv.notify_one();
     }
 
+    // The telemetry reading (main.cpp offers one every 5 seconds). The
+    // newest replaces one still waiting. Sent on the same thread, between
+    // pictures; dropped while the relay is being backed off from.
+    void OfferTelemetry(std::string json) {
+        if (!m_active.load() || json.empty()) return;
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            if (m_stop) return;
+            m_pendingTel.swap(json);
+            m_haveTel = true;
+        }
+        m_cv.notify_one();
+    }
+
     // Counters for the log and the status line.
     uint64_t Sent()    const { return m_sent.load(); }
     uint64_t Skipped() const { return m_skipped.load(); }
@@ -229,6 +250,9 @@ public:
     uint64_t Refused() const { return m_refused.load(); }   // metadata found: never sent
     int      LastStatus() const { return m_lastStatus.load(); }
     int      Viewers()    const { return m_viewers.load(); }
+    uint64_t TelemetrySent()    const { return m_telSent.load(); }
+    uint64_t TelemetryFailed()  const { return m_telFailed.load(); }
+    uint64_t TelemetryDropped() const { return m_telDropped.load(); }
 
     // For tests: a pacer with other numbers, before Start's reset is
     // overridden. Applied on the next Start.
@@ -244,20 +268,36 @@ private:
         if (m_useTestPacer) { std::lock_guard<std::mutex> lk(m_mutex); m_pacer = m_testPacer; }
         for (;;) {
             std::vector<uint8_t> jpeg;
+            std::string tel;
             {
                 std::unique_lock<std::mutex> lk(m_mutex);
-                m_cv.wait(lk, [&] { return m_stop || m_have; });
+                m_cv.wait(lk, [&] { return m_stop || m_have || m_haveTel; });
                 if (m_stop) break;
-                // Not due yet (the rate, or a back-off): wait, but let a
-                // Stop through at once, and keep taking newer pictures.
                 const int64_t wait = m_pacer.NextAt() - NowMs();
-                if (wait > 0) {
-                    m_cv.wait_for(lk, std::chrono::milliseconds(wait), [&] { return m_stop; });
-                    if (m_stop) break;
-                    continue;
+                if (m_haveTel) {
+                    // A reading goes first: it is small. While backing off
+                    // from a failing relay it is dropped, not queued.
+                    tel.swap(m_pendingTel);
+                    m_haveTel = false;
+                    if (wait > kTelemetryBackoffMs) { m_telDropped.fetch_add(1); continue; }
+                } else {
+                    // Not due yet (the rate, or a back-off): wait, but let
+                    // a Stop or a reading through at once, and keep taking
+                    // newer pictures.
+                    if (wait > 0) {
+                        m_cv.wait_for(lk, std::chrono::milliseconds(wait),
+                                      [&] { return m_stop || m_haveTel; });
+                        if (m_stop) break;
+                        continue;
+                    }
+                    jpeg.swap(m_pending);
+                    m_have = false;
                 }
-                jpeg.swap(m_pending);
-                m_have = false;
+            }
+            if (!tel.empty()) {
+                const int s = m_telTransport ? m_telTransport(tel) : 0;
+                if (s >= 200 && s < 300) m_telSent.fetch_add(1); else m_telFailed.fetch_add(1);
+                continue;
             }
             if (JpegHasMetadata(jpeg)) { m_refused.fetch_add(1); continue; }
             const int64_t now = NowMs();
@@ -281,7 +321,16 @@ private:
         m_active.store(false);
     }
 
+    // A pause longer than this means the relay is being backed off from
+    // (the normal pace is one picture a second; the first back-off 1 s,
+    // the next 2 s).
+    static constexpr int64_t kTelemetryBackoffMs = 1500;
+
     Transport               m_transport;
+    TelemetryTransport      m_telTransport;
+    std::string             m_pendingTel;
+    bool                    m_haveTel = false;
+    std::atomic<uint64_t>   m_telSent{0}, m_telFailed{0}, m_telDropped{0};
     std::thread             m_thread;
     std::mutex              m_mutex;
     std::condition_variable m_cv;

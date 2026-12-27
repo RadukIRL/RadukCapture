@@ -248,6 +248,20 @@ public:
         m_ver[core::decklayout::Capture]++;
     }
 
+    // 2026-12-27: what the deck draws from, now, for the live page (the
+    // owner: "Recreate the same telemetry panels"). core/DeckJson.h turns
+    // it into the reading the relay draws with this same scene code.
+    core::deckscene::Data Snapshot() const {
+        core::deckscene::Data d;
+        {
+            std::lock_guard<std::mutex> lk(m_dataMx);
+            d = m_data;
+        }
+        d.nowMs = NowMs();
+        d.offsetMin = LocalOffsetMin(d.nowMs);
+        return d;
+    }
+
     bool IsFullscreen() const { return m_fullscreen; }
     RECT WindowedRect() const { return m_fullscreen ? m_windowedRect : CurrentRect(); }
     RECT CurrentRect() const { RECT r = {}; if (m_hwnd) GetWindowRect(m_hwnd, &r); return r; }
@@ -764,7 +778,7 @@ private:
     bool                  m_drawnNight = false;   // the draw thread's own
 
     // What it is fed.
-    std::mutex                     m_dataMx;
+    mutable std::mutex             m_dataMx;
     core::deckscene::Data          m_data;
     uint64_t                       m_ver[kScenes] = {};
     core::deckbudget::Settings     m_budgetSettings;

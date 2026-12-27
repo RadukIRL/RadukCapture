@@ -5,6 +5,12 @@
 // spend (core/DeckBudget.h).
 //
 //   telemetry_deck              the checks, and the time each scene takes
+//   (2026-12-27) the deck's data as JSON and back (core/DeckJson.h), which
+//   the website's copy of the deck is drawn from: the same labels, the
+//   same picture, and a reading the cloud must refuse.
+//
+//   telemetry_deck --json FILE  writes the sample night as the live view's
+//                               deck reading (the relay's test fixture)
 //   telemetry_deck --dump DIR   also writes each scene as DIR/<scene>.ppm and
 //                               its labels as DIR/<scene>.tsv (the mock-ups
 //                               in docs/images/phase212 are made from these)
@@ -13,6 +19,7 @@
 #include "core/DeckLayout.h"
 #include "core/DeckBudget.h"
 #include "core/FocusHud.h"
+#include "core/DeckJson.h"   // 2026-12-27: the deck on the website
 
 #include <chrono>
 #include <cstdio>
@@ -157,6 +164,16 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--dump")) dump = argv[i + 1];
         if (!std::strcmp(argv[i], "--deck") && i + 2 < argc) { deckW = std::atoi(argv[i + 1]); deckH = std::atoi(argv[i + 2]); }
         if (!std::strcmp(argv[i], "--zoom")) zoom = std::atoi(argv[i + 1]);
+        // 2026-12-27: the sample night as the reading StarMachine sends,
+        // for the relay's tests (cloud/live-relay/test/fixtures/deck.json).
+        if (!std::strcmp(argv[i], "--json")) {
+            FILE* f = std::fopen(argv[i + 1], "wb");
+            if (!f) return 1;
+            const std::string j = deckjson::ToJson(Night());
+            std::fwrite(j.data(), 1, j.size(), f);
+            std::fclose(f);
+            return 0;
+        }
     }
     // The mock-ups: every scene at the size the deck gives it on a screen of
     // deckW x deckH, and the layout, for tools/deck_mockup.py to put together.
@@ -510,6 +527,60 @@ int main(int argc, char** argv) {
             rest = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
             std::printf("  a whole 1920x1080 deck at full size: %.1f ms a frame\n", rest);
         }
+    }
+
+    // ── 2026-12-27: the deck's data as JSON, for the website ──
+    {
+        const deckscene::Data d = Night();
+        const std::string j1 = deckjson::ToJson(d);
+        deckscene::Data back;
+        CHECK(deckjson::FromJson(j1, back));
+        const std::string j2 = deckjson::ToJson(back);
+        CHECK(j1 == j2);   // a fixed point: what the cloud reads, it would write the same
+        CHECK(j1.size() < 160 * 1024);   // lighter than one picture of the live view
+        std::printf("  deck JSON: %zu bytes for a night's deck\n", j1.size());
+        CHECK(back.panel.lines.size() == d.panel.lines.size() && back.panel.lines[0].text == d.panel.lines[0].text);
+        CHECK(back.panel.temp.series.size() == d.panel.temp.series.size());
+        CHECK(back.hist.size() == d.hist.size() && back.hist.back().rgb && back.hist.back().r == d.hist.back().r);
+        CHECK(back.trail.size() == d.trail.size());
+        CHECK(back.cap.diskLetter == 'E' && back.cap.recording && back.cap.frames == d.cap.frames);
+        CHECK(back.seeingNow == d.seeingNow && back.cap.retroText == d.cap.retroText);
+        // Every scene draws the same words from either copy.
+        const auto L = decklayout::Decide(1600.0f, 900.0f);
+        for (int s = 0; s < decklayout::kScenes; ++s) {
+            const auto v = decklayout::ViewOf(L, L.scene[s]);
+            r3d::Canvas c1, c2; c1.Resize((int)v.w, (int)v.h); c2.Resize((int)v.w, (int)v.h);
+            deckscene::Style st; st.textH = L.textPx; st.smallH = L.titlePx; st.bigH = decklayout::BigPxFor(L, v.w);
+            const auto o1 = deckscene::Draw(s, c1, d, 20.0, {}, st);
+            const auto o2 = deckscene::Draw(s, c2, back, 20.0, {}, st);
+            bool same = o1.labels.size() == o2.labels.size();
+            for (size_t i = 0; same && i < o1.labels.size(); ++i) same = o1.labels[i].text == o2.labels[i].text;
+            CHECK(same);
+            // The picture: the same but for rounding, a level or two in a
+            // few pixels' edges (the JSON keeps 4 to 6 significant digits).
+            double sum = 0.0;
+            int worst = 0;
+            for (size_t i = 0; i < c1.Pixels().size(); ++i) {
+                const uint32_t a = c1.Pixels()[i], b = c2.Pixels()[i];
+                for (int sh = 0; sh <= 16; sh += 8) {
+                    const int dd = std::abs((int)((a >> sh) & 255) - (int)((b >> sh) & 255));
+                    sum += dd; worst = (std::max)(worst, dd);
+                }
+            }
+            const double mean = sum / (3.0 * c1.Pixels().size());
+            std::printf("  scene %d from JSON: mean %.3f levels apart, worst %d\n", s, mean, worst);
+            CHECK(mean < 0.25);
+        }
+        // The header clock from the reading's own time and offset.
+        CHECK(deckjson::ClockAt(1797732000000LL, -7 * 60) == L"19:00");
+        // What the cloud refuses: not JSON, not an object, trailing junk.
+        deckscene::Data bad;
+        CHECK(!deckjson::FromJson("", bad));
+        CHECK(!deckjson::FromJson("[1,2]", bad));
+        CHECK(!deckjson::FromJson("{\"v\":1} x", bad));
+        CHECK(!deckjson::FromJson(std::string(100, '[') + std::string(100, ']'), bad));   // too deep
+        // Unknown keys are ignored, missing ones are the defaults.
+        CHECK(deckjson::FromJson("{\"v\":1,\"what\":[1,{\"a\":null}]}", bad) && bad.hist.empty() && !bad.poseValid);
     }
 
     std::printf("telemetry_deck: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);

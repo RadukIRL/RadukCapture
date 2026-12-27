@@ -87,6 +87,8 @@
 #include "net/PreviewStreamer.h"
 #include "net/LivePublisher.h"
 #include "net/LiveRelayTransport.h"
+#include "net/LiveTelemetry.h"      // 2026-12-27: the deck on the live page
+#include "core/DeckJson.h"
 #include "net/LeobenClient.h"     // weather and sky from Leoben, on the home network
 #include "net/FlightClient.h"     // phase 204.0: aircraft near the site, direct (never Leoben)
 #include "core/SiteWeather.h"     // phase 165.2: the weather fetched here, or Leoben's
@@ -5652,6 +5654,7 @@ static int RunApp(bool useEmulator) {
     uint64_t                       liveFailSeen = 0;      // failures already told
     auto                           liveCountersAt = std::chrono::steady_clock::now();
     int                            liveStatusTold = -1;   // the status last told
+    auto                           liveTelAt = std::chrono::steady_clock::now();   // the last deck reading
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
         raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
@@ -5664,10 +5667,12 @@ static int RunApp(bool useEmulator) {
         if (!livePublisher.Active()) return;
         livePublisher.Stop();
         liveTransport.Close();
-        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, last viewers %d\n", why,
+        Log("[LIVE] off (%s): %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, last viewers %d; "
+            "telemetry %llu sent, %llu failed\n", why,
             (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
             (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
-            livePublisher.LastStatus(), livePublisher.Viewers());
+            livePublisher.LastStatus(), livePublisher.Viewers(),
+            (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed());
     };
     window.SetLiveViewHandler([&]() {
         if (livePublisher.Active()) {
@@ -5694,8 +5699,11 @@ static int RunApp(bool useEmulator) {
         liveFailSeen = 0;
         liveStatusTold = -1;
         liveCountersAt = std::chrono::steady_clock::now();
+        liveTelAt = std::chrono::steady_clock::now() - std::chrono::seconds(10);   // the first reading at once
         livePublisher.Start([&liveTransport](const std::vector<uint8_t>& j, int& v) {
             return liveTransport.Post(j, v);
+        }, [&liveTransport](const std::string& json) {
+            return liveTransport.PostTelemetry(json);
         });
         Log("[LIVE] on: one picture a second to the relay; Ctrl+Shift+L turns it off\n");
         notifBar.NotifyInfo(L"Live view on: sharing this picture once a second. "
@@ -15044,10 +15052,29 @@ static int RunApp(bool useEmulator) {
             // The counters every 5 minutes while it runs, for the night's log.
             if (std::chrono::steady_clock::now() - liveCountersAt >= std::chrono::minutes(5)) {
                 liveCountersAt = std::chrono::steady_clock::now();
-                Log("[LIVE] counters: %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, viewers %d\n",
+                Log("[LIVE] counters: %llu sent, %llu skipped, %llu failed, %llu refused, last status %d, viewers %d; "
+                    "telemetry %llu sent, %llu failed, %llu dropped\n",
                     (unsigned long long)livePublisher.Sent(), (unsigned long long)livePublisher.Skipped(),
                     (unsigned long long)livePublisher.Failed(), (unsigned long long)livePublisher.Refused(),
-                    livePublisher.LastStatus(), livePublisher.Viewers());
+                    livePublisher.LastStatus(), livePublisher.Viewers(),
+                    (unsigned long long)livePublisher.TelemetrySent(), (unsigned long long)livePublisher.TelemetryFailed(),
+                    (unsigned long long)livePublisher.TelemetryDropped());
+            }
+            // 2026-12-27: the Telemetry deck's data every 5 seconds, for the
+            // live page's copy of the deck (the owner: "Recreate the same
+            // telemetry panels"), and the site line from rig.ini's public
+            // LiveSite* values. Built here, sent on the publisher's thread.
+            if (livePublisher.Active() && std::chrono::steady_clock::now() - liveTelAt >= std::chrono::seconds(5)) {
+                liveTelAt = std::chrono::steady_clock::now();
+                const auto& rc = RigConfig::Get();
+                raduk::net::LiveSite site;
+                site.name = rc.liveSiteName;
+                site.latDeg = rc.liveSiteLatDeg;
+                site.lonDeg = rc.liveSiteLonDeg;
+                site.elevM = rc.liveSiteElevM;
+                site.bortle = rc.liveSiteBortle;
+                livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
+                    (int64_t)std::time(nullptr), site, raduk::core::deckjson::ToJson(deck.Snapshot())));
             }
         }
         {   // The status strip's SHARING field: hidden while the live view is off.

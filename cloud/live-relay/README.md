@@ -46,3 +46,25 @@ The publisher (RadukCapture, off at every start) needs two things:
 ```
 npm ci && npm test
 ```
+
+## The Telemetry deck on the live page (2026-12-27)
+
+While the live view is on, StarMachine also posts the Telemetry deck's data
+to `/telemetry` every 5 seconds (same token, about 100 KB). While someone is
+watching, the relay draws it with the app's own deck code (`deck/render.cpp`,
+compiled in the Docker build from `deck/core`, which is `src/core` file for
+file) and sends viewers the picture with its words; the live page puts the
+words over it. Nothing is drawn while nobody watches.
+
+- `deck/core` is a copy: refresh it with `python tools/deck_sync.py` from the
+  repository root, never by hand. CI fails when it differs from `src/core`.
+- The site line under the deck comes from rig.ini `LiveSiteName`,
+  `LiveSiteLatDeg`, `LiveSiteLonDeg`, `LiveSiteElevM` and `LiveSiteBortle`.
+  The relay passes on only those keys, latitude and longitude rounded to two
+  decimal places.
+- Settings (environment, all optional): `TELEMETRY_MAX_BYTES` (512 KB),
+  `MIN_TELEMETRY_MS` (2000), `DECK_FRESH_MS` (60000: an older reading is not
+  shown), `DECK_WIDTH`/`DECK_HEIGHT` (1600x900), `DECK_QUALITY` (80).
+- Tests: `npm test` here; the last test builds the renderer with `g++` when
+  one is installed and draws the sample night (`test/fixtures/deck.json`,
+  written by `tests/telemetry_deck.cpp --json`).

@@ -9,14 +9,15 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
-const { createRelay, config, checkJpeg } = require('../server.js');
+const { createRelay, config, checkJpeg, takeTelemetry, cleanSite } = require('../server.js');
+const { execFileSync } = require('child_process');
 
 const SAMPLE = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.jpg'));
 const TOKEN = 'a'.repeat(64);
 
-async function start(over = {}) {
-  const cfg = { ...config({}), publishToken: TOKEN, minPublishMs: 0, ...over };
-  const relay = createRelay(cfg);
+async function start(over = {}, opts = {}) {
+  const cfg = { ...config({}), publishToken: TOKEN, minPublishMs: 0, minTelemetryMs: 0, ...over };
+  const relay = createRelay(cfg, opts);
   await new Promise((r) => relay.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${relay.server.address().port}`;
   relay.base = base;
@@ -205,4 +206,149 @@ test('a socket from another web page is refused; the site and scripts are not', 
     await script.opened;
     script.close();
   } finally { await r.stop(); }
+});
+
+// ── 2026-12-27: the Telemetry deck on the live page ─────────────────
+
+const DECK = fs.readFileSync(path.join(__dirname, 'fixtures', 'deck.json'), 'utf8');
+const SITE = { name: 'Anthem, AZ', lat: 33.86, lon: -112.12, elev_m: 570, bortle: 6 };
+
+function telemetry(base, body, token = TOKEN) {
+  return fetch(base + '/telemetry', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+}
+function reading() {
+  return '{"v":2,"utc":"2026-12-27T05:00:00Z","site":' + JSON.stringify(SITE) + ',"deck":' + DECK + '}';
+}
+const fakeRender = (calls) => async (deckJson) => {
+  calls.push(deckJson);
+  return { meta: { W: 1600, H: 900, scenes: [] }, jpeg: SAMPLE };
+};
+
+test('a reading needs the publish token, and must be a version 2 reading', async () => {
+  const r = await start({}, { render: fakeRender([]) });
+  try {
+    assert.strictEqual((await telemetry(r.base, reading(), 'wrong')).status, 401);
+    assert.strictEqual((await telemetry(r.base, 'not json')).status, 400);
+    assert.strictEqual((await telemetry(r.base, { v: 1 })).status, 400);
+    assert.strictEqual((await telemetry(r.base, { v: 2, deck: [1, 2] })).status, 400);
+    const ok = await telemetry(r.base, reading());
+    assert.strictEqual(ok.status, 204);
+    assert.strictEqual(ok.headers.get('x-viewers'), '0');
+  } finally { await r.stop(); }
+});
+
+test('readings are size-limited and rate-limited', async () => {
+  const r = await start({ telemetryMaxBytes: 1000, minTelemetryMs: 500 }, { render: fakeRender([]) });
+  try {
+    assert.strictEqual((await telemetry(r.base, reading())).status, 413);
+    assert.strictEqual((await telemetry(r.base, { v: 2 })).status, 204);
+    assert.strictEqual((await telemetry(r.base, { v: 2 })).status, 429);
+  } finally { await r.stop(); }
+});
+
+test('only the allowed site keys reach a viewer, rounded', () => {
+  const t = takeTelemetry(JSON.stringify({
+    v: 2, utc: 'yesterday', host: 'STARMACHINE', path: 'D:\\\\x',
+    site: { name: 'Anthem, AZ<script>', lat: 33.8560429, lon: -112.1167467, elev_m: 567.84, bortle: 6, station: 'KDVT', street: 'x' },
+  }));
+  assert.deepStrictEqual(Object.keys(t).sort(), ['deck', 'site', 'utc']);
+  assert.strictEqual(t.utc, null, 'a utc that is not ISO is dropped');
+  assert.deepStrictEqual(t.site, { name: 'Anthem, AZscript', lat: 33.86, lon: -112.12, elev_m: 570, bortle: 6 });
+  assert.strictEqual(cleanSite({ name: '' }), null);
+  assert.deepStrictEqual(cleanSite({ name: 'X', lat: 200, bortle: 11, elev_m: 'high' }), { name: 'X' });
+});
+
+test('the deck is drawn only while someone watches, and every viewer gets it', async () => {
+  const calls = [];
+  const r = await start({}, { render: fakeRender(calls) });
+  try {
+    await telemetry(r.base, reading());
+    await sleep(50);
+    assert.strictEqual(calls.length, 0, 'nobody watching: nothing drawn');
+    const v = viewer(r.base);
+    await v.opened;
+    for (let i = 0; i < 40 && !v.msgs.some((m) => m.type === 'deck'); i++) await sleep(50);
+    const d = v.msgs.find((m) => m.type === 'deck');
+    assert.ok(d, 'the viewer gets the deck');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(JSON.parse(calls[0]).v, 1, 'the renderer gets the deck object');
+    assert.deepStrictEqual(d.site, SITE);
+    assert.strictEqual(Buffer.from(d.jpeg, 'base64').equals(SAMPLE), true);
+    assert.strictEqual(d.meta.W, 1600);
+    // A new reading: drawn again and sent again.
+    await telemetry(r.base, reading());
+    for (let i = 0; i < 40 && v.msgs.filter((m) => m.type === 'deck').length < 2; i++) await sleep(50);
+    assert.strictEqual(v.msgs.filter((m) => m.type === 'deck').length, 2);
+    // A late viewer gets the newest deck at once, with no new drawing.
+    const late = viewer(r.base);
+    await late.opened;
+    for (let i = 0; i < 40 && !late.msgs.some((m) => m.type === 'deck'); i++) await sleep(50);
+    assert.ok(late.msgs.some((m) => m.type === 'deck'));
+    assert.strictEqual(calls.length, 2);
+    v.close(); late.close();
+  } finally { await r.stop(); }
+});
+
+test('a stale deck is not sent, and a failed drawing sends nothing', async () => {
+  const r = await start({ deckFreshMs: 100 }, { render: async () => null });
+  try {
+    const v = viewer(r.base);
+    await v.opened;
+    await telemetry(r.base, reading());
+    await sleep(300);
+    assert.ok(!v.msgs.some((m) => m.type === 'deck'));
+    assert.strictEqual(r.state.counts.renderFailed, 1);
+    v.close();
+  } finally { await r.stop(); }
+  const r2 = await start({ deckFreshMs: 100 }, { render: fakeRender([]) });
+  try {
+    await telemetry(r2.base, reading());
+    await sleep(200);
+    const v = viewer(r2.base);
+    await v.opened;
+    await sleep(300);
+    assert.ok(!v.msgs.some((m) => m.type === 'deck'), 'a reading older than DECK_FRESH_MS is not shown');
+    v.close();
+  } finally { await r2.stop(); }
+});
+
+// The real renderer, when it can be built here (a C++17 compiler): the
+// app's deck code draws the sample night, and the words come back.
+test('the real deck renderer draws the sample night', async (t) => {
+  const deckDir = path.join(__dirname, '..', 'deck');
+  const bin = path.join(require('os').tmpdir(), 'rc-deck-render-test');
+  try {
+    execFileSync('g++', ['-std=c++17', '-O1', '-o', bin, path.join(deckDir, 'render.cpp')], { stdio: 'ignore' });
+  } catch (e) { t.skip('no C++ compiler here'); return; }
+  const r = await start({ deckRender: bin, deckWidth: 1280, deckHeight: 720 });
+  try {
+    const v = viewer(r.base);
+    await v.opened;
+    await telemetry(r.base, reading());
+    for (let i = 0; i < 100 && !v.msgs.some((m) => m.type === 'deck'); i++) await sleep(50);
+    const d = v.msgs.find((m) => m.type === 'deck');
+    assert.ok(d && d.meta && d.jpeg, 'a deck arrives');
+    assert.strictEqual(d.meta.W, 1280);
+    assert.deepStrictEqual(d.meta.scenes.map((s) => s.title),
+      ['FOCUS AND TEMPERATURE', 'SKY AND MOUNT', 'HISTOGRAM', 'SHARPNESS AND SEEING', 'CAPTURE']);
+    const words = JSON.stringify(d.meta);
+    for (const w of ['AIRMASS', 'FOCUS', 'SEEING', 'FPS', 'REC 02:13']) assert.ok(words.includes(w), w);
+    const jpg = Buffer.from(d.jpeg, 'base64');
+    assert.strictEqual(checkJpeg(jpg), null, 'a plain JPEG');
+    v.close();
+  } finally { await r.stop(); }
+  // A reading that does not parse is refused by the renderer, not drawn.
+  const bad = await start({ deckRender: bin });
+  try {
+    const v = viewer(bad.base);
+    await v.opened;
+    await telemetry(bad.base, '{"v":2,"deck":{"panel":{"x":"' + 'z'.repeat(10) + '"}}}');
+    await sleep(500);
+    assert.strictEqual(bad.state.counts.renderFailed + bad.state.counts.rendered, 1);
+    v.close();
+  } finally { await bad.stop(); }
 });

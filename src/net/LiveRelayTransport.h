@@ -25,6 +25,7 @@
 #pragma comment(lib, "advapi32.lib")
 
 #include "net/LivePublisher.h"   // DecodeCredentialBlob
+#include "net/LiveTelemetry.h"   // TelemetryPathFor
 
 namespace raduk::net {
 
@@ -57,8 +58,12 @@ public:
         if (!host[0]) { why = "the publish URL has no host"; return false; }
         if (token.empty()) { why = "no publish token in Credential Manager (RadukCapture/LiveView/relay)"; return false; }
         m_path = path[0] ? path : L"/publish";
-        m_auth = L"Authorization: Bearer " + std::wstring(token.begin(), token.end()) +
-                 L"\r\nContent-Type: image/jpeg";
+        {
+            const std::string narrow(m_path.begin(), m_path.end());
+            const std::string tp = TelemetryPathFor(narrow);
+            m_telPath.assign(tp.begin(), tp.end());
+        }
+        m_auth = L"Authorization: Bearer " + std::wstring(token.begin(), token.end());
         m_session = WinHttpOpen(L"RadukCapture-LivePublisher/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (!m_session) { why = "WinHttpOpen failed"; return false; }
@@ -82,15 +87,31 @@ public:
 
     // LivePublisher::Transport.
     int Post(const std::vector<uint8_t>& jpeg, int& viewers) {
+        return Send(m_path, L"image/jpeg", jpeg.data(), jpeg.size(), viewers);
+    }
+
+    // LivePublisher::TelemetryTransport: one small JSON to /telemetry.
+    int PostTelemetry(const std::string& json) {
+        int viewers = -1;
+        return Send(m_telPath, L"application/json", json.data(), json.size(), viewers);
+    }
+
+    // The WinHTTP error behind the last "no answer" (status 0).
+    unsigned long LastError() const { return m_lastError.load(); }
+
+private:
+    int Send(const std::wstring& urlPath, const wchar_t* contentType,
+             const void* body, size_t size, int& viewers) {
         viewers = -1;
         if (!m_connect) return 0;
-        HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", m_path.c_str(), nullptr,
+        const std::wstring headers = m_auth + L"\r\nContent-Type: " + contentType;
+        HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", urlPath.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                            WINHTTP_FLAG_SECURE);
         if (!req) { m_lastError.store(GetLastError()); return 0; }
         int status = 0;
-        if (WinHttpSendRequest(req, m_auth.c_str(), (DWORD)-1L,
-                               (LPVOID)jpeg.data(), (DWORD)jpeg.size(), (DWORD)jpeg.size(), 0) &&
+        if (WinHttpSendRequest(req, headers.c_str(), (DWORD)-1L,
+                               (LPVOID)body, (DWORD)size, (DWORD)size, 0) &&
             WinHttpReceiveResponse(req, nullptr)) {
             DWORD code = 0, len = sizeof(code);
             if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -114,13 +135,10 @@ public:
         return status;
     }
 
-    // The WinHTTP error behind the last "no answer" (status 0).
-    unsigned long LastError() const { return m_lastError.load(); }
-
-private:
     HINTERNET    m_session = nullptr;
     HINTERNET    m_connect = nullptr;
     std::wstring m_path;
+    std::wstring m_telPath;
     std::wstring m_auth;
     std::atomic<unsigned long> m_lastError{0};
 };
