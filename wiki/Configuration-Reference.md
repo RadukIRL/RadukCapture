@@ -189,6 +189,7 @@ The full list, with every key, is the help file's
 | `FocusZoneSteps` | `0` | The critical focus zone in focuser steps; `0` takes it from CALIBRATE FOCUS, else estimates it from the focal ratio and the EAF's step size (198) |
 | `GrsLonSys2` / `GrsEpoch` / `GrsDriftDegPerMonth` | `91` / `2026-06-01` / `1.75` | The Red Spot's System II longitude, its date, and its drift a month (137) |
 | `AutorunPrimeDeferMin` | `30` | On Jupiter, how long `[RUNS]` puts a due focus sweep off for the Red Spot or a moon (144) |
+| `RunsLockLostSec` | `3` | How long LOCKED may go without seeing the planet before `[RUNS]` counts the lock lost, closes the run and waits for the lock (2026-12-27). The Moon gets 10 s at least. 0.5 to 60 |
 | `TimeServer` | `pool.ntp.org` | The NTP server for the clock check (141); `host:port` names a port other than 123 |
 | `LeobenUrl` / `LeobenToken` | empty | Weather, and the seeing forecast, from Leoben on the home network |
 | `ArchiveFolder` | empty | A folder on the slow drive; finished recordings move there from the capture folder, verified before the original is deleted. Empty is off (183.7) |

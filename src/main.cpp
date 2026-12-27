@@ -6158,7 +6158,15 @@ static int RunApp(bool useEmulator) {
         slog.System("Format: %dx%d %d-bit (%s)", w, h, bits,
                     why ? why : "change");
 
-        if (wasRecording && capturer.StartRecording(w, h, bits))
+        // 2026-12-27: a RUNS run is not started again on the new frame. On
+        // 2026-12-27 a run going on at 3840x2160 filled the 19 GB write
+        // cache in 90 s. Its file is closed above; the sequence counts it
+        // cut short and makes it up once the frame is the run's again.
+        if (wasRecording && autorun.State() == raduk::core::AutorunRunner::Phase::Recording) {
+            Log("[RUNS] the frame changed under run %d (%s): the run is cut short, not restarted on %dx%d\n",
+                autorun.Ordinal(), why ? why : "change", w, h);
+            core.arCtl.CutShort("the frame changed under it");
+        } else if (wasRecording && capturer.StartRecording(w, h, bits))
             usbMgr.SetCapturing(true);
         // Persisted straight away. A format change is deliberate, and
         // the app does get killed at the mount rather than closed.
@@ -12475,6 +12483,26 @@ static int RunApp(bool useEmulator) {
                 Log("[RUNS] could not move the focuser back to %d: %s\n", pos, focuser.LastRefusal().c_str());
         };
         h.focuserMoving = [&]() { return focuser.IsOpen() && focuser.IsMoving(); };
+        // 2026-12-27 (core/RunsLockGate.h; the owner: "When the app losing
+        // tracking and it needs to chase and recenter.. recording
+        // immediately stops while this is happening"). Read every tick.
+        // Read once: rig.ini RunsLockLostSec, LOCKED without the planet this
+        // long is a loss (3 s; the Moon 10 s at least).
+        const double runsLockLostSec = std::clamp(rigF("RunsLockLostSec", 3.0), 0.5, 60.0);
+        h.lockState = [&, runsLockLostSec](raduk::core::RunsLockGate::In& li) {
+            using L = raduk::core::RunsLockGate::Lock;
+            using S = raduk::core::AcquisitionStage;
+            const S stg = tracker.Stage();
+            li.lock = stg == S::Off    ? L::Off
+                    : stg == S::Locked ? L::Locked
+                    : (stg == S::Searching && !tracker.AutoAdvancing()) ? L::PlainSearch
+                                                                        : L::Acquiring;
+            li.targetInLock = tracker.LastCentroidValid();
+            li.locating     = locate.Active();
+            li.searchFrame  = locateFrame.saved;
+            // The Moon's lock holds longer through missed frames (phase 211).
+            li.confirmSec   = tracker.LostGraceMs() > 8000 ? (std::max)(runsLockLostSec, 10.0) : runsLockLostSec;
+        };
         h.startRecording = [&]() { doRecord(); return capturer.IsRecording(); };
         h.stopRecording = [&]() {
             endRecording(true, "sequence");

@@ -312,6 +312,26 @@ jobs:
           }
           exit $rc
 
+      # 2026-12-27: RUNS stops a run the moment the lock is lost, holds the
+      # next until LOCKED again, and makes the cut run up. A gate: log
+      # lines only.
+      - name: Runs lock-lost scenario
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 runs-lock-lost
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "runs-lock-lost*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+              Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[AUTORUN\]|\[RUNS\]|\[ACQ\]|Recording|\[SCENARIO\]' | ForEach-Object { $_.Line } }
+            }
+          }
+          exit $rc
+
       # Phase 157.2: recordings written by the app's own writers, read back
       # by readers that share no code with them: astropy for FITS, and a
       # SER reader written from the specification. astropy comes from
