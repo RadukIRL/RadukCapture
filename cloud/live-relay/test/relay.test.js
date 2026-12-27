@@ -112,6 +112,49 @@ test('a viewer gets the frame and the viewer count reaches the publisher', async
   } finally { await r.stop(); }
 });
 
+test('the relay counts tonight\'s visits, visitors and peak, and starts a new night after a break', async () => {
+  const r = await start({ liveForMs: 100, capturedForMs: 300, maxPerAddress: 5 });
+  try {
+    const st = async () => (await (await fetch(r.base + '/status.json')).json());
+    await publish(r.base, SAMPLE);
+    const a = viewer(r.base), b = viewer(r.base);
+    await a.opened; await b.opened;
+    a.close();
+    await a.closed;
+    await sleep(30);
+    const c = viewer(r.base);
+    await c.opened;
+    const s1 = await st();
+    assert.strictEqual(s1.viewers, 2);
+    assert.strictEqual(s1.tonight.visits, 3, 'three sockets taken tonight');
+    assert.strictEqual(s1.tonight.visitors, 1, 'all from one address: one visitor');
+    assert.strictEqual(s1.tonight.peak, 2, 'never more than two at once');
+    assert.ok(s1.tonight.peakAt && s1.tonight.startedAt);
+    assert.strictEqual(s1.sinceStart.visits, 3);
+    assert.ok(!JSON.stringify(s1).includes('127.0.0.1'), 'no address is shown');
+    // The publisher hears tonight's numbers with each picture.
+    const res = await publish(r.base, SAMPLE);
+    assert.strictEqual(res.headers.get('x-viewers'), '2');
+    assert.strictEqual(res.headers.get('x-viewer-visits'), '3');
+    assert.strictEqual(res.headers.get('x-viewer-visitors'), '1');
+    assert.strictEqual(res.headers.get('x-viewer-peak'), '2');
+    b.close(); c.close();
+    await b.closed; await c.closed;
+    // No picture for longer than CAPTURED_FOR_MS: the next one starts a new night.
+    await sleep(400);
+    await publish(r.base, SAMPLE);
+    const s2 = await st();
+    assert.strictEqual(s2.tonight.visits, 0, 'a new night starts at zero');
+    assert.strictEqual(s2.tonight.peak, 0);
+    assert.notStrictEqual(s2.tonight.startedAt, s1.tonight.startedAt);
+    assert.strictEqual(s2.sinceStart.visits, 3, 'the total since the relay started stays');
+    assert.strictEqual(s2.sinceStart.peak, 2);
+    // The site's public status still says only whether it is live.
+    const pub = await (await fetch(r.base + '/public-status.json')).json();
+    assert.deepStrictEqual(Object.keys(pub), ['live']);
+  } finally { await r.stop(); }
+});
+
 test('a viewer that sends anything is closed', async () => {
   const r = await start();
   try {

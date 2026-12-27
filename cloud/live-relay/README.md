@@ -73,3 +73,18 @@ words over it. Nothing is drawn while nobody watches.
   one is installed and draws the sample night whole and in two readings
   (`test/fixtures/full.json`, `a.json`, `b.json`, written by
   `tests/telemetry_deck.cpp --feed`), and checks both draw the same deck.
+
+## Who watched (2026-12-27)
+
+The relay counts each night's visits (sockets taken), distinct visitors and
+peak (most watching at once, with the time). A night starts with the first
+picture after `CAPTURED_FOR_MS` (10 minutes) without one. Every picture's
+answer carries them to StarMachine (`X-Viewers`, `X-Viewer-Visits`,
+`X-Viewer-Visitors`, `X-Viewer-Peak`), which logs them every minute and sums
+the session up when the live view turns off. `/status.json` shows
+`tonight` and `sinceStart`. They are kept in memory only, and Cloud Run
+stops an idle relay (`--min-instances 0`), so the record that lasts is the
+app's log and the relay's own log lines: `viewer joined`, `viewer left`,
+`night started`, `night ended` (Cloud Run, live-relay, Logs). Addresses are
+kept only as a salted hash, never logged, never shown. `/public-status.json`
+still says only whether the view is live.
