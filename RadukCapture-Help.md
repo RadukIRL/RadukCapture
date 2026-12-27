@@ -2011,9 +2011,10 @@ brighter per square arcsecond than Jupiter's (JPL Horizons), so it wants
 short frames, and with short frames the frame's height sets how fast the
 camera runs.
 
-- **The Mars profile** (when `mars.ini` is made new) is 480 x 360 at
-  2.5 ms and gain 250, 20,000 frames (about 80 s at 250 fps), exposure
-  band 1.5 to 5 ms. A `mars.ini` you already have keeps your settings.
+- **The Mars profile** is 480 x 360 at 2.5 ms and gain 250, 20,000
+  frames (about 80 s at 250 fps), exposure band 1.5 to 5 ms. The
+  profiles folder's `mars.ini` carries these from phase 232.1 (it had
+  gain 120 and 1280 x 960); its white balance is as it was.
 - **Before REC** names the frame the disc needs. 480 x 360 leaves about
   30" each side of Mars; the ROI follower moves the window after the
   planet, so the room is for a jolt or the seeing, not a slow drift.
