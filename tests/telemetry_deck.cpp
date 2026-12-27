@@ -669,6 +669,15 @@ int main(int argc, char** argv) {
         ahead.ptMs += 3600000;
         deckjson::FeedCursor c2;
         CHECK(deckjson::FeedJson(h, TempUnit::F, d, 600, 60, ahead, c2).find("\"full\":true") != std::string::npos);
+        // SKY AND MOUNT's bearing travels, so the website's dome stands where the app's does.
+        {
+            deckjson::FeedCursor cy;
+            const float yaw = deckscene::SkyYawFor(deckscene::SkyStandBearing(-1.0, 225.0));
+            float got = 0.0f;
+            deckscene::Data dy;
+            CHECK(deckjson::FeedToData(deckjson::FeedJson(h, TempUnit::F, d, 600, 60, {}, cy, yaw), dy, &got));
+            CHECK(std::fabs(got - yaw) < 0.01f);
+        }
         // The header clock from the reading's own time and offset.
         CHECK(deckjson::ClockAt(1797732000000LL, -7 * 60) == L"19:00");
         // What the cloud refuses: not JSON, not an object, trailing junk, too deep.

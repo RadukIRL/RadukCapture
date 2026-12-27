@@ -91,7 +91,8 @@ int main(int argc, char** argv) {
     std::string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
     if (text.size() > 2 * 1024 * 1024) { std::fprintf(stderr, "reading too large\n"); return 2; }
     deckscene::Data d;
-    if (!deckjson::FeedToData(text, d)) { std::fprintf(stderr, "reading does not parse\n"); return 2; }
+    float skyYaw = 0.0f;
+    if (!deckjson::FeedToData(text, d, &skyYaw)) { std::fprintf(stderr, "reading does not parse\n"); return 2; }
 
     const auto L = decklayout::Decide((float)W, (float)H, -1);
     std::vector<uint8_t> px((size_t)W * H * 3);
@@ -132,6 +133,8 @@ int main(int argc, char** argv) {
         deckscene::Style st;
         st.textH = L.textPx; st.smallH = L.titlePx; st.bigH = decklayout::BigPxFor(L, v.w);
         deckscene::View view;
+        // SKY AND MOUNT stands where the app's does, and never sways (2026-12-27).
+        if (s == decklayout::Sky) { view.sway = false; view.yaw = skyYaw; }
         const auto o = deckscene::Draw(s, c, d, 20.0, view, st);
         // The scene's picture, its corners rounded as the window's.
         for (int y = 0; y < c.H(); ++y)

@@ -154,8 +154,12 @@ struct FeedCursor {
 // (its panel's lines are sent; its lanes are rebuilt in the cloud from the
 // history), secSeq/histSeq the deck's counts of seconds pushed and
 // histogram rows kept. `to` is where the reading leaves the cursor.
+// skyYawDeg: the SKY AND MOUNT scene's yaw, as the deck draws it
+// (deckscene::SkyYawFor of SkyStandBearing), so the website's dome is seen
+// from where the app's is.
 inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Data& deck,
-                            uint64_t secSeq, uint64_t histSeq, const FeedCursor& from, FeedCursor& to) {
+                            uint64_t secSeq, uint64_t histSeq, const FeedCursor& from, FeedCursor& to,
+                            float skyYawDeg = 0.0f) {
     using namespace detail;
     const auto& pts = hist.Points();
     // A history that went back (a clock sync cleared it) is sent again whole.
@@ -173,6 +177,7 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
         Int(j.K("nowMs"), deck.nowMs);
         Int(j.K("offsetMin"), deck.offsetMin);
         StrA(j.K("unit"), TempUnitKey(unit));
+        Num(j.K("skyYaw"), skyYawDeg, 6);
         // The history: new points and marks, the newest reading, the aux names.
         j.K("pts") += '[';
         bool first = true;
@@ -497,11 +502,15 @@ inline void Row(const Value& e, std::array<uint8_t, 128>& a) {
 // lines as the app wrote them, the series as they are. False when the text
 // is not a feed. Sets the temperature unit (a process-wide setting, as in
 // the app).
-inline bool FeedToData(const std::string& text, ds::Data& d) {
+inline bool FeedToData(const std::string& text, ds::Data& d, float* skyYawDeg = nullptr) {
     using namespace detail;
     Value root;
     if (!Parse(text, root) || root.type != Value::Object) return false;
     d = ds::Data{};
+    if (skyYawDeg) {
+        const double y = N(root.Get("skyYaw"), 0.0);
+        *skyYawDeg = std::isfinite(y) ? (float)std::fmod(y, 360.0) : 0.0f;
+    }
     d.nowMs = (int64_t)N(root.Get("nowMs"));
     d.offsetMin = (int)N(root.Get("offsetMin"));
     if (const Value* u = root.Get("unit"); u && u->type == Value::String) SetTempUnit(ParseTempUnit(u->s));

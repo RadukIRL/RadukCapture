@@ -15102,7 +15102,9 @@ static int RunApp(bool useEmulator) {
                 const auto snap = deck.Snapshot();
                 const std::string feed = raduk::core::deckjson::FeedJson(
                     tempWindow.HistoryCopy(), raduk::core::CurrentTempUnit(), snap.data,
-                    snap.secSeq, snap.histSeq, liveFeedSent, liveFeedPending);
+                    snap.secSeq, snap.histSeq, liveFeedSent, liveFeedPending,
+                    raduk::core::deckscene::SkyYawFor(raduk::core::deckscene::SkyStandBearing(
+                        rc.deckSkyBearingDeg, rc.observerBearingDeg)));
                 liveFeedPending.seq = ++liveFeedSeq;
                 liveFeedDoneAt = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
                                  livePublisher.TelemetryDropped();
