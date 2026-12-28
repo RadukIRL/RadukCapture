@@ -46,6 +46,9 @@ struct Rig {
     bool     acquiring  = false;
     bool     flushing   = false;   // 2026-11-24
     int      window     = -1;      // 182.0: SkyWindow as int
+    bool     lockLost   = false;   // 2026-12-27: every tick
+    int      startedWhileLost = 0;
+    int      recordTicksWhileLost = 0;
 
     bool     recording = false;
     bool     focusing  = false;
@@ -73,6 +76,8 @@ struct Rig {
         in.recording = recording;
         in.focusing  = focusing;
         in.frames    = frames;
+        in.lockLost  = lockLost;
+        if (recording && lockLost) ++recordTicksWhileLost;
         if (ar.AboutToCheck(now)) {
             ++checksFilled;
             in.targetSeen  = targetSeen;
@@ -89,6 +94,7 @@ struct Rig {
             order.push_back('R');
             if (refuseRun) { ar.RunRefused(); break; }
             ++runsStarted;
+            if (lockLost) ++startedWhileLost;
             recording = true; until = now + runSec;
             frames = (alternateEmpty && runsStarted % 2 == 1) ? 0 : framesPerRun;
             break;
@@ -798,6 +804,115 @@ static void TestStopRules() {
     }
 }
 
+// 2026-12-27: the lock lost mid-run (the night of 2026-12-26/27: run 13
+// recorded through the search, run 14 started on the search's full frame).
+static void TestLockLost() {
+    printf("a lost lock\n");
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 3;
+        r.ar.Start(c, r.now);
+        r.RunFor(30.0);
+        Check(r.recording && r.ar.State() == AR::Phase::Recording, "run 1 under way");
+        r.lockLost = true;
+        r.Advance();
+        Check(!r.recording && r.stops == 1, "the run is stopped on the very tick the lock goes");
+        Check(r.ar.State() == AR::Phase::Waiting && r.ar.Running(), "and the sequence goes on, waiting");
+        Check(r.ar.Done() == 1 && r.ar.CutShortRuns() == 1, "the run is counted, as cut short");
+        Check(r.ar.LastCutReason() == "the lock was lost", "with why");
+        Check(r.ar.Empty() == 0, "a cut run is not an empty one");
+        Check(r.ar.Total() == 4, "and one more run is added to make it up");
+        r.RunFor(300.0);
+        Check(r.startedWhileLost == 0 && r.runsStarted == 1, "no run starts while the lock is gone");
+        Check(r.ar.HoldingForLock(), "it says it is waiting for the lock");
+        const auto w = r.ar.WaitInfo(r.now);
+        Check(w.what == AR::Wait::Lock && RunsWaitText(w).rfind("RELOCK ", 0) == 0, "RELOCK on the buttons");
+        Check(RunsWaitLine(w, r.ar.Ordinal()).find("waits for the lock to come back") != std::string::npos,
+              "and the log line says so");
+        r.lockLost = false;
+        r.RunOut();
+        Check(r.ar.State() == AR::Phase::Complete && r.runsStarted == 4,
+              "once it is back the runs go on: three whole runs and the cut one");
+        Check(r.recordTicksWhileLost == 1, "recording with the lock lost for the one tick that saw it, no more");
+    }
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 2; c.lockHoldSec = 120.0;
+        r.ar.Start(c, r.now);
+        r.RunFor(10.0);
+        r.lockLost = true;
+        r.RunOut();
+        Check(r.ar.State() == AR::Phase::Failed && r.runsStarted == 1, "a lock that never comes back ends it");
+        Check(r.ar.Reason() == "the lock was lost and did not come back", "and says why");
+        Check(r.stops == 1, "with the cut run closed once");
+    }
+    {
+        Rig r;
+        r.lockLost = true;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 1;
+        r.ar.Start(c, r.now);
+        r.RunFor(60.0);
+        Check(r.runsStarted == 0, "a sequence started with the lock lost waits before run 1");
+        r.lockLost = false;
+        r.RunOut();
+        Check(r.runsStarted == 1 && r.ar.State() == AR::Phase::Complete, "and runs once it is back");
+    }
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 2;
+        r.ar.Start(c, r.now);
+        r.RunFor(20.0);
+        r.ar.CutShort("the frame changed under it");
+        r.Advance();
+        Check(!r.recording && r.ar.CutShortRuns() == 1 && r.ar.LastCutReason() == "the frame changed under it",
+              "CutShort closes the run on the next tick, with its reason");
+        r.ar.CutShort("again");
+        Check(r.ar.CutShortRuns() == 1, "and does nothing between runs (asked)");
+        r.Advance();
+        Check(r.ar.CutShortRuns() == 1, "and does nothing between runs");
+        r.RunOut();
+        Check(r.ar.State() == AR::Phase::Complete && r.runsStarted == 3, "the cut run is made up");
+    }
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 1;
+        r.ar.Start(c, r.now);
+        r.RunFor(20.0);
+        r.recording = false;              // the frame change closed the file itself
+        r.ar.CutShort("the frame changed under it");
+        r.Advance();
+        Check(r.ar.CutShortRuns() == 1 && r.ar.Done() == 1,
+              "a file the caller already closed still counts as cut short, not as a whole run");
+        r.RunOut();
+        Check(r.ar.State() == AR::Phase::Complete && r.runsStarted == 2, "and is made up");
+    }
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 2;
+        r.ar.Start(c, r.now);
+        r.RunFor(r.runSec + 1.0);   // run 1 ends by itself
+        Check(r.ar.CutShortRuns() == 0, "a run that ends by itself is not cut");
+        r.acquiring = true; r.lockLost = true;
+        r.RunFor(30.0);
+        Check(r.ar.HoldingForAcquisition() && !r.ar.HoldingForLock(),
+              "an acquisition in progress says so first (157.0c)");
+        r.acquiring = false; r.lockLost = false;
+        r.RunOut();
+        Check(r.ar.State() == AR::Phase::Complete && r.runsStarted == 2, "and the runs go on");
+    }
+    {
+        Rig r;
+        auto c = r.Config(); c.refocusEvery = 0; c.runs = 0;
+        c.stopRule = AR::Config::StopRule::Minutes; c.stopMinutes = 30.0;
+        r.ar.Start(c, r.now);
+        r.RunFor(20.0);
+        r.lockLost = true; r.Advance(); r.lockLost = false;
+        Check(r.ar.Total() == 0, "with no cap, a timed session stays uncapped");
+        r.ar.Abort("test over");
+        r.RunOut();
+    }
+}
+
 int main() {
     TestCleanSequence();
     TestCadence();
@@ -820,6 +935,7 @@ int main() {
     TestRunLength();
     TestRunBytes();
     TestStopRules();
+    TestLockLost();
     printf(g_fail ? "\n%d FAILED\n" : "\nall passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

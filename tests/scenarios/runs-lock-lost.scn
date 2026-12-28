@@ -1,0 +1,62 @@
+# 2026-12-27: RUNS when the lock is lost mid-run. The night of
+# 2026-12-26/27 guiding gave up at 04:16:34 during run 13; the run went on
+# recording through the search, the search opened the full sensor, and run
+# 14 started on it and filled the 19 GB write cache. Now the run is closed
+# the tick the lock goes, no run records until PLANET LOCK is LOCKED again,
+# and the cut run is made up (core/RunsLockGate.h).
+#
+# The lock is let go here with PLANET LOCK, which the app treats exactly as
+# guiding giving up after a lock: it is a loss either way. The bench test
+# tests/autorun_controller.cpp (8) replays the night itself with a cache.
+name    Runs: a lost lock stops the run
+timeout 900
+env     RADUK_EMU_TARGET=Jupiter
+
+rig     AutorunRuns=2
+rig     AutorunGapSec=4
+rig     AutorunRefocusEvery=0
+rig     AutorunSeeingPct=0
+rig     AutorunMinAltDeg=10
+profile star.ini focuser position=168000
+profile star.ini capture limit_type=time
+profile star.ini capture limit_value=40
+
+expect 30  [SCENARIO] Runs: a lost lock
+wait   3
+goto   Kochab
+expect 30  [PROFILE] Created 'kochab.ini' for 'Kochab' from the Star profile
+press  LOAD PROFILE Star
+expect 10  [PROFILE] Applying: Star
+expect 120 SEARCHING
+wait   3
+press  PLANET LOCK
+expect 90  Acquisition: Locked
+wait   3
+
+press  RUNS
+expect 10  [AUTORUN] start: 2 runs
+expect 60  Recording started: 
+expect 10  [AUTORUN] run 1 of 2
+wait   8
+
+# The lock goes mid-run.
+press  PLANET LOCK
+expect 10  [ACQ] Cancelled
+expect 5   [RUNS] lock lost: PLANET LOCK let go of the planet
+expect 5   [AUTORUN] run 1 cut short after
+expect 10  Recording stopped
+expect 15  [AUTORUN] run 2 waits for the lock to come back
+absent 20  Recording started
+
+# Locked again: the runs go on, the cut one made up.
+press  PLANET LOCK
+expect 150 Acquisition: Locked
+expect 30  [RUNS] the lock is back
+expect 60  Recording started: 
+expect 10  [AUTORUN] run 2 of 3
+expect 90  Recording stopped
+expect 60  [AUTORUN] run 3 of 3
+expect 90  Recording stopped
+expect 60  1 cut short by a lost lock: all runs done
+expect 10  [BUTTON] RUNS -> RUNS
+shot   after-runs

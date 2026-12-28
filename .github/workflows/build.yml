@@ -329,6 +329,30 @@ jobs:
           }
           exit $rc
 
+      # 2026-12-27: RUNS stops a run the moment the lock is lost, holds the
+      # next until LOCKED again, and makes the cut run up. Not a gate: a
+      # probe on 2026-12-27 found every scenario that locks and records for
+      # minutes (autorun, chase-drift, chase-gust, locate-miss) hangs on a
+      # hosted runner on master too, killed past its timeout with no report.
+      # The bench tests (autorun, autorun_controller, runs_lock_gate) gate it.
+      - name: Runs lock-lost scenario (not a gate)
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 runs-lock-lost
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "runs-lock-lost*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+              Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[AUTORUN\]|\[RUNS\]|\[ACQ\]|Recording|\[SCENARIO\]' | ForEach-Object { $_.Line } }
+            }
+          }
+          exit $rc
+
       # Phase 157.2: recordings written by the app's own writers, read back
       # by readers that share no code with them: astropy for FITS, and a
       # SER reader written from the specification. astropy comes from
