@@ -251,6 +251,7 @@ $Tests = @(
     @{ Name = "geometry_reuse"; Sources = @() }
     @{ Name = "rate_fold"; Sources = @() }
     @{ Name = "ae_rebalance"; Sources = @() }
+    @{ Name = "ae_frame_rate"; Sources = @() }   # phase 234.0: AE aims for the frame rate
     @{ Name = "seeing_display"; Sources = @() }
     @{ Name = "log_archive"; Sources = @() }
     @{ Name = "goto_miss"; Sources = @() }

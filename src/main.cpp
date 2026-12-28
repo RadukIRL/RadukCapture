@@ -17365,6 +17365,19 @@ static int RunApp(bool useEmulator) {
                         lastAnalysis.meanBrightness,
                         lastAnalysis.targetClipPct,
                         curGain, curExpMs);
+                // Phase 234.0: the live frame rate and the frame it was
+                // measured on, so the exposure knee sits at the camera's
+                // frame-rate ceiling (FrameRateFloor.h).
+                {
+                    int fw = 0, fh = 0, fb = 1; ImageType ft = ImageType::Raw8;
+                    if (cam.GetRegion(fw, fh, fb, ft)) {
+                        const int bits = ft == ImageType::Raw16 ? 16 : ft == ImageType::Rgb24 ? 24 : 8;
+                        const int usb  = (int)cam.GetControlValue(ControlId::UsbBandwidth) * 2 +
+                                         (cam.GetControlValue(ControlId::HighSpeedMode) != 0 ? 1 : 0);
+                        ae.FeedFrameRate(FrameRateFloor::Key(fw, fh, bits * 16 + fb, usb),
+                                         capture.Stats().fps.load());
+                    }
+                }
                 auto sug = ae.Tick();
 
                 // Update panel status text

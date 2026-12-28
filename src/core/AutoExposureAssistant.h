@@ -31,12 +31,14 @@
 // ============================================================
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <functional>
 #include <algorithm>
 #include "profiles/TargetProfile.h"   // for GAIN_HCG_THRESHOLD
 #include "LightLadder.h"
+#include "FrameRateFloor.h"   // phase 234.0
 
 namespace raduk::core {
 
@@ -142,6 +144,21 @@ public:
         // Phase 170.0: in band but off the light path, slide along it at
         // the same light, at most this many stops a step. 0 = off.
         double rebalanceMaxStops = 1.0;
+
+        // Phase 234.0: the exposure knee never sits below the frame period
+        // the camera cannot beat (FrameRateFloor.h), once FeedFrameRate has
+        // measured it: a shorter exposure there buys no frames, only gain.
+        // UNVERIFIED(item 198): AE settles at the band floor or the camera's measured frame-rate ceiling on the sky
+        bool   frameFloor = true;
+
+        // Phase 234.0: after a clip cut, no correction may add light past
+        // a quarter stop under the level that clipped, for this many ticks
+        // (about two minutes at 2 Hz).
+        // On 2026-12-05 (REPORT 20261205_234022) Saturn's highlight sat
+        // under the target band while 2% of the disc clipped, so every
+        // tick raised gain 539 -> 570 and the next cut it back: AE never
+        // settled and autofocus kept waiting. 0 = off.
+        int    clipMemoryTicks = 240;
     };
 
     AutoExposureAssistant() = default;
@@ -155,7 +172,7 @@ public:
         m_log = std::move(cb);
     }
 
-    void SetConfig(const Config& c) { m_cfg = c; }
+    void SetConfig(const Config& c) { m_cfg = c; m_clipCapTicks = 0; }
     // Phase 100: readable, so a caller can adjust one field without
     // restating the rest -- the profile hook changes only the two
     // exposure bounds and must not reset the gain rails doing it.
@@ -166,6 +183,7 @@ public:
         m_autoMode = enabled;
         m_settling = 0;
         m_settled  = false;
+        m_clipCapTicks = 0;
         if (enabled) Say("[AE] Auto mode ON");
         else         Say("[AE] Advisory mode");
     }
@@ -214,6 +232,39 @@ public:
         m_hasData         = true;
     }
 
+    // ── Phase 234.0: the live frame rate (call after Feed) ────
+    //
+    // The capture thread's measured frames per second, and a key for the
+    // frame format it was measured on (FrameRateFloor::Key). The exposure
+    // is the one Feed was given, so call this after Feed on the same tick.
+    void FeedFrameRate(uint64_t formatKey, double fps) {
+        m_fpsFed = true;
+        const double kneeWas = EffectiveKneeMs();
+        const FrameRateFloor::Seen seen = m_floor.Observe(formatKey, m_currentExpMs, fps);
+        if (seen == FrameRateFloor::Seen::Nothing || !m_cfg.frameFloor) return;
+        char buf[200];
+        if (seen == FrameRateFloor::Seen::Forgot) {
+            snprintf(buf, sizeof(buf), "[AE] new frame format: the frame-rate ceiling is measured again");
+        } else {
+            snprintf(buf, sizeof(buf),
+                     "[AE] frames top out at %.0f fps on this frame (%.2f ms a frame) at %.2f ms: "
+                     "the exposure knee is %.2f ms (was %.2f); shorter frames there would only add gain",
+                     1000.0 / m_floor.floorMs, m_floor.floorMs, m_currentExpMs,
+                     EffectiveKneeMs(), kneeWas);
+        }
+        Say(buf);
+    }
+    // Where exposure stops and gain starts (LightLadder's expKneeMs): the
+    // rail's knee, raised to the measured frame-rate ceiling, inside the rail.
+    double EffectiveKneeMs() const {
+        double k = m_cfg.expKneeMs;
+        if (m_cfg.frameFloor) k = (std::max)(k, m_floor.KneeMs());
+        return (std::min)((std::max)(k, m_cfg.expMinMs), m_cfg.expMaxMs);
+    }
+    const FrameRateFloor& FrameFloor() const { return m_floor; }
+    // True while a clip cut caps how much light AE may add back.
+    bool ClipCapped() const { return m_clipCapTicks > 0; }
+
     // ── Compute suggestion (call after Feed) ──────────────────
     AESuggestion Tick() {
         AESuggestion s;
@@ -226,6 +277,8 @@ public:
             m_lastSuggestion = s;
             return s;
         }
+
+        if (m_clipCapTicks > 0) --m_clipCapTicks;
 
         if (m_hold) {
             s.text = std::string("AE: held for ") + m_hold;
@@ -254,6 +307,13 @@ public:
                                             m_currentGain, std::log2(0.70));
             s.exposureMs = p.expMs;
             s.gain       = p.gain;
+            // Phase 234.0: remember the light that clipped. Corrections may
+            // come back to within a quarter stop of it, half the cut, so a
+            // second clip lowers the cap again and it closes in from below.
+            if (m_cfg.clipMemoryTicks > 0) {
+                m_clipCapStops = LightStops(Ladder(), {m_currentExpMs, m_currentGain}) - 0.25;
+                m_clipCapTicks = m_cfg.clipMemoryTicks;
+            }
             char buf[96];
             snprintf(buf, sizeof(buf),
                      "AE: CLIPPING %.1f%% -> exp %.2fms g=%d",
@@ -281,7 +341,10 @@ public:
             // Phase 170.0: the brightness is right, but is the setting on
             // the path? If not, trade one lever against the other at the
             // same light (LightLadder.h RebalanceStep), a stop at a time.
-            if (m_cfg.rebalanceMaxStops > 0.0) {
+            // Phase 234.0: once the frame rate is fed, not before something
+            // has been seen on this format, or the knee could move under it.
+            if (m_cfg.rebalanceMaxStops > 0.0 &&
+                !(m_cfg.frameFloor && m_fpsFed && !m_floor.Known())) {
                 const Rebalance rb = RebalanceStep(Ladder(), {m_currentExpMs, m_currentGain},
                                                    m_cfg.rebalanceMaxStops);
                 const double expMinStepR = (std::max)(m_cfg.expMinStepMs, m_currentExpMs * m_cfg.expMinStepFrac);
@@ -321,10 +384,29 @@ public:
         // leave room for seeing. A difference over 255 asked for only
         // 1.29x on a highlight of 60 DN that wanted 3x, which took
         // 50 s to converge, past what autofocus waits for.
-        const double stops = m_cfg.iGain *
+        double stops = m_cfg.iGain *
             std::log2((double)target / (std::max)((double)m_highlightDN, 1.0));
-        const LightPoint p = WalkLadder(Ladder(), m_currentExpMs, m_currentGain,
-                                        std::clamp(stops, -2.0, 2.0));
+        stops = std::clamp(stops, -2.0, 2.0);
+
+        // Phase 234.0: no more light than the last clip cut left.
+        bool capped = false;
+        if (stops > 0.0 && m_clipCapTicks > 0) {
+            const double room = m_clipCapStops -
+                LightStops(Ladder(), {m_currentExpMs, m_currentGain});
+            if (room <= 0.02) {
+                char buf[112];
+                snprintf(buf, sizeof(buf),
+                         "AE: holding under the light that clipped  hi %.0f DN  exp=%.2fms g=%d",
+                         m_highlightDN, m_currentExpMs, m_currentGain);
+                s.text = buf;
+                m_settled = true;
+                m_lastSuggestion = s;
+                return s;
+            }
+            capped = room < stops;
+            stops = (std::min)(stops, room);
+        }
+        const LightPoint p = WalkLadder(Ladder(), m_currentExpMs, m_currentGain, stops);
 
         // The threshold scales with the exposure, so a short one is
         // not held still by a figure chosen for a long one.
@@ -365,14 +447,18 @@ public:
         // might be nowhere near and showed the wrong number.
         //
         // Now it says which it actually is.
-        char buf[96];
+        char buf[128];
         const bool atCeiling = error > 0 &&
                                m_currentExpMs >= m_cfg.expMaxMs - expMinStep &&
                                m_currentGain >= m_cfg.gainMax;
         const bool atFloor   = error < 0 &&
                                m_currentExpMs <= m_cfg.expMinMs + expMinStep &&
                                m_currentGain <= 0;
-        if (atCeiling || atFloor) {
+        if (capped) {
+            snprintf(buf, sizeof(buf),
+                     "AE: holding under the light that clipped  hi %.0f DN  exp=%.2fms g=%d",
+                     m_highlightDN, m_currentExpMs, m_currentGain);
+        } else if (atCeiling || atFloor) {
             snprintf(buf, sizeof(buf),
                      "AE: at %s  hi %.0f DN  exp=%.2fms g=%d",
                      atCeiling ? "maximum" : "minimum",
@@ -400,7 +486,7 @@ private:
     LightLadder Ladder() const {
         LightLadder l;
         l.expMinMs  = m_cfg.expMinMs;
-        l.expKneeMs = m_cfg.expKneeMs;
+        l.expKneeMs = EffectiveKneeMs();   // phase 234.0: the frame-rate ceiling
         l.expMaxMs  = m_cfg.expMaxMs;
         l.gainFloor = m_cfg.gainMin;
         l.gainKnee  = m_cfg.gainKnee;
@@ -415,6 +501,11 @@ private:
     int     m_settling   = 0;
     const char* m_hold   = nullptr;   // a literal, see SetHold
     bool    m_settled    = false;
+    // Phase 234.0
+    FrameRateFloor m_floor;
+    bool    m_fpsFed       = false;
+    double  m_clipCapStops = 0.0;
+    int     m_clipCapTicks = 0;
 
     std::function<void(const std::string&)> m_log;
     void Say(const std::string& s) const { if (m_log) m_log(s); }

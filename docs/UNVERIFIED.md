@@ -6,7 +6,7 @@ Line numbers are left out on purpose, so an edit elsewhere in a file does not ma
 
 A tag is removed when its clear-night item has been run and the value confirmed or replaced, with the night noted in the checklist.
 
-104 constants across 73 checklist items.
+106 constants across 75 checklist items.
 
 ## Item 1: SHARP_CEIL = 1000
 
@@ -476,3 +476,15 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `inline Grade GradeNudge(const std::string& decision, const NudgeEvidence& e) {` |  | `src/core/FocusConfidence.h` | near focus on a real planet a probe one or two zones out measures worse beyond the seeing's noise, so a true "good" is reachable |
+
+## Item 198: AE AUTO aims for the frame rate
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `frameFloor` | `true` | `src/core/AutoExposureAssistant.h` | AE settles at the band floor or the camera's measured frame-rate ceiling on the sky |
+
+## Item 199: Short and noisy against long and clean: the frames win?
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `fpsFirst` | `(targetType == "planet")` | `src/profiles/TargetProfile.h` | more frames at more gain stack at least as well as fewer at less |
