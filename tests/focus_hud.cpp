@@ -373,6 +373,73 @@ int main() {
         CHECK(pn.t0Ms == base && pn.t1Ms == base + 15 * 60000LL);
     }
 
+    // 2026-12-27: the weather window folded into the panel, as causes of a
+    // focus change (the owner: "show how these different items all impact
+    // focus ... the more stability in the data the more stable our focus").
+    // Wind and pressure join the AIR lane, the tube's altitude the FOCUS
+    // lane, and each cause says "steady" or how fast it moves an hour.
+    {
+        focusenv::History w;
+        const int64_t s0 = 1797300000LL * 1000;
+        for (int i = 0; i <= 360; ++i) {              // 1 h at 10 s
+            focusenv::Sample s; s.unixMs = s0 + i * 10000LL;
+            const double hr = i / 360.0;
+            s.focPos = 155000 + i; s.sharpPct = 50;
+            s.focC = 10.0 - 2.0 * hr;                 // 2 C an hour: changing (3.6 F/h)
+            s.airC = 8.0 + 0.1 * std::sin(hr * 6.0);  // still air: steady
+            s.camC = 20.0; s.dewC = 2.0;
+            s.humPct = 40.0 + 12.0 * hr;              // 12 %/h: changing
+            s.cloudPct = 0;
+            s.windMs = 2.0 + 0.3 * std::sin(hr * 9.0); s.gustMs = 5.0;
+            s.pressHpa = 1016.0 + 0.2 * hr;           // 0.2 hPa/h: steady
+            s.altDeg = 30.0 + 15.0 * hr;              // 15 deg an hour: changing
+            w.Push(s);
+        }
+        SetTempUnit(TempUnit::F);
+        const auto p = focushud::BuildPanel(w);
+        auto find = [](const focushud::Lane& l, const wchar_t* k) -> const focushud::Series* {
+            for (const auto& s : l.series) if (s.key == k) return &s;
+            return nullptr;
+        };
+        const auto* alt = find(p.focus, L"ALT");
+        const auto* wind = find(p.air, L"WIND");
+        const auto* press = find(p.air, L"PRESS");
+        const auto* foc = find(p.temp, L"FOC");
+        const auto* air = find(p.temp, L"AIR");
+        const auto* rh = find(p.air, L"RH");
+        CHECK(alt && wind && press && foc && air && rh);
+        if (alt && wind && press && foc && air && rh) {
+            std::printf("    ALT %ls %ls | WIND %ls %ls | PRESS %ls %ls | FOC %ls | AIR %ls | RH %ls\n",
+                        alt->now.c_str(), alt->rate.c_str(), wind->now.c_str(), wind->rate.c_str(),
+                        press->now.c_str(), press->rate.c_str(), foc->rate.c_str(), air->rate.c_str(), rh->rate.c_str());
+            CHECK(alt->now == L"45°" && alt->changing && alt->rate == L"+15°/h" && alt->stroke == focushud::Stroke::Dash);
+            CHECK(wind->now == L"5 mph g11" && !wind->changing && wind->rate == L"steady");
+            CHECK(press->now == L"1016 hPa" && !press->changing && press->rate == L"steady");
+            CHECK(foc->changing && foc->rate == L"-3.6°F/h");
+            CHECK(!air->changing && air->rate == L"steady");
+            CHECK(rh->changing && rh->rate == L"+12%/h");
+            for (const auto* s : { alt, wind, press })
+                for (float v : s->y) if (std::isfinite(v)) CHECK(v >= 0.0f && v <= 1.0f);
+        }
+        CHECK(p.air.range.empty());                   // each line on its own scale now
+        CHECK(find(p.focus, L"SHARP") != nullptr);
+        // Ten minutes of history is too little to say: no word yet.
+        focusenv::History young;
+        for (int i = 0; i <= 30; ++i) {
+            focusenv::Sample s; s.unixMs = s0 + i * 10000LL; s.focC = 10.0 - i * 0.1; s.altDeg = 40; young.Push(s);
+        }
+        const auto py = focushud::BuildPanel(young);
+        const auto* yf = find(py.temp, L"FOC");
+        CHECK(yf && yf->rate.empty() && !yf->changing);
+        // No wind, pressure or altitude reading: no line for them, the lane as before.
+        focusenv::History none;
+        for (int i = 0; i <= 30; ++i) {
+            focusenv::Sample s; s.unixMs = s0 + i * 10000LL; s.humPct = 50; s.cloudPct = 5; none.Push(s);
+        }
+        const auto pnone = focushud::BuildPanel(none);
+        CHECK(pnone.air.series.size() == 2 && pnone.air.range == L"0-100%" && !find(pnone.focus, L"ALT"));
+    }
+
     std::printf(fails ? "focus_hud: %d FAILURE(S)\n" : "focus_hud: PASS (0 failures)\n", fails);
     return fails ? 1 : 0;
 }
