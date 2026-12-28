@@ -1,0 +1,33 @@
+# Phase 237.0: the sky maps' layer boxes (sky/MapLayers.h). Each map's
+# legend has a box on the Flights, Satellites, Rockets and NEOs rows; a
+# click on a row, on either map, or on the same switch in PREFS, changes
+# all three places and is saved to the sandbox's rig.ini [Rig]. Log lines
+# only, so a hosted desktop does not matter.
+
+name    Map layers: legend boxes on both maps and PREFS, saved
+timeout 120
+
+expect 30  [MAPLAYERS] Rockets on, NEOs on, Satellites on, Flights on
+wait   3
+press  MAP:LAYER Satellites
+expect 10  [MAPLAYERS] Rockets on, NEOs on, Satellites off, Flights on (saved)
+press  MAP2:LAYER Flights
+expect 10  [MAPLAYERS] Rockets on, NEOs on, Satellites off, Flights off (saved)
+press  PREFS MAP Satellites
+expect 10  [MAPLAYERS] Rockets on, NEOs on, Satellites on, Flights off (saved)
+press  PREFS MAP Rockets
+expect 10  [MAPLAYERS] Rockets off, NEOs on, Satellites on, Flights off (saved)
+press  MAP:LAYER NEOs
+expect 10  [MAPLAYERS] Rockets off, NEOs off, Satellites on, Flights off (saved)
+press  MAP:LAYERS RIGINI
+expect 10  [MAPLAYERS] rig.ini: Rockets off, NEOs off, Satellites on, Flights off; M map: Rockets off, NEOs off, Satellites on, Flights off; Shift+M map: Rockets off, NEOs off, Satellites on, Flights off
+shot   map-layers-some-off
+press  MAP2:LAYER Rockets
+expect 10  [MAPLAYERS] Rockets on, NEOs off, Satellites on, Flights off (saved)
+press  MAP2:LAYER NEOs
+expect 10  [MAPLAYERS] Rockets on, NEOs on, Satellites on, Flights off (saved)
+press  PREFS MAP Flights
+expect 10  [MAPLAYERS] Rockets on, NEOs on, Satellites on, Flights on (saved)
+press  MAP:LAYERS RIGINI
+expect 10  [MAPLAYERS] rig.ini: Rockets on, NEOs on, Satellites on, Flights on; M map: Rockets on, NEOs on, Satellites on, Flights on; Shift+M map: Rockets on, NEOs on, Satellites on, Flights on
+shot   map-layers-all-on

@@ -329,6 +329,26 @@ jobs:
           }
           exit $rc
 
+      # Phase 237.0: the sky maps' layer boxes -- a click on a legend row on
+      # either map and the same switch in PREFS change both maps and PREFS,
+      # and land in rig.ini. A gate: log lines, not pictures.
+      - name: Map layers scenario
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 map-layers
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "map-layers*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+              Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[MAPLAYERS\]|\[SCENARIO\]|\[SKYMAP\]' | ForEach-Object { $_.Line } }
+            }
+          }
+          exit $rc
+
       # 2026-12-27: RUNS stops a run the moment the lock is lost, holds the
       # next until LOCKED again, and makes the cut run up. Not a gate: a
       # probe on 2026-12-27 found every scenario that locks and records for

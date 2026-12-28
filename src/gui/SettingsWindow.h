@@ -31,16 +31,25 @@
 // allows you to switch it to 'profile ROI'". FRAME AFTER A SLEW TO A
 // PLANET: Full or Profile ROI (core/SlewFrame.h); main.cpp saves it to
 // rig.ini [Rig] SlewFrame and it applies from the next slew.
+//
+// Phase 237.0, the owner, 2026-12-28: "Also provide for the ability to turn
+// these off in Preferences" (the sky maps' Rocket, NEO, Satellite and Flight
+// layers). SKY MAP LAYERS: four buttons, ticked while that layer is drawn;
+// a click turns it off or on. The same set as the boxes in both maps'
+// legends (sky/MapLayers.h); main.cpp saves it to rig.ini [Rig] MapRockets,
+// MapNeos, MapSatellites and MapFlights and hands it to both maps.
 
 #include <windows.h>
 #include "../core/TempText.h"
 #include "../core/CacheGuard.h"   // phase 210.0
 #include "../core/SlewFrame.h"    // phase 217.0
+#include "../sky/MapLayers.h"     // phase 237.0
 #include "Theme.h"
 #include "FlatControls.h"
 #include "Tooltips.h"
 
 #include <functional>
+#include <string>
 
 namespace raduk::gui {
 
@@ -56,6 +65,22 @@ public:
     void SetSlewFrameCallback(std::function<void(raduk::core::SlewFrameMode)> cb) { m_onSlewFrame = std::move(cb); }
     // The choice shown (main.cpp passes rig.ini's at start).
     void SetSlewFrameMode(raduk::core::SlewFrameMode m) { m_slewFrame = m; Refresh(); }
+    // Phase 237.0: called with the whole set after a click, on the main thread.
+    void SetMapLayersCallback(std::function<void(const raduk::sky::MapLayers&)> cb) { m_onMapLayers = std::move(cb); }
+    // The set shown (main.cpp passes rig.ini's at start, and the maps' after a box is clicked).
+    void SetMapLayers(const raduk::sky::MapLayers& l) { m_mapLayers = l; Refresh(); }
+    // For the scenario runner: a click on that layer's button, as a person
+    // would make it ("Rockets", "NEOs", "Satellites", "Flights"). False for
+    // another name or before the window exists.
+    bool ScenarioMapLayer(const std::string& name) {
+        if (!m_hwnd) return false;
+        for (int i = 0; i < raduk::sky::kMapLayerCount; ++i)
+            if (_stricmp(raduk::sky::MapLayerName(raduk::sky::kMapLayers[i]), name.c_str()) == 0) {
+                SendMessageW(m_hwnd, WM_COMMAND, MAKEWPARAM(ID_MAP_ROCKETS + i, BN_CLICKED), (LPARAM)m_map[i]);
+                return true;
+            }
+        return false;
+    }
 
     void Show(HWND owner) {
         if (!m_hwnd) Create(owner);
@@ -84,12 +109,21 @@ public:
         SetWindowTextW(m_slewRoi,  roi ? L"\u2713  Profile ROI" : L"Profile ROI");
         InvalidateRect(m_slewFull, nullptr, TRUE);
         InvalidateRect(m_slewRoi, nullptr, TRUE);
+        // Phase 237.0
+        for (int i = 0; i < raduk::sky::kMapLayerCount; ++i) {
+            const auto l = raduk::sky::kMapLayers[i];
+            const std::string n = raduk::sky::MapLayerName(l);
+            const std::wstring w(n.begin(), n.end());
+            SetWindowTextW(m_map[i], (m_mapLayers.Shown(l) ? L"\u2713  " + w : w).c_str());
+            InvalidateRect(m_map[i], nullptr, TRUE);
+        }
     }
 
 private:
     enum { ID_TEMP_HEAD = 100, ID_TEMP_F, ID_TEMP_C, ID_NOTE,
            ID_CACHE_HEAD, ID_CACHE_DOWN, ID_CACHE_VAL, ID_CACHE_UP, ID_CACHE_NOTE,    // phase 210.0
-           ID_SLEW_HEAD, ID_SLEW_FULL, ID_SLEW_ROI, ID_SLEW_NOTE };                  // phase 217.0
+           ID_SLEW_HEAD, ID_SLEW_FULL, ID_SLEW_ROI, ID_SLEW_NOTE,                    // phase 217.0
+           ID_MAP_HEAD = 400, ID_MAP_ROCKETS, ID_MAP_NEOS, ID_MAP_SATS, ID_MAP_FLIGHTS, ID_MAP_NOTE };   // phase 237.0, in kMapLayers' order
 
     void Create(HWND owner) {
         WNDCLASSEXW wc = {};
@@ -102,7 +136,7 @@ private:
         RegisterClassExW(&wc);   // fails harmlessly when already registered
         m_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Settings",
                                  WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-                                 CW_USEDEFAULT, CW_USEDEFAULT, 440, 520, owner, nullptr,
+                                 CW_USEDEFAULT, CW_USEDEFAULT, 440, 610, owner, nullptr,   // 610: phase 237.0's row
                                  wc.hInstance, this);
         if (!m_hwnd) return;
         HFONT ui = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
@@ -137,6 +171,15 @@ private:
                            ID_SLEW_NOTE);
         for (HWND h : {m_f, m_c, m_cacheDown, m_cacheUp, m_slewFull, m_slewRoi})
             SendMessageW(h, WM_SETFONT, (WPARAM)ui, TRUE);
+        // Phase 237.0: SKY MAP LAYERS.
+        m_mapHead = label(L"SKY MAP LAYERS", ID_MAP_HEAD);
+        for (int i = 0; i < raduk::sky::kMapLayerCount; ++i) {
+            m_map[i] = flat::Button(m_hwnd, L"", 0, 0, 10, 10, ID_MAP_ROCKETS + i);
+            SendMessageW(m_map[i], WM_SETFONT, (WPARAM)ui, TRUE);
+        }
+        m_mapNote = label(L"Ticked layers are drawn on both sky maps (M and Shift+M); the boxes in "
+                          L"each map's legend do the same. Flights off still warns of aircraft "
+                          L"near the scope. All on unless you change them.", ID_MAP_NOTE);
         m_tips.Create(m_hwnd);
         m_tips.Add(m_f, "settings.fahrenheit");
         m_tips.Add(m_c, "settings.celsius");
@@ -144,6 +187,10 @@ private:
         m_tips.Add(m_cacheUp, "settings.cachestop_up");
         m_tips.Add(m_slewFull, "settings.slew_full");
         m_tips.Add(m_slewRoi, "settings.slew_profile_roi");
+        m_tips.Add(m_map[0], "settings.map_rockets");      // phase 237.0
+        m_tips.Add(m_map[1], "settings.map_neos");
+        m_tips.Add(m_map[2], "settings.map_satellites");
+        m_tips.Add(m_map[3], "settings.map_flights");
         Layout();
         Refresh();
     }
@@ -168,7 +215,21 @@ private:
         MoveWindow(m_slewHead, m, y, W - 2 * m, 18, TRUE); y += 24;
         MoveWindow(m_slewFull, m, y, bw, rowH, TRUE);
         MoveWindow(m_slewRoi, m + bw + gap, y, bw, rowH, TRUE); y += rowH + 12;
-        MoveWindow(m_slewNote, m, y, W - 2 * m, 56, TRUE);
+        MoveWindow(m_slewNote, m, y, W - 2 * m, 56, TRUE); y += 56 + 14;
+        // Phase 237.0: four in a row.
+        const int qw = (W - 2 * m - 3 * 6) / 4;
+        MoveWindow(m_mapHead, m, y, W - 2 * m, 18, TRUE); y += 24;
+        for (int i = 0; i < raduk::sky::kMapLayerCount; ++i)
+            MoveWindow(m_map[i], m + i * (qw + 6), y, qw, rowH, TRUE);
+        y += rowH + 12;
+        MoveWindow(m_mapNote, m, y, W - 2 * m, 56, TRUE);
+    }
+
+    void ToggleMapLayer(int i) {   // phase 237.0
+        if (i < 0 || i >= raduk::sky::kMapLayerCount) return;
+        m_mapLayers.Toggle(raduk::sky::kMapLayers[i]);
+        if (m_onMapLayers) m_onMapLayers(m_mapLayers);
+        Refresh();
     }
 
     void PickSlewFrame(raduk::core::SlewFrameMode mode) {   // phase 217.0
@@ -212,6 +273,8 @@ private:
             case ID_CACHE_UP:   self->StepCache(+1); return 0;
             case ID_SLEW_FULL: self->PickSlewFrame(raduk::core::SlewFrameMode::Full); return 0;        // phase 217.0
             case ID_SLEW_ROI:  self->PickSlewFrame(raduk::core::SlewFrameMode::ProfileRoi); return 0;
+            case ID_MAP_ROCKETS: case ID_MAP_NEOS: case ID_MAP_SATS: case ID_MAP_FLIGHTS:   // phase 237.0
+                self->ToggleMapLayer(LOWORD(wp) - ID_MAP_ROCKETS); return 0;
             }
             break;
         case WM_CLOSE: ShowWindow(hwnd, SW_HIDE); return 0;
@@ -231,6 +294,11 @@ private:
     HWND m_slewHead = nullptr, m_slewFull = nullptr, m_slewRoi = nullptr, m_slewNote = nullptr;
     raduk::core::SlewFrameMode m_slewFrame = raduk::core::SlewFrameMode::Full;
     std::function<void(raduk::core::SlewFrameMode)> m_onSlewFrame;
+    // Phase 237.0
+    HWND m_mapHead = nullptr, m_mapNote = nullptr;
+    HWND m_map[raduk::sky::kMapLayerCount] = {};
+    raduk::sky::MapLayers m_mapLayers;
+    std::function<void(const raduk::sky::MapLayers&)> m_onMapLayers;
 };
 
 } // namespace raduk::gui
