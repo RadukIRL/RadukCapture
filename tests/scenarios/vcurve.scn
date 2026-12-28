@@ -1,0 +1,41 @@
+# Phase 238.0 (the owner, 2026-12-28): "Add a V-curve graph to the Focus
+# tab in the empty space under AUTO FOCUS. Display only: no change to
+# autofocus logic." The graph is there from the start (the newest run on
+# record, or an empty frame saying so), and after a fine-tune it draws the
+# run that just finished: each probe as the band-mean of its burst (75th to
+# 90th percentile under 80 frames), the burst's length in seconds, IN and
+# OUT in two colours, the start's reading, and the CFZ from the derived
+# 4.06 um a step, labelled not measured.
+name    V-curve: the Focus tab draws the run that just finished
+timeout 420
+
+# Jupiter's disc drawn where Kochab is (motion.scn): Kochab is up at any
+# hour here, so the run does not wait on the planet being above the horizon.
+env     RADUK_EMU_TARGET=Jupiter
+profile star.ini focuser position=168000
+profile star.ini camera exposure_ms=8
+profile star.ini camera gain=100
+profile star.ini roi width=640
+profile star.ini roi height=480
+
+expect 30  [VCURVE] at start:
+expect 30  [SCENARIO] V-curve
+wait   3
+tab    FOCUS
+wait   2
+shot   at-start
+goto   Kochab
+expect 120 SEARCHING
+wait   3
+press  PLANET LOCK
+expect 90  Acquisition: Locked
+wait   3
+
+tab    FOCUS
+press  AUTO FOCUS
+expect 10  [STATUS] Fine-tuning focus
+# The button nudges (REFINE mode): its start and probes, each a burst.
+expect 240 from a burst's band-mean
+absent 1   (0 from a burst's band-mean)
+wait   2
+shot   after-fine-tune

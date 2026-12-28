@@ -17,6 +17,7 @@
 #include "../core/CameraEntry.h"
 #include "Theme.h"
 #include "FlatButton.h"
+#include "VCurvePanel.h"    // phase 238.0
 #include "core/RigConfig.h"
 #include "core/Paths.h"
 #include "core/TextConv.h"
@@ -166,6 +167,11 @@ LRESULT CALLBACK ControlPanel::PanelWndProc(HWND hwnd, UINT msg,
             }
             if (dis->hwndItem && dis->hwndItem == self->m_storagePanel) {
                 self->DrawStoragePanel(dis);
+                return TRUE;
+            }
+            // Phase 238.0: the V-curve under AUTO FOCUS.
+            if (dis->hwndItem && dis->hwndItem == self->m_vcurvePanel) {
+                self->DrawVCurvePanel(dis);
                 return TRUE;
             }
 
@@ -785,6 +791,7 @@ bool ControlPanel::Create(HWND mainHwnd,
             {ID_USB_PANEL, "panel.usb_telemetry"},
             // 2026-12-23: the DEW tab.
             {ID_DEW_PANEL, "panel.dew"},
+            {ID_VCURVE_PANEL, "panel.vcurve"},   // phase 238.0
             {ID_DEW_MODE_FIRST + 0, "panel.dew_off"}, {ID_DEW_MODE_FIRST + 3, "panel.dew_off"},
             {ID_DEW_MODE_FIRST + 1, "panel.dew_manual"}, {ID_DEW_MODE_FIRST + 4, "panel.dew_manual"},
             {ID_DEW_MODE_FIRST + 2, "panel.dew_auto"}, {ID_DEW_MODE_FIRST + 5, "panel.dew_auto"},
@@ -2296,6 +2303,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     m_btnAEAuto      = m_lblAEStatus     = nullptr;
     m_usbPanel = nullptr;
     m_dewPanel = nullptr; m_dew12v = nullptr;   // 2026-12-23
+    m_vcurvePanel = nullptr;                    // phase 238.0
     for (int h = 0; h < raduk::core::dew::kHeaters; ++h) {
         for (HWND& b : m_dewMode[h]) b = nullptr;
         m_dewPower[h] = m_dewAggr[h] = m_dewPowerLbl[h] = m_dewAggrLbl[h] = nullptr;
@@ -2678,6 +2686,24 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     TagControl(m_lblFilter, Section::EAF);
     RefreshFilterLabel();
     y += SH + 2;
+
+    // Phase 238.0, the owner: "Add a V-curve graph to the Focus tab in the
+    // empty space under AUTO FOCUS. Display only." The last run's curve
+    // (gui/VCurvePanel.h), from under the filter line down to RECORD.
+    {
+        RECT pc = {};
+        GetClientRect(m_panelHwnd, &pc);
+        int panelH = (int)pc.bottom;
+        if (panelH < 1) { RECT mr{}; GetClientRect(m_mainHwnd, &mr); panelH = (int)mr.bottom; }
+        const int foot = panelH - (BH + 8) - Theme::Space::SM;   // where RECORD goes
+        const int vh = (std::max)(kVCurveMinH, foot - Theme::Space::SM - (y + 4));
+        m_vcurvePanel = CreateWindowExW(0, L"STATIC", L"",
+            WS_CHILD | WS_VISIBLE | SS_OWNERDRAW | SS_NOTIFY,
+            x, y + 4, w, vh, m_panelHwnd, (HMENU)(INT_PTR)ID_VCURVE_PANEL,
+            GetModuleHandle(nullptr), nullptr);
+        TagControl(m_vcurvePanel, Section::EAF);
+        y += 4 + vh + 2;
+    }
     } // end Focuser
 
     // ── TELESCOPE — Scope Controls (SharpCap-style) ──────────────
@@ -3567,6 +3593,12 @@ bool ControlPanel::PressDew(const std::string& what) {
         return true;
     }
     return false;
+}
+
+// Phase 238.0: the V-curve, from the view the last run left (SetVCurve).
+void ControlPanel::DrawVCurvePanel(const DRAWITEMSTRUCT* dis) {
+    const raduk::core::vcurve::View v = VCurve();
+    raduk::gui::vcurvepanel::Draw(dis->hDC, dis->rcItem, v);
 }
 
 void ControlPanel::DrawDewPanel(const DRAWITEMSTRUCT* dis) {
