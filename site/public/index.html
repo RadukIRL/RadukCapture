@@ -20,6 +20,8 @@
   nav{display:grid;gap:.75rem;margin:2rem 0}
   a{display:block;padding:.9rem;border:1px solid #2a3140;border-radius:10px;color:#e6e6e6;text-decoration:none;text-align:center}
   a:hover{border-color:#5b8def}
+  a.pic{padding:0;border:0;border-radius:10px}
+  a.pic:hover img{outline:1px solid #5b8def}
   .soon{padding:.9rem;border:1px dashed #2a3140;border-radius:10px;color:#9aa4b2;text-align:center}
   .note{font-size:.85rem;color:#7d8794;text-align:center}
   .livenow{color:#ff5a5a}
@@ -31,10 +33,10 @@
   <p class="tag">Planetary capture software and images by Raduk.</p>
 
   <section class="gallery">
-    <figure><img src="jupiter.png" alt="Jupiter with the Great Red Spot, captured with RadukCapture"><figcaption>Jupiter and the Great Red Spot, December 2026. Captured with RadukCapture.</figcaption></figure>
-    <figure><img src="saturn.png" alt="Saturn and its rings, captured with RadukCapture"><figcaption>Saturn, November 2026. Captured with RadukCapture.</figcaption></figure>
+    <figure><a class="pic" href="/gallery?planet=Jupiter" title="Jupiter gallery"><img src="jupiter.png" alt="Jupiter with the Great Red Spot, captured with RadukCapture"></a><figcaption>Jupiter and the Great Red Spot, December 2026. Captured with RadukCapture.</figcaption></figure>
+    <figure><a class="pic" href="/gallery?planet=Saturn" title="Saturn gallery"><img src="saturn.png" alt="Saturn and its rings, captured with RadukCapture"></a><figcaption>Saturn, November 2026. Captured with RadukCapture.</figcaption></figure>
   </section>
-  <p class="note">Both images: Celestron NexStar 8SE and ZWO ASI678MC, recorded in RadukCapture, stacked in AutoStakkert and sharpened in waveSharp.</p>
+  <p class="note">Tap a planet for its gallery. Both images: Celestron NexStar 8SE and ZWO ASI678MC, recorded in RadukCapture, stacked in AutoStakkert and sharpened in waveSharp.</p>
 
   <h2>About the software</h2>
   <p>RadukCapture is a native Windows planetary astrophotography capture application, written in C++ on Win32 and Direct2D, and built for the ZWO ASI678MC camera, the ZWO EAF focuser and the Celestron NexStar 8SE. It records lucky-imaging video of Jupiter, Saturn, Mars, the Moon and the Sun, controls the focuser and the mount, plate-solves, and keeps the planet locked on the sensor.</p>
@@ -52,6 +54,7 @@
     <a target="_blank" rel="noopener" href="https://app.astrobin.com/u/Raduk">Images on AstroBin</a>
     <a target="_blank" rel="noopener" href="https://www.youtube.com/channel/UC42rNljpfoSF_iP157bkm6Q">Raduk's IRL Adventures on YouTube</a>
     <a target="_blank" rel="noopener" href="/live" id="livelink">Live view<span id="livenow"></span></a>
+    <a href="/gallery">Gallery</a>
   </nav>
 </main>
 <script>

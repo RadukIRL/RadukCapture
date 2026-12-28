@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://radukcapture.com", "https://www.radukcapture.com", "https://radukcapture.web.app", "https://radukcapture.firebaseapp.com"],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]

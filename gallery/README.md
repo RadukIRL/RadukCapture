@@ -37,14 +37,14 @@ Jupiter runs through a full Great Red Spot transit.
 
 ## Adding an image
 
-1. Put the picture in [`gallery/images/`](images), named
-   `YYYY-MM-DD_target_short-description.png` (for example
-   `2026-12-12_jupiter_great-red-spot.png`). Use the UT date of the capture.
-2. Keep each file small enough for the repository: an 8-bit PNG or a JPEG
-   for stills, under about 1 MB; an animated GIF under about 5 MB.
-3. Copy one image's section, from its `##` heading down to the `---` line
-   after it, paste the copy above the newest image, and fill in its table.
-4. Add a row to the list at the top of this page.
+Images now go to the gallery on [radukcapture.com/gallery](https://radukcapture.com/gallery),
+published from Elminster with one command (bucket and setup: `cloud/storage/`):
 
-An animation (for example a GIF of a whole night's runs) goes in the same way,
-as one section with the GIF in place of the still.
+```
+python tools\cloud_publish.py gallery D:\Stacks\IMAGE.png --title "..." --target Jupiter --date-ut 2026-12-12T11:07:42Z --roi 640x480 --bits 16 --astrobin https://app.astrobin.com/i/...
+```
+
+It makes a web copy and a thumbnail, strips every copy of metadata, stops if
+any location data survives, uploads them and adds the image to the page's
+list. `--remove ID` takes one off the list. This page keeps the images that
+were here before the site's gallery existed.
