@@ -17,6 +17,11 @@
 //    7. 2026-12-11: each run gets its own file when the recording's
 //       completion comes after it stopped (frames still going from RAM
 //       to disk), and a completion from before the sequence is not taken.
+//    8. 2026-12-27: the night of 2026-12-26/27 replayed with a write cache.
+//       Without the lock gate it fills the cache as it did (run 13 through
+//       the search, run 14 on the full frame, the 95% stop). With it, run
+//       13 is cut the tick guiding gives up, nothing records until the
+//       relock, the cache stays empty, and run 14 is on the small frame.
 // ============================================================
 
 #include "app/AutorunController.h"
@@ -271,6 +276,102 @@ int main() {
               list.find("(no file)") == std::string::npos,
               "the ranked list on disk names three files, each once", list);
         Check(r.ui.Saw("still being written"), "the end said the last file was still on its way");
+    }
+
+    printf("\n8. The night of 2026-12-26/27, replayed (2026-12-27)\n");
+    {
+        auto night = [](bool gate) {
+            struct Out {
+                double peakCacheGB = 0.0; int safetyStops = 0; int fullFrameRuns = 0; int runsStarted = 0;
+                double run13StoppedAt = -1.0, run14StartedAt = -1.0; int run14W = 0;
+                bool recordedWhileLost = false; std::string run13Note, log;
+            } o;
+            raduk::core::SeeingMonitor seeing;
+            RecordingUiSink ui;
+            AutorunController c{seeing, ui};
+            // t = 0 is 04:15:11, run 13 starting at 480x360 under PLANET LOCK.
+            const double tGaveUp = 83.0;    // 04:16:34: guiding gave up, back to SEARCHING
+            const double tWiden  = 194.0;   // 04:18:25: the search opened 3840x2160
+            const double tRelock = 528.0;   // 04:23:59: LOCKED again, the frame put back
+            const double cacheCap = 19e9, diskRate = 167e6;
+            double now = 0.0, cache = 0.0, recSince = 0.0;
+            bool recording = false; uint32_t frames = 0;
+            int w = 480, h = 360, runs = 0;
+            auto lost = [&] { return now >= tGaveUp && now < tRelock; };
+            auto fps  = [&] { return w >= 3840 ? 22.0 : 200.0; };   // 364 MB/s at full frame (16-bit)
+            AutorunHooks hk;
+            hk.checkInputs = [&](Runner::Inputs& ai) {
+                ai.targetSeen = true;   // Jupiter in view, on whatever frame
+                ai.altDeg = 50.0; ai.seeingOpen = true; ai.diskHasRoom = true;
+                ai.flushing = !recording && cache > 0.0;
+            };
+            hk.startRecording = [&] {
+                if (recording || cache > 0.0) return false;
+                recording = true; recSince = now; frames = 0; ++runs; ++o.runsStarted;
+                if (w >= 3840) ++o.fullFrameRuns;
+                if (lost()) o.recordedWhileLost = true;
+                if (runs == 2) { o.run14StartedAt = now; o.run14W = w; }
+                return true;
+            };
+            hk.stopRecording = [&] { if (recording && runs == 1) o.run13StoppedAt = now; recording = false; };
+            hk.framesRecorded = [&] { return frames; };
+            if (gate)
+                hk.lockState = [&](raduk::core::RunsLockGate::In& li) {
+                    using L = raduk::core::RunsLockGate::Lock;
+                    li.lock = lost() ? L::PlainSearch : L::Locked;
+                    li.targetInLock = !lost();
+                    li.searchFrame  = now >= tWiden && now < tRelock;
+                };
+            c.SetHooks(hk);
+            Runner::Config cfg;
+            cfg.runs = 3; cfg.runSec = 190.0; cfg.gapSec = 8.0; cfg.refocusEvery = 0; cfg.focusFirst = false;
+            c.Start(cfg, now, false, 0.0);
+            for (; now < 1500.0 && c.runner.Running(); now += 0.5) {
+                // The rig: the search widens the frame at tWiden (between runs,
+                // as SearchWiden only does when not recording) and the lock
+                // puts it back at tRelock.
+                if (now >= tWiden && now < tRelock && !recording) { w = 3840; h = 2160; }
+                if (now >= tRelock) { w = 480; h = 360; }
+                if (recording) {
+                    const double in = (double)w * h * 2.0 * fps();
+                    cache = (std::max)(0.0, cache + (in - diskRate) * 0.5);
+                    frames += (uint32_t)(fps() * 0.5);
+                    if (now - recSince >= cfg.runSec) recording = false;          // the run's own limit
+                    if (cache >= 0.95 * cacheCap) { recording = false; ++o.safetyStops; }   // phase 210.0's stop
+                } else {
+                    cache = (std::max)(0.0, cache - diskRate * 0.5);
+                }
+                o.peakCacheGB = (std::max)(o.peakCacheGB, cache / 1e9);
+                c.Tick(now, recording, false, frames);
+                // Still recording after the tick that saw the loss?
+                if (recording && lost()) o.recordedWhileLost = true;
+            }
+            if (!c.Results().empty()) o.run13Note = c.Results()[0].note;
+            for (const auto& e : ui.Entries()) if (e.kind == "line") o.log += e.text;
+            return o;
+        };
+        const auto before = night(false);
+        Check(before.safetyStops >= 1 && before.peakCacheGB >= 0.95 * 19.0 && before.fullFrameRuns >= 1 &&
+              before.recordedWhileLost,
+              "without the gate the model fills the cache as the night did",
+              std::to_string(before.peakCacheGB) + " GB peak, " + std::to_string(before.fullFrameRuns) + " full-frame run(s)");
+        const auto after = night(true);
+        Check(after.run13StoppedAt >= 83.0 && after.run13StoppedAt <= 83.5,
+              "run 13 stops the tick guiding gives up (04:16:34)", std::to_string(after.run13StoppedAt));
+        Check(!after.recordedWhileLost, "nothing records past the tick that sees the lock lost");
+        Check(after.fullFrameRuns == 0 && after.run14W == 480, "run 14 is on 480x360, never the search's full frame");
+        Check(after.run14StartedAt >= 528.0, "run 14 waits for the relock (04:23:59)", std::to_string(after.run14StartedAt));
+        Check(after.safetyStops == 0 && after.peakCacheGB < 0.5, "the cache stays low: no safety stop",
+              std::to_string(after.peakCacheGB) + " GB peak");
+        Check(after.run13Note.find("cut short: PLANET LOCK lost the planet and is searching") != std::string::npos,
+              "run 13 is listed as cut short", after.run13Note);
+        Check(after.log.find("[RUNS] lock lost: PLANET LOCK lost the planet and is searching") != std::string::npos &&
+              after.log.find("[AUTORUN] run 1 cut short after") != std::string::npos &&
+              after.log.find("waits for the lock to come back") != std::string::npos &&
+              after.log.find("[RUNS] the lock is back") != std::string::npos,
+              "the log says what happened, in order of events");
+        Check(after.runsStarted == 4 && after.log.find("1 cut short by a lost lock: all runs done") != std::string::npos,
+              "three whole runs and the cut one, and the end says so");
     }
 
     if (g_fail) { printf("autorun_controller: %d FAILED\n", g_fail); return 1; }

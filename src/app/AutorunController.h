@@ -33,6 +33,7 @@
 
 #include "../core/AutorunRunner.h"
 #include "../core/RunsBaseline.h"
+#include "../core/RunsLockGate.h"
 #include "../core/SeeingMonitor.h"
 #include "UiSink.h"
 
@@ -61,6 +62,9 @@ struct AutorunHooks {
     std::function<void(int centre)>         focusAround;
     std::function<void(int pos)>            moveFocuser;
     std::function<bool()>                   focuserMoving;   // a run waits for the move back
+    // 2026-12-27: PLANET LOCK, LOCATE and the frame now, read every tick
+    // (core/RunsLockGate.h). Unset: the lock is never looked at, as before.
+    std::function<void(raduk::core::RunsLockGate::In&)> lockState;
 };
 
 class AutorunController {
@@ -75,6 +79,11 @@ public:
     void SetUi(IUiSink& u)        { m_ui = &u; }
 
     bool Pressing() const          { return m_pressing; }
+    // 2026-12-27: the frame is about to change under a run (a widen, a
+    // box, a profile): the run is closed on the next tick, cut short, and
+    // the sequence goes on. Nothing when no run is recording.
+    void CutShort(const char* why) { runner.CutShort(why); }
+    const raduk::core::RunsLockGate& LockGate() const { return m_lock; }
     void NoteFocusFailed()         { m_focusFailed.store(true); }
     // Every sweep's ending (any thread); judged against the baseline in Tick.
     void NoteFocusResult(bool ok, int pos) {
@@ -123,6 +132,8 @@ public:
         m_runNote.clear();
         m_focusResult.store(false);
         m_awaitResult = false;
+        m_lock.Reset();
+        m_wasLockLost = false;
         Runner::Config rc = c;
         if (m_baseline.set) rc.focusFirst = false;   // focus is what the owner just made it
         if (!runner.Start(rc, nowSec)) { m_baseline = {}; return false; }
@@ -171,14 +182,36 @@ public:
                        (m_baseline.set && m_hooks.focuserMoving && m_hooks.focuserMoving());
         ai.frames    = frames;
         if (runner.AboutToCheck(nowSec) && m_hooks.checkInputs) m_hooks.checkInputs(ai);
+        // 2026-12-27: every tick, so a recording run is cut the tick the
+        // lock goes (core/RunsLockGate.h), and no run starts while it is gone.
+        if (runner.Running() && m_hooks.lockState) {
+            raduk::core::RunsLockGate::In li;
+            m_hooks.lockState(li);
+            ai.lockLost = m_lock.Update(nowSec, li) == raduk::core::RunsLockGate::State::Lost;
+            if (ai.lockLost != m_wasLockLost) {
+                m_wasLockLost = ai.lockLost;
+                if (ai.lockLost) Line(std::string("[RUNS] lock lost: ") + m_lock.Why() +
+                                      ": no run records until PLANET LOCK is LOCKED again\n");
+                else             Line("[RUNS] the lock is back: runs go on\n");
+            }
+            // A run under way is cut with the gate's own reason. Not one
+            // that has just ended by itself: that one ended whole.
+            if (ai.lockLost && recording) runner.CutShort(m_lock.Why());
+        }
 
         // A run that ended by itself shows up as the count moving; one
         // ended here shows up as StopRun, and never counts.
         const int ordinalBefore = runner.Ordinal();
+        const int cutBefore = runner.CutShortRuns();
         auto noteRun = [&]() {
+            std::string note = m_runNote;
+            if (runner.CutShortRuns() > cutBefore) {   // 2026-12-27
+                if (!note.empty()) note += "; ";
+                note += "cut short: " + runner.LastCutReason();
+            }
             m_results.push_back({ordinalBefore, FileOf(ordinalBefore),
                                  m_hooks.framesRecorded ? m_hooks.framesRecorded() : 0u,
-                                 m_seeing.EndRun(), m_runNote});
+                                 m_seeing.EndRun(), note});
         };
         const int doneBefore = runner.Done();
         // A sequence refused at its first check ended before it was ever
@@ -226,7 +259,22 @@ public:
         }
         case Runner::Action::StopRun:
             if (m_hooks.stopRecording) m_hooks.stopRecording();
-            noteRun();
+            // 2026-12-27: a run cut short is counted, so it is noted below
+            // with the others; an abort's or a fault's stop is not.
+            if (runner.Done() == doneBefore) noteRun();
+            if (runner.CutShortRuns() > cutBefore) {
+                const uint32_t f = m_hooks.framesRecorded ? m_hooks.framesRecorded() : 0u;
+                std::snprintf(b, sizeof(b), "[AUTORUN] run %d cut short after %u frames: %s: the file is closed "
+                              "and the run is made up later\n", ordinalBefore, (unsigned)f,
+                              runner.LastCutReason().c_str());
+                Line(b);
+                std::snprintf(b, sizeof(b), "Autorun: run %d cut short: %s", ordinalBefore,
+                              runner.LastCutReason().c_str());
+                Session(b);
+                std::snprintf(b, sizeof(b), "Run %d stopped: %s. The next run waits for the lock.",
+                              ordinalBefore, runner.LastCutReason().c_str());
+                Notify(ToastLevel::Warn, b);
+            }
             break;
         case Runner::Action::AbortFocus:
             m_awaitResult = false;
@@ -284,11 +332,15 @@ public:
 private:
     void Ended(double nowSec) {
         const bool ok = runner.State() == Runner::Phase::Complete;
-        char b[320];
+        char b[360];
+        // 2026-12-27: runs cut short by a lost lock, only when there were any.
+        char cut[48] = "";
+        if (runner.CutShortRuns() > 0)
+            std::snprintf(cut, sizeof(cut), ", %d cut short by a lost lock", runner.CutShortRuns());
         std::snprintf(b, sizeof(b), "[AUTORUN] end: %s, %d empty, %d focus failed, "
-                      "%d without the seeing, %d with a sweep put off: %s\n",
+                      "%d without the seeing, %d with a sweep put off%s: %s\n",
                       DoneText().c_str(), runner.Empty(), runner.FocusFailures(),
-                      runner.SeeingGaveUp(), runner.FocusDeferred(), runner.Reason().c_str());
+                      runner.SeeingGaveUp(), runner.FocusDeferred(), cut, runner.Reason().c_str());
         Line(b);
         // Phase 114: which runs to stack first. 2026-12-11: once every
         // run's file is known; the last one may still be going to disk.
@@ -388,7 +440,7 @@ private:
         const auto& c = runner.Settings();
         char b[96] = {};
         switch (c.stopRule) {
-        case SR::Runs:    std::snprintf(b, sizeof(b), " of %d", c.runs); break;
+        case SR::Runs:    std::snprintf(b, sizeof(b), " of %d", runner.Total()); break;   // 2026-12-27: with cut runs made up
         case SR::Minutes: std::snprintf(b, sizeof(b), " (for %.0f min)", c.stopMinutes); break;
         case SR::ClockTime:
             std::snprintf(b, sizeof(b), " (until %s)", m_stopAtText.empty() ? "the end time" : m_stopAtText.c_str());
@@ -401,7 +453,7 @@ private:
         }
         }
         std::string out = b;
-        if (c.stopRule != SR::Runs && c.runs > 0) out += " (at most " + std::to_string(c.runs) + ")";
+        if (c.stopRule != SR::Runs && c.runs > 0) out += " (at most " + std::to_string(runner.Total()) + ")";
         if (c.stopOnPoorSeeing) out += " (or poor seeing)";
         return out;
     }
@@ -424,6 +476,8 @@ private:
     bool              m_shown = false;
     bool              m_wasHolding = false;
     bool m_wasHoldingAcq = false;   // phase 157.0c
+    raduk::core::RunsLockGate m_lock;   // 2026-12-27
+    bool m_wasLockLost = false;
     raduk::core::AutorunRunner::Wait m_lastWait = raduk::core::AutorunRunner::Wait::None;   // 2026-12-06
     std::string m_lastWaitText;
     bool              m_wasDeferring = false;

@@ -95,6 +95,14 @@ public:
         int      stopWindow    = 3;     // SkyWindow as int: 3 = Poor
         bool     stopOnPoorSeeing = false;
         double   poorSeeingSec = 600.0;
+
+        // 2026-12-27 (the owner: "When the app losing tracking and it
+        // needs to chase and recenter.. recording immediately stops while
+        // this is happening"). A run is cut short the tick the lock is lost
+        // (core/RunsLockGate.h), and the next run waits this long at most
+        // for the lock to come back; then the sequence ends. Ten minutes
+        // covers a relock that waits for the altitude axis to speed up.
+        double   lockHoldSec   = 600.0;
     };
 
     enum class Action { None, StartFocus, StartRun, StopRun, AbortFocus };
@@ -115,6 +123,11 @@ public:
         bool     prime       = false;   // phase 144
         bool     acquiring   = false;   // phase 157.0c: an auto-acquire is running
         int      skyWindow   = -1;      // phase 182.0: SkyWindow as int, -1 unknown
+        // 2026-12-27: the lock is lost, or PLANET LOCK, LOCATE or CHASE is
+        // putting the planet back (core/RunsLockGate.h). Unlike the four
+        // slow inputs it is filled on EVERY tick: a recording run is cut
+        // short on it, and a run is never started while it is true.
+        bool     lockLost    = false;
     };
 
     // Why a sequence may not start. nullptr means it may.
@@ -157,6 +170,10 @@ public:
         m_focusDeferred = 0;
         m_stopPending = false;
         m_focusStopPending = false;
+        m_cutPending.clear();
+        m_cutShort    = 0;
+        m_lastCut.clear();
+        m_lockHeld    = false;
         m_reason.clear();
         m_startedAt   = nowSec;   // 182.0
         m_poorSeeing  = false;
@@ -179,6 +196,13 @@ public:
     void RunRefused() {
         m_phase  = Phase::Failed;
         m_reason = "the recording would not start";
+    }
+
+    // 2026-12-27: close the run now and go on with the next one, for a
+    // reason found outside the runner (the frame is about to change under
+    // it). The next Tick returns StopRun. Nothing when no run is recording.
+    void CutShort(const char* why) {
+        if (m_phase == Phase::Recording) m_cutPending = why ? why : "cut short";
     }
 
     // The sweep ended without finding focus. It restores where it began,
@@ -224,9 +248,26 @@ public:
             break;
 
         case Phase::Recording:
+            // 2026-12-27: cut short from outside (CutShort). First, because
+            // the caller may already have closed the file (a frame change
+            // does), and that is not a run that ended by itself.
+            if (!m_cutPending.empty()) {
+                const std::string why = m_cutPending;
+                m_cutPending.clear();
+                RunCut(nowSec, why);
+                return Action::StopRun;
+            }
             if (!in.recording) {
                 RunEnded(nowSec, in.frames);
                 break;
+            }
+            // 2026-12-27: the lock is gone, so the run stops now, whole,
+            // rather than going on through the search with the planet
+            // leaving the frame (and a frame opened to find it filling the
+            // write cache). The next run waits for the lock in Check.
+            if (in.lockLost) {
+                RunCut(nowSec, "the lock was lost");
+                return Action::StopRun;
             }
             // Every stop in CaptureManager is checked when a frame
             // arrives, so a camera that died mid-run never reaches any of
@@ -246,7 +287,13 @@ public:
     // ── Readout ────────────────────────────────────────────────
     Phase State() const { return m_phase; }
     int   Done()  const { return m_done; }
-    int   Total() const { return m_cfg.runs; }
+    // 2026-12-27: a run cut short does not count toward the runs asked
+    // for, so one more is added for each (run 3 cut, "run 4 of 11").
+    int   Total() const { return m_cfg.runs > 0 ? m_cfg.runs + m_cutShort : m_cfg.runs; }
+    // Runs cut short because the lock was lost (or the frame changed).
+    int   CutShortRuns() const { return m_cutShort; }
+    // Why the latest run was cut short; empty when none was.
+    const std::string& LastCutReason() const { return m_lastCut; }
     // 182.0: Total() is the planned count only under StopRule::Runs; for
     // the other rules it is a cap, 0 for none.
     bool  Counted() const { return m_cfg.stopRule == Config::StopRule::Runs; }
@@ -263,6 +310,10 @@ public:
     bool  HoldingForSeeing() const {
         return m_phase == Phase::Waiting && m_seeingHeld;
     }
+    // 2026-12-27: waiting for the lock to come back.
+    bool  HoldingForLock() const {
+        return m_phase == Phase::Waiting && m_lockHeld;
+    }
     // Waiting for an acquisition to end (157.0c).
     bool  HoldingForAcquisition() const {
         return m_phase == Phase::Waiting && m_acqHeld;
@@ -271,7 +322,7 @@ public:
     // a Record after the first Run"; it was waiting for the seeing, and
     // nothing on screen said so). What the sequence is waiting on now, and
     // for how long at most; secLeft < 0 when there is no limit.
-    enum class Wait { None, Gap, Flushing, Acquiring, TargetLost, Seeing, Focusing };
+    enum class Wait { None, Gap, Flushing, Acquiring, TargetLost, Seeing, Focusing, Lock };
     struct WaitState { Wait what = Wait::None; double secLeft = -1.0; };
     WaitState WaitInfo(double nowSec) const {
         WaitState w;
@@ -282,6 +333,7 @@ public:
         if (elapsed < m_waitSec)  { w.what = Wait::Gap; w.secLeft = m_waitSec - elapsed; }
         else if (m_flushHeld)     { w.what = Wait::Flushing; }
         else if (m_acqHeld)       { w.what = Wait::Acquiring;  w.secLeft = left(m_cfg.acquireHoldSec, m_acqSince); }
+        else if (m_lockHeld)      { w.what = Wait::Lock;       w.secLeft = left(m_cfg.lockHoldSec, m_lockSince); }
         else if (m_held)          { w.what = Wait::TargetLost; w.secLeft = left(m_cfg.holdLimitSec, m_heldSince); }
         else if (m_seeingHeld)    { w.what = Wait::Seeing;     w.secLeft = left(m_cfg.seeingHoldSec, m_seeingSince); }
         return w;
@@ -364,6 +416,18 @@ private:
         }
         m_acqHeld = false;
 
+        // 2026-12-27: no sweep and no run while the lock is lost or being
+        // put back. On 2026-12-27 run 14 started on the search's full
+        // frame 8 s after the search opened it. Ahead of the target: the
+        // planet may well be in view, on the wrong frame or drifting.
+        if (in.lockLost) {
+            if (!m_lockHeld) { m_lockHeld = true; m_lockSince = nowSec; }
+            if (nowSec - m_lockSince > m_cfg.lockHoldSec)
+                Fail("the lock was lost and did not come back");
+            return Action::None;
+        }
+        m_lockHeld = false;
+
         if (!in.targetSeen) {
             if (!m_held) { m_held = true; m_heldSince = nowSec; }
             if (nowSec - m_heldSince > m_cfg.holdLimitSec)
@@ -416,11 +480,26 @@ private:
             Fail("runs are coming back empty: cloud, or the gate is shut");
             return;
         }
-        if (m_cfg.stopRule == Config::StopRule::Runs ? m_done >= m_cfg.runs
-                                                     : (m_cfg.runs > 0 && m_done >= m_cfg.runs)) {
+        const int whole = m_done - m_cutShort;   // 2026-12-27: a cut run is made up
+        if (m_cfg.stopRule == Config::StopRule::Runs ? whole >= m_cfg.runs
+                                                     : (m_cfg.runs > 0 && whole >= m_cfg.runs)) {
             Finish(m_cfg.stopRule == Config::StopRule::Runs ? "all runs done" : "the run cap was reached");
             return;
         }
+        if (m_cfg.refocusEvery > 0 && m_sinceFocus >= m_cfg.refocusEvery)
+            m_focusDue = true;
+        Enter(Phase::Waiting, nowSec);
+        m_waitSec = m_cfg.gapSec;
+    }
+
+    // 2026-12-27: a run closed early. It is a run (its file is kept and
+    // ranked) but not one of the runs asked for, and its frames say
+    // nothing about cloud, so it is not counted empty.
+    void RunCut(double nowSec, const std::string& why) {
+        ++m_done;
+        ++m_sinceFocus;
+        ++m_cutShort;
+        m_lastCut = why;
         if (m_cfg.refocusEvery > 0 && m_sinceFocus >= m_cfg.refocusEvery)
             m_focusDue = true;
         Enter(Phase::Waiting, nowSec);
@@ -456,6 +535,11 @@ private:
     int    m_focusDeferred = 0;
     bool   m_stopPending = false;
     bool   m_focusStopPending = false;
+    std::string m_cutPending;      // 2026-12-27: CutShort's reason, for the next Tick
+    int    m_cutShort    = 0;
+    std::string m_lastCut;
+    bool   m_lockHeld    = false;
+    double m_lockSince   = 0.0;
     std::string m_reason;
     double m_startedAt   = 0.0;    // 182.0
     bool   m_poorSeeing  = false;
@@ -505,6 +589,7 @@ inline std::string RunsWaitText(const AutorunRunner::WaitState& w) {
     case W::TargetLost: what = "NO TARGET";  break;
     case W::Seeing:     what = "SEEING";     break;
     case W::Focusing:   what = "FOCUS";      break;
+    case W::Lock:       what = "RELOCK";     break;
     default:            return {};
     }
     if (w.secLeft < 0.0) return what;
@@ -524,6 +609,10 @@ inline std::string RunsWaitLine(const AutorunRunner::WaitState& w, int ordinal) 
         return b;
     case W::TargetLost:
         std::snprintf(b, sizeof b, "[AUTORUN] run %d waits for the target to come back into the frame: %.0f s at most, then the sequence ends\n",
+                      ordinal, w.secLeft);
+        return b;
+    case W::Lock:
+        std::snprintf(b, sizeof b, "[AUTORUN] run %d waits for the lock to come back: %.0f s at most, then the sequence ends\n",
                       ordinal, w.secLeft);
         return b;
     case W::Seeing:
