@@ -862,6 +862,7 @@ struct NudgeWalk {
     PointScore from;            // the worse probe the walk starts from
     PointScore best;            // the best point since it began to climb
     bool rising = false;
+    int  climbPoints = 0;       // points that read above where the walk began since it began to climb
     Step Next(const PointScore& p, double peak, std::string* why = nullptr) {
         const NudgeRead r = JudgeNudge(base, basePeak, p, peak, why);
         if (r == NudgeRead::Lost) return Step::Lost;
@@ -877,11 +878,23 @@ struct NudgeWalk {
                 }
                 return Step::Fell;
             }
-            if (p.score > from.score + tolFrom) { rising = true; best = p; }
+            if (p.score > from.score + tolFrom) { rising = true; best = p; climbPoints = 1; }
             return Step::Continue;
         }
+        if (p.score > from.score + tolFrom) ++climbPoints;
         if (p.score > best.score) { best = p; return Step::Continue; }
         if (p.score < best.score - PairTolerance(best, p)) {
+            // 2026-12-27 (backlog 1.1, the CI flake "found from below, focus
+            // -60"): while the slack is crossed the mirror holds still and the
+            // scores scatter round the worse probe's. One point a little
+            // above that scatter, then a point back at its level, is the
+            // seeing, not a climb: the walk keeps crossing. A climb of two
+            // points or more that then falls is still "passed".
+            if (climbPoints <= 1 && p.score <= from.score + tolFrom) {
+                rising = false;
+                climbPoints = 0;
+                return Step::Continue;
+            }
             if (why) {
                 char b[220];
                 std::snprintf(b, sizeof b, "it climbed to %.5f and fell to %.5f without reaching the start's %.5f: "
