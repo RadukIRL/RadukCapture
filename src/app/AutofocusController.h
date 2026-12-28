@@ -7,8 +7,10 @@
 //    - The button (phase 139.3): when the readiness check says NOT NOW,
 //      the first press asks for a second within 5 s instead of refusing.
 //    - Starting (phase 112): AE to AUTO, the camera section shown, and
-//      the sweep held until AE has settled, a recording has started, or
-//      AF_AE_SETTLE_LIMIT_S has passed. 2026-12-12: on a target with a
+//      the sweep held until AE has settled or AF_AE_SETTLE_LIMIT_S has
+//      passed (2026-12-28, backlog 1.3: a recording that starts meanwhile
+//      ends the wait without a sweep; focus never moves while recording).
+//      2026-12-12: on a target with a
 //      standard focus exposure (profiles/FocusPreset.h) that exposure is
 //      set instead, AE changes nothing for the whole run, and AE goes
 //      back to its earlier mode when focus ends.
@@ -397,13 +399,30 @@ public:
     // is done or plainly will not be. Returns whether it started one.
     bool Tick(bool recording, bool targetFillsFrame, bool fineStageEnabled) {
         if (!m_waitingForAE) return false;
+        // Backlog 1.3 (2026-12-28): a recording that starts while focus waits
+        // for exposure no longer starts the sweep at once (phase 112 did, as
+        // a recording holds AE); focus never moves during a recording (the
+        // owner, 2026-12-27 03:36: "Focus never goes in the middle of a
+        // recording. It happens in between recordings."). Nothing moved.
+        if (recording) {
+            m_waitingForAE = false;
+            m_calibrate = false;
+            m_approach = false;
+            if (m_hooks.running) m_hooks.running(false);
+            Status("Autofocus not started: a recording began, and focus never moves during a recording");
+            Session("AutoFocus not started: a recording began while it waited for exposure");
+            Line("[AF] Not started: a recording began while autofocus waited for exposure; focus never moves during a recording\n");
+            if (m_hooks.failed) m_hooks.failed();
+            NotStarted();
+            return false;
+        }
         const double waited = m_clock->Now() - m_waitStart;
         // 2026-12-12: a preset needs no settling, only frames taken at it.
         const bool settled = m_preset ? waited >= kPresetSettleSec : m_ae.Settled();
-        if (!(settled || recording || waited >= m_settleLimit)) return false;
+        if (!(settled || waited >= m_settleLimit)) return false;
         // 2026-12-19: a clipped disc at the standard is shortened and given
         // another settle, before anything moves.
-        if (m_preset && !recording && ClippedAtStandard()) return false;
+        if (m_preset && ClippedAtStandard()) return false;
         m_waitingForAE = false;
         // Phase 161.0a: the sweep is centred on this, so it must be a
         // position that was read, not the last one remembered or 0.

@@ -560,7 +560,10 @@ inline KeeperAction KeeperDecide(const KeeperState& s, const KeeperObs& o, const
         a.why = b;
         return a;
     }
-    const double drop = (std::max)(c.dropFrac, 2.0 * o.scoreNoise);
+    // Backlog 1.3 (2026-12-28): the same noise rule as the button's bursts
+    // (three standard errors, never under the floor): a softening smaller
+    // than the seeing's noise is not a focus change. Was two.
+    const double drop = (std::max)(c.dropFrac, kReproduceSigmas * o.scoreNoise);
     const bool softened = o.scoreRatio < 1.0 - drop;
     const double pending = s.x - s.applied;
     if (!softened) {
@@ -612,7 +615,11 @@ inline KeeperAction KeeperDecide(const KeeperState& s, const KeeperObs& o, const
 inline void KeeperAfterMove(KeeperState& s, int steps, double ratioBefore, double ratioAfter, double noise) {
     s.applied += steps;
     if (steps != 0) s.dirLock = steps > 0 ? 1 : -1;
-    if (ratioAfter < ratioBefore - (std::max)(0.03, 2.0 * noise)) {
+    // Backlog 1.3: "worse" means worse beyond the noise (three standard
+    // errors, at least the 8% seeing alone moves a score), as the button's
+    // bursts are judged; a smaller fall is the seeing and does not stop the
+    // keeper. Was the larger of 3% and two standard errors.
+    if (ratioAfter < ratioBefore - (std::max)(kReproduceFloor, kReproduceSigmas * noise)) {
         char b[200];
         std::snprintf(b, sizeof b, "the %+d step move made it worse (%.0f%% -> %.0f%% of the baseline); focus left there, "
                       "not reversed", steps, 100.0 * ratioBefore, 100.0 * ratioAfter);
@@ -863,12 +870,25 @@ struct NudgeWalk {
     PointScore best;            // the best point since it began to climb
     bool rising = false;
     int  climbPoints = 0;       // points that read above where the walk began since it began to climb
+    bool reanchored = false;    // a first fall was taken as the walk's level, once
     Step Next(const PointScore& p, double peak, std::string* why = nullptr) {
         const NudgeRead r = JudgeNudge(base, basePeak, p, peak, why);
         if (r == NudgeRead::Lost) return Step::Lost;
         if (r == NudgeRead::Better || r == NudgeRead::Same) return Step::Recovered;
         const double tolFrom = PairTolerance(from, p);
         if (!rising) {
+            if (p.score < from.score - tolFrom && !reanchored) {
+                // 2026-12-28 (backlog 1.3; focus_approach_routine failed once
+                // on PR 523's CI with "the score fell to 0.01394 from the
+                // 0.01875 the walk began at"): while the slack holds the
+                // mirror still, one point below the worse probe's figure says
+                // that figure read high, or a moment of poorer seeing. Take it
+                // as the walk's level once and keep crossing; a second fall
+                // below that, or light that changes (Lost), still stops it.
+                reanchored = true;
+                from = p;
+                return Step::Continue;
+            }
             if (p.score < from.score - tolFrom) {
                 if (why) {
                     char b[220];

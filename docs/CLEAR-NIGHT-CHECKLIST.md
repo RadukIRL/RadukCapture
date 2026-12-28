@@ -3303,3 +3303,16 @@ the bench already showed, so the night only has to confirm it. The plan is
     as good or better. If the long run is clearly better, note both
     settings and the `SEEING` line: that is the case for phase 164's
     exposure from the seeing, and for a lower gain knee than 350.
+
+200. **Focus never moves during a recording, and the keeper holds focus
+    through a run of two hours** (phase 233.2, backlog 1.3, added
+    2026-12-28; on the bench by `focus_refine_routine` 10d and
+    `af_controller`). Start a RUNS sequence on a planet for two hours or
+    more with AUTO FOCUS in REFINE mode. Pass: no `[NUDGE]` or `[KEEP]`
+    move line falls inside a recording in the log (each sits between a
+    run's end and the next run's start). Once, during a recording, press
+    AUTO FOCUS twice. Pass: it says autofocus waits for the recording to
+    end and the focuser number does not change. At the end of the
+    sequence, note the keeper's last position, then press AUTO FOCUS. Pass
+    (backlog 1.3's acceptance): the button's verdict is good or a single
+    zone, so the keeper's focus was within about a zone of a fresh check.

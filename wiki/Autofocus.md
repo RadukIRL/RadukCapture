@@ -1430,6 +1430,8 @@ Full descriptions: [Configuration Reference](Configuration-Reference).
   (sections 5 and 12).
 - **Phase 174.6**: every run kept with its settings and a fit of its curve, and shown in `Shift+T` (section 14).
 - **Phase 198**: REFINE as the default, the robust parabola, the keeper.
+- **Phase 233.2** (2026-12-28): focus never moves during a recording; the
+  keeper's drift and "worse" use the bursts' noise rule (section 12.1).
 - **Phase 233.0** (2026-12-27): autofocus by confidence, first step: the
   button never says good without a worse probe behind it (section 12.1).
 - **Phase 198.6** (2026-12-20): REFINE walks when its probes slope with no

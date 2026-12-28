@@ -6,8 +6,9 @@
 //       press inside it starts, one after it asks again; abort aborts.
 //    2. Starting: no focuser says so; otherwise AE to AUTO, the panel
 //       told, and the sweep held for AE.
-//    3. The wait: the sweep starts when AE settles, when a recording
-//       starts, or at the settle limit -- not before.
+//    3. The wait: the sweep starts when AE settles or at the settle
+//       limit -- not before; a recording that starts ends the wait with
+//       no sweep (2026-12-28, backlog 1.3).
 //    4. The Moon path: a frame-filling target gets the fine pass alone,
 //       only when the fine stage is enabled.
 //    5. Cancel is quiet; Abort tells the panel.
@@ -163,7 +164,11 @@ int main() {
     }
     {
         Rig r; r.c.Start(); r.clk.Advance(1.0);
-        Check(r.c.Tick(true, false, true) && r.af.starts == 1, "a recording starting does not wait for AE");
+        // Backlog 1.3 (2026-12-28): focus never moves during a recording, so a
+        // recording that begins while autofocus waits ends the wait unstarted.
+        Check(!r.c.Tick(true, false, true) && r.af.starts == 0 && r.ui.Saw("Not started: a recording began"),
+              "a recording starting ends the wait with no sweep (focus never moves while recording)");
+        Check(!r.c.Tick(false, false, true) && r.af.starts == 0, "and it does not start later either");
     }
     {
         Rig r; r.c.Start(); r.clk.Advance(19.9);

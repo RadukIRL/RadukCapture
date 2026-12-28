@@ -58,6 +58,7 @@ struct Case {
     int    waitSec = 60;
     bool   fineTune = false;   // 2026-12-23: the button's fine-tune, not REFINE
     bool   loadSlack = false;  // 2026-12-27: the owner's last move took the whole slack up
+    std::function<bool()> recording;   // 2026-12-28 (backlog 1.3): the recording probe, when set
     bool   haveCond = false;   // 2026-12-27: conditions handed to the nudge
     refine::NudgeConditions cond;
 };
@@ -135,6 +136,7 @@ static Run Refine(const Case& c) {
         af.SetRefineBaseline(b);
     }
     if (c.haveCond) af.SetNudgeConditions(c.cond);
+    if (c.recording) af.SetRecordingProbe(c.recording);
     if (!(c.fineTune ? af.StartFineTune(startPos) : af.StartRefine(startPos))) { feed.store(false); feeder.join(); f.Close(); return out; }
     for (int i = 0; i < c.waitSec * 100 && !done.load(); ++i) Ms(10);
     out.done = done.load();
@@ -499,6 +501,28 @@ int main() {
         }
         Check(good + improved == 4 && high == good, "at focus: good (with confidence high) or a measured improvement, every seed",
               std::to_string(good) + " good (" + std::to_string(high) + " high), " + std::to_string(improved) + " improved");
+    }
+
+    std::printf("\n10d. Backlog 1.3: the focuser never moves during a recording\n");
+    {
+        Case c; c.focusOffset = 30; c.seed = 70; c.fineTune = true;
+        c.recording = [] { return true; };
+        const Run r = Refine(c);
+        Check(!r.done && r.Saw("Not started: a recording is running") && r.lo == 0 && r.hi == 0,
+              "a recording already running: the button's nudge does not start, nothing moves");
+    }
+    {
+        // A recording that begins after the first probe: the probe is asked
+        // at the start and before every move, so the third ask (the second
+        // move) is the first to see the recording.
+        Case c; c.focusOffset = 30; c.seed = 71; c.fineTune = true;
+        auto asks = std::make_shared<std::atomic<int>>(0);
+        c.recording = [asks] { return asks->fetch_add(1) >= 2; };
+        const Run r = Refine(c);
+        Check(r.done && !r.res.success && r.res.message.find("a recording started while autofocus ran") != std::string::npos,
+              "a recording that starts mid-run stops it at the next move, and says so", r.res.message.substr(0, 140));
+        Check(std::max(std::abs(r.lo), std::abs(r.hi)) <= kZone, "the mirror moved no further than a zone",
+              "lo " + std::to_string(r.lo) + ", hi " + std::to_string(r.hi));
     }
 
     std::printf("\n11. Tonight's 18:14:56 press, replayed: slack far larger than the 1,500-step take-up\n");
