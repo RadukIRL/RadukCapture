@@ -3316,3 +3316,17 @@ the bench already showed, so the night only has to confirm it. The plan is
     sequence, note the keeper's last position, then press AUTO FOCUS. Pass
     (backlog 1.3's acceptance): the button's verdict is good or a single
     zone, so the keeper's focus was within about a zone of a fresh check.
+
+201. **NIGHT METRICS reads StarMachine's own nights, indoors** (phase
+    235.0, backlog 1.20, added 2026-12-28; on the bench by
+    `night_metrics` and `night_metrics_view`). No sky needed. Open TOOLS >
+    NIGHT METRICS... on StarMachine. Pass: the nights of 2026-12-26 and
+    2026-12-27 are listed with a hold time, losses and autofocus runs, and
+    the emulator's nights are not. On 2026-12-27, the jolt that took
+    Jupiter out of the box at 02:08:55 (`known_good_20261227_0243.txt`)
+    shows as a lock loss locked again after about 9 minutes (the log has
+    the lock back at 02:17:53), or as one not recovered if the lock was
+    never restarted that session. Then send a REPORT. Pass: the bundle
+    holds `night_metrics.md` with a row for each of those nights. After
+    the next clear night, open it again. Pass: that night appears at the
+    top without restarting the app's history.

@@ -246,6 +246,7 @@
 #include <tuple>
 #include "app/RecChecklistView.h"     // phase 220.0: E, the checklist before REC
 #include "app/RigModelView.h"         // phase 205.0: TOOLS > RIG MODEL
+#include "app/NightMetricsView.h"     // phase 235.0: TOOLS > NIGHT METRICS (backlog 1.20)
 #include "core/SeeingMonitor.h"
 #include "core/SeeingTally.h"     // phase 138: forecast against the measured sky
 #include "core/AutoExposureAssistant.h"
@@ -9609,6 +9610,26 @@ static int RunApp(bool useEmulator) {
         if (rigModel.Press(id)) Log("[RIGMODEL] %s\n", id.c_str());
         rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));
     });
+    // Phase 235.0 (backlog 1.20): the night metrics (TOOLS > NIGHT
+    // METRICS...). Read-only, like the rig model: telemetry.db on a read-only
+    // connection of its own, off the UI thread; each night's hold, lock
+    // losses and how they came back, locked error, and autofocus runs, gain
+    // and repeatability. Nothing in the app acts on it.
+    raduk::gui::LinesWindow nightMetricsWindow;
+    nightMetricsWindow.Create(window.Handle(), L"RadukNightMetrics", L"Night metrics", 440, 240, 820, 640);
+    raduk::app::NightMetricsPanel::Io nightMetricsIo;
+    nightMetricsIo.read = [](raduk::core::nightmetrics::Inputs& in, std::string& why) {
+        raduk::core::telemetry::SqliteReader reader(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
+        if (!reader.Open(why)) return false;
+        return raduk::core::nightmetrics::Load(reader.AsQuery(), in, why);
+    };
+    nightMetricsIo.spawn = rigModelIo.spawn;
+    nightMetricsIo.clock = rigModelIo.clock;
+    raduk::app::NightMetricsPanel nightMetrics(nightMetricsIo);
+    nightMetricsWindow.SetButtonCallback([&](const std::string& id) {
+        if (nightMetrics.Press(id)) Log("[NIGHTMETRICS] %s\n", id.c_str());
+        nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));
+    });
     // Phase 195.0: the sky self-test is the same run with a shape
     // (core/SelfTest.h): "hour", "night" or "one:<test>" from the window or
     // Dash. "all" or a group list is the sky run as before.
@@ -13607,6 +13628,16 @@ static int RunApp(bool useEmulator) {
                     : "# Rig model\n\ntelemetry.db could not be read: " + rmWhy + "\n";
                 if (writeAll(dir + "\\rig_model.md", md)) st.files.push_back("rig_model.md");
             }
+            {   // Phase 235.0 (backlog 1.20): the night metrics, a row a night, in Celsius.
+                namespace nmet = raduk::core::nightmetrics;
+                raduk::core::telemetry::SqliteReader nmReader(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
+                std::string nmWhy;
+                nmet::Inputs nmIn;
+                const std::string md = nmReader.Open(nmWhy) && nmet::Load(nmReader.AsQuery(), nmIn, nmWhy)
+                    ? nmet::ReportMarkdown(nmet::Compute(nmIn))
+                    : "# Night metrics\n\ntelemetry.db could not be read: " + nmWhy + "\n";
+                if (writeAll(dir + "\\night_metrics.md", md)) st.files.push_back("night_metrics.md");
+            }
             {
                 const std::string morning = st.stamp.substr(0, 8);
                 WIN32_FIND_DATAA fd{};
@@ -13726,6 +13757,11 @@ static int RunApp(bool useEmulator) {
         if (rigModel.State().step == raduk::app::RigModelState::Step::Idle) rigModel.Press("REFRESH");
         rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));
         rigModelWindow.Show();
+    });
+    toolsWin.SetNightMetricsCallback([&]() {                         // phase 235.0
+        if (nightMetrics.State().step == raduk::app::NightMetricsState::Step::Idle) nightMetrics.Press("REFRESH");
+        nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));
+        nightMetricsWindow.Show();
     });
     toolbar.SetDbCallback([&]() {                                    // phase 206.0
         if (!dbVault.Busy()) dbVault.Press("REFRESH");
@@ -17589,6 +17625,7 @@ static int RunApp(bool useEmulator) {
                 if (collimateWindow.IsVisible()) collimateWindow.Update(raduk::app::BuildCollimationView(collimate));   // phase 187.1
                 if (recCheckWindow.IsVisible()) refreshRecCheck();   // phase 220.0
                 if (rigModelWindow.IsVisible()) rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));   // phase 205.0
+                if (nightMetricsWindow.IsVisible()) nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));   // phase 235.0
                 // Phase 166.1: the weather window, from the same reading the
                 // Status row and Dash use.
                 {

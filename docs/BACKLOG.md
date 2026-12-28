@@ -170,10 +170,15 @@ warn, or restore the best position, approaching it from the side the
 backlash measurement says; and compare bursts before and after with a noise
 threshold, so a change smaller than the noise is not called better.
 
-**The night metrics (1.20)** *(proposed)*: every clear night records how
+**The night metrics (1.20)** *(235.0 built 2026-12-28)*: every clear night records how
 long the ROI held the planet, each lock loss and reacquire, and focus
 repeatability and the gain each autofocus gave, into `telemetry.db`, so the
-February nights can be compared with December's.
+February nights can be compared with December's. Every one of those events
+was already written to `telemetry.db` as it happened (`lock_event`,
+`track_sample`, `focus_sweep`, `run`), so 235.0 records nothing new: it
+reads them per night (`core/NightMetrics.h`) and shows them in TOOLS >
+NIGHT METRICS, with every REPORT carrying `night_metrics.md`. The ROI
+follower is not logged on its own, so the ROI's hold is PLANET LOCK's hold.
 
 **The jolt recovery (0.9)** *(proposed)*. The case, from the owner's log of
 2026-12-27 (`D:\RadukCapture\logs\known_good_20261227_0243.txt` on
@@ -324,7 +329,7 @@ helpers working for him, and outside people help as testers (the owner,
 | 0.14 | FD-2 | **Bug:** releasing the dew heater's AUTO LEVEL slider always sends AUTO, so pulling it down switches a MANUAL heater into AUTO, which draws more (`HandleDewScroll` in `src/gui/ControlPanel.cpp`; checked on `master`). Fix: the slider only stores its value unless that heater is already in AUTO; verify AUTO's scale direction and draw on the real controller (the protocol is UNVERIFIED, item 173); log the controller's volts, amps, over-current flag and reported state to telemetry and show them on the website (2.23); a test that releasing the AUTO slider on a MANUAL heater sends no AUTO | the owner, 2026-12-27: "When I turned down the settings it turned up the amps" | P0, next release | — | — | bench, rig | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | Phase 232; the owner's order, 2026-12-26, started 2026-12-27 *(232.0 built: Mars's face on the object panel and in the emulator; 232.1 built: the frame, exposure and gain for a 14" disc; 232.2: focus, finding and following measured on the bench)* | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.19a | PL-3, PL-6 | Auto exposure aims for the frame rate: the shortest exposure the band and the camera's read-out allow, gain filling the frame to 350, then exposure; no clip loop (the owner at the scope, 2026-12-27 3:39 AM: "going for high FPS as a goal") *(234.0 built 2026-12-28: sky checks 198 and 199)* | Phase 234 (after 170.0; 164 waits on item 199) | P0 before February | — | — | bench, sky | S |
-| 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
+| 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | Phase 235; the owner's order, 2026-12-26 *(235.0 built 2026-12-28: TOOLS > NIGHT METRICS and `night_metrics.md` in every REPORT, read from what `telemetry.db` already records; clear-night item 201, indoors)* | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
 | 1.22 | FD-7 | One generated status source for every doc that states status | 180 | P2 | — | — | bench | S |
 

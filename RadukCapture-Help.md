@@ -3397,6 +3397,17 @@ TOOLS > **RIG MODEL...** reads `telemetry.db` and shows what the whole history s
 - Each term says **confident** (two nights or more), **one night only** (it describes that night, not the scope) or **not enough data**. Only hardware sessions count: the emulator never teaches it.
 - **REFRESH** reads the database again. Every REPORT also carries the same model as `rig_model.md`, in Celsius.
 
+### Night metrics (TOOLS, NIGHT METRICS)
+
+TOOLS > **NIGHT METRICS...** shows how tracking and autofocus did on each clear night, newest first, so a change can be judged on real nights and February's nights compared with December's (phase 235.0, backlog 1.20). It reads `telemetry.db`, which already records every event it needs, and it is read-only: nothing in the app acts on it.
+
+- **Held:** how long PLANET LOCK held the planet, in how many holds, and the longest. The ROI follower keeps the planet on the crop inside the lock, so this is also how long the ROI held it. A hold still running when the app closed is counted to the end of the session.
+- **Lock losses:** each time the lock lost the planet while holding it, per hour held, and how each came back: **back by itself** (the planet returned before the lock gave up), **locked again** (a new lock later that night, by LOCATE, CHASE, Autorun or you), or **not recovered**. Each comes with its time. A loss never recovered is shown in amber. A loss while still centring or calibrating is counted apart.
+- **Locked error:** the median and 90th percentile, in arcseconds. It includes the seeing.
+- **Autofocus:** the runs (searches, and the keeper's looks between recordings), how many succeeded, and the gain: the sharpness after minus before, in percentage points. Sharpness also moves with the seeing, so a gain is evidence, not proof.
+- **Focus repeatability:** from searches only. **Close pairs** are two searches in a row on the same planet within 30 minutes and 1 degree C of each other; the figure is how far apart their results were. **Spread** is how much every search's result varied on the night's most focused planet, which includes focus walking with the temperature.
+- Only the real rig's nights count: the emulator's never do. **REFRESH** reads the database again. The window shows the last 14 nights; every REPORT carries all of them as `night_metrics.md`, one row a night, in Celsius.
+
 ### The SKY RUN window (`Shift+R`, 3.3.45)
 
 The unattended test night runs from the app's own window, not from Browser mode. Browser mode's card below mirrors it, for your phone or tablet.
@@ -5228,6 +5239,7 @@ are drawn rather than made of controls.
 - `tools.output` **Output**: what the tool printed. More: Toolbar (top strip)
 - `tools.collimate` **COLLIMATE...**: coaches the three collimation screws with a defocused star: it defocuses, measures the shadow in the doughnut, learns each screw from an eighth of a turn, then says which to turn until the shadow is within 0.05 of the radius. More: Collimating the scope (TOOLS, COLLIMATE)
 - `tools.rigmodel` **RIG MODEL...**: what telemetry.db says about this scope: tracking error by altitude and side of the meridian, error against azimuth rate, focus per degree, the focuser probe's temperature trend and GoTo misses, each with how many nights it rests on. Read-only: nothing acts on it yet. More: The rig model (TOOLS, RIG MODEL)
+- `tools.nightmetrics` **NIGHT METRICS...**: how tracking and autofocus did on each clear night: how long the planet was held, each lock loss and how it came back, the locked error, and autofocus runs, gain and repeatability. Read-only. More: Night metrics (TOOLS, NIGHT METRICS)
 - `tools.deletesers` **DELETE SERS...**: lists the SERs on this PC whose data is kept (record, hash, scores, best-frames clip, stack, golden check) and deletes them to the Recycle Bin, only after you confirm. More: Deleting SERs safely (TOOLS, DELETE SERS)
 - `tools.selftest` **SKY SELF-TEST**: tests one feature, every feature in about an hour, or all night under the sky, and records what passed and failed. If the horizon, slew bounds or park are not set, it says what to do, and LIMITS and PARK HERE set them. More: The sky self-test (TOOLS, 3.3.147)
 
