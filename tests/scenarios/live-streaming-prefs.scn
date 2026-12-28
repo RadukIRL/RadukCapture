@@ -1,0 +1,30 @@
+# Phase 236.0: PREFS > LIVE STREAMING (backlog 2.24). Off on a fresh
+# install; SHARE refuses until it is set up, and the emulator never stores
+# or reads a token (LV-10). A relay that is not https is refused; a good
+# setup saves to the sandbox's live_streaming.ini and says the token is not
+# stored, so SHARE still refuses. Nothing is sent anywhere: the emulator has
+# no token, and TEST CONNECTION is not pressed.
+
+name    Live streaming: set up in PREFS, SHARE stays off
+timeout 90
+
+expect 30  [LIVE] live streaming off, relay not set, token not stored; SHARE off
+wait   2
+press  SHARE
+expect 10  [LIVE] SHARE refused: not in the emulator
+press  PREFS LIVE OPEN
+expect 10  [LIVE] PREFS OPEN: state
+press  PREFS LIVE ON
+press  PREFS LIVE RELAY=http://relay.example.com
+press  PREFS LIVE SAVE
+expect 10  status: Not saved
+press  PREFS LIVE RELAY=https://relay.example.com
+press  PREFS LIVE SITE=example.com/live
+press  PREFS LIVE PLACE=Testville
+press  PREFS LIVE BORTLE=5
+press  PREFS LIVE UPLOAD=3
+press  PREFS LIVE SAVE
+expect 10  [LIVE] PREFS saved: live streaming on, relay set, site example.com/live, upload 3.0 Mbit/s, token not stored
+shot   live-streaming-prefs
+press  SHARE
+expect 10  [LIVE] SHARE refused:

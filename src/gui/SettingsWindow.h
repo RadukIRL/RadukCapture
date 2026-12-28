@@ -31,16 +31,36 @@
 // allows you to switch it to 'profile ROI'". FRAME AFTER A SLEW TO A
 // PLANET: Full or Profile ROI (core/SlewFrame.h); main.cpp saves it to
 // rig.ini [Rig] SlewFrame and it applies from the next slew.
+//
+// Phase 236, the owner, 2026-12-28: "Add a Live Streaming section under
+// Preferences, off by default on a fresh install. Once configured it saves
+// locally only: token in Windows Credential Manager, settings in a local
+// config file, OBS stream-key style." LIVE STREAMING, a second column: Off
+// or On, the relay address, the site address viewers open, the publish
+// token (masked; SHOW while needed, CLEAR forgets it), the upload limit,
+// a place name and Bortle class for the page, SAVE and TEST CONNECTION.
+// Unlike the choices on the left, it is not applied click by click: SAVE
+// hands the form to main.cpp, which checks it, puts a pasted token in
+// Credential Manager (net/LiveCredential.h) and the rest in
+// live_streaming.ini (core/LiveStreaming.h), and says what it did in the
+// section's status line. The token box is emptied after SAVE: the window
+// never holds or shows a stored token, only whether one is stored. TEST
+// CONNECTION runs off the UI thread in main.cpp; its answer comes back by
+// PostLiveTestResult. In the emulator the token box and TEST are off.
 
 #include <windows.h>
 #include "../core/TempText.h"
 #include "../core/CacheGuard.h"   // phase 210.0
 #include "../core/SlewFrame.h"    // phase 217.0
+#include "../core/LiveStreaming.h" // phase 236
 #include "Theme.h"
 #include "FlatControls.h"
 #include "Tooltips.h"
 
+#include <cwchar>
 #include <functional>
+#include <memory>
+#include <string>
 
 namespace raduk::gui {
 
@@ -56,6 +76,64 @@ public:
     void SetSlewFrameCallback(std::function<void(raduk::core::SlewFrameMode)> cb) { m_onSlewFrame = std::move(cb); }
     // The choice shown (main.cpp passes rig.ini's at start).
     void SetSlewFrameMode(raduk::core::SlewFrameMode m) { m_slewFrame = m; Refresh(); }
+
+    // ── Phase 236: LIVE STREAMING ──────────────────────────────
+    // What SAVE hands over: the settings, and a token only when one was
+    // pasted (empty = keep the stored one). clearToken: CLEAR was pressed.
+    struct LiveForm {
+        raduk::core::livestream::Config cfg;
+        std::string newToken;
+        bool clearToken = false;
+    };
+    // main.cpp answers SAVE with what happened (true = saved).
+    void SetLiveSaveCallback(std::function<bool(LiveForm&, std::wstring& said)> cb) { m_onLiveSave = std::move(cb); }
+    // TEST CONNECTION pressed: main.cpp starts the test off the UI thread
+    // and calls PostLiveTestResult when it has an answer.
+    void SetLiveTestCallback(std::function<void()> cb) { m_onLiveTest = std::move(cb); }
+    // The test's answer, back on the UI thread, for main.cpp to keep.
+    void SetLiveTestDoneCallback(std::function<void(bool ok, const std::wstring& text)> cb) { m_onLiveTestDone = std::move(cb); }
+    // The saved settings and whether a token is stored (main.cpp, at start
+    // and after each SAVE). The form shows them; a stored token as dots.
+    void SetLiveState(const raduk::core::livestream::Config& cfg, bool tokenStored, bool emulator) {
+        m_live = cfg; m_liveToken = tokenStored; m_liveEmu = emulator;
+        FillLive();
+    }
+    // Any thread: the test's verdict. Posted to the window's own thread.
+    void PostLiveTestResult(bool ok, const std::wstring& text) {
+        if (!m_hwnd) return;
+        auto* msg = new std::wstring(text);
+        if (!PostMessageW(m_hwnd, WM_LIVE_TEST, ok ? 1 : 0, (LPARAM)msg)) delete msg;
+    }
+    // For the scenario runner and tests: the section's status line.
+    std::wstring LiveStatusText() const { return m_liveStatusText; }
+    // The scenario runner (phase 236), on the window's own controls, as a
+    // person would: "RELAY=<text>", "SITE=", "UPLOAD=", "PLACE=", "BORTLE="
+    // type into the box; "ON", "OFF", "SAVE", "TEST", "SHOW", "CLEAR" press
+    // the button. Never a token: the emulator has no token path. False for
+    // an unknown command or before the window exists.
+    bool ScenarioLive(const std::string& cmd) {
+        if (!m_hwnd) return false;
+        const size_t eq = cmd.find('=');
+        if (eq != std::string::npos) {
+            const std::string k = cmd.substr(0, eq), v = cmd.substr(eq + 1);
+            HWND h = k == "RELAY" ? m_liveRelay : k == "SITE" ? m_liveSite : k == "UPLOAD" ? m_liveUp
+                   : k == "PLACE" ? m_livePlace : k == "BORTLE" ? m_liveBortle : nullptr;
+            if (!h) return false;
+            SetWindowTextW(h, std::wstring(v.begin(), v.end()).c_str());
+            return true;
+        }
+        const int id = cmd == "ON" ? ID_LIVE_ON : cmd == "OFF" ? ID_LIVE_OFF : cmd == "SAVE" ? ID_LIVE_SAVE
+                     : cmd == "TEST" ? ID_LIVE_TEST : cmd == "SHOW" ? ID_LIVE_SHOW : cmd == "CLEAR" ? ID_LIVE_CLEAR : 0;
+        if (!id) return false;
+        SendMessageW(m_hwnd, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)GetDlgItem(m_hwnd, id));
+        return true;
+    }
+    std::wstring LiveStateText() const {
+        if (!m_liveState) return L"";
+        wchar_t b[64] = {};
+        GetWindowTextW(m_liveState, b, 64);
+        return b;
+    }
 
     void Show(HWND owner) {
         if (!m_hwnd) Create(owner);
@@ -84,12 +162,128 @@ public:
         SetWindowTextW(m_slewRoi,  roi ? L"\u2713  Profile ROI" : L"Profile ROI");
         InvalidateRect(m_slewFull, nullptr, TRUE);
         InvalidateRect(m_slewRoi, nullptr, TRUE);
+        RefreshLive();
     }
 
 private:
+    static constexpr UINT WM_LIVE_TEST = WM_APP + 236;
     enum { ID_TEMP_HEAD = 100, ID_TEMP_F, ID_TEMP_C, ID_NOTE,
            ID_CACHE_HEAD, ID_CACHE_DOWN, ID_CACHE_VAL, ID_CACHE_UP, ID_CACHE_NOTE,    // phase 210.0
-           ID_SLEW_HEAD, ID_SLEW_FULL, ID_SLEW_ROI, ID_SLEW_NOTE };                  // phase 217.0
+           ID_SLEW_HEAD, ID_SLEW_FULL, ID_SLEW_ROI, ID_SLEW_NOTE,                    // phase 217.0
+           ID_LIVE_HEAD = 300, ID_LIVE_OFF, ID_LIVE_ON, ID_LIVE_STATE,                 // phase 236
+           ID_LIVE_RELAY_L, ID_LIVE_RELAY, ID_LIVE_SITE_L, ID_LIVE_SITE,
+           ID_LIVE_TOKEN_L, ID_LIVE_TOKEN, ID_LIVE_SHOW, ID_LIVE_CLEAR, ID_LIVE_TOKEN_NOTE,
+           ID_LIVE_UP_L, ID_LIVE_UP, ID_LIVE_UP_UNIT, ID_LIVE_PLACE_L, ID_LIVE_PLACE,
+           ID_LIVE_BORTLE_L, ID_LIVE_BORTLE, ID_LIVE_SAVE, ID_LIVE_TEST, ID_LIVE_STATUS, ID_LIVE_NOTE };
+
+    // ── Phase 236 ──
+    // The form from the saved settings. The token box is left empty: a
+    // stored token is never read back into the window.
+    void FillLive() {
+        if (!m_hwnd) return;
+        m_liveOn = m_live.enabled;
+        m_clearPending = false;
+        auto set = [](HWND h, const std::string& s) { SetWindowTextW(h, std::wstring(s.begin(), s.end()).c_str()); };
+        set(m_liveRelay, m_live.relay);
+        set(m_liveSite, m_live.site);
+        SetWindowTextW(m_liveTokenEdit, L"");
+        set(m_liveUp, raduk::core::livestream::Num1(raduk::core::livestream::ClampUpload(m_live.uploadMbps)));
+        set(m_livePlace, m_live.placeName);
+        SetWindowTextW(m_liveBortle, m_live.bortle ? std::to_wstring(m_live.bortle).c_str() : L"");
+        if (!m_live.lastTest.empty()) {
+            m_liveStatusText = L"Last test: " + std::wstring(m_live.lastTest.begin(), m_live.lastTest.end());
+        } else {
+            m_liveStatusText = L"";
+        }
+        RefreshLive();
+    }
+
+    void RefreshLive() {
+        if (!m_hwnd) return;
+        SetWindowTextW(m_liveOff, m_liveOn ? L"Off" : L"✓  Off");
+        SetWindowTextW(m_liveOnBtn, m_liveOn ? L"✓  On" : L"On");
+        InvalidateRect(m_liveOff, nullptr, TRUE);
+        InvalidateRect(m_liveOnBtn, nullptr, TRUE);
+        const bool stored = m_liveToken && !m_clearPending;
+        std::wstring state;
+        if (m_liveEmu) state = L"not in the emulator";
+        else if (!m_live.enabled) state = L"off";
+        else state = raduk::core::livestream::Configured(m_live, m_liveToken) ? L"configured" : L"not configured";
+        SetWindowTextW(m_liveState, state.c_str());
+        SetWindowTextW(m_liveTokenNote, m_liveEmu ? L"The emulator never reads or stores the token."
+                                        : m_clearPending ? L"The stored token will be forgotten when you press SAVE."
+                                        : stored ? L"A token is stored in Windows Credential Manager. Paste a new one to replace it."
+                                                 : L"No token stored. Paste the one your relay's setup printed.");
+        SendMessageW(m_liveTokenEdit, EM_SETCUEBANNER, TRUE,
+                     (LPARAM)(stored ? L"●●●●●●●●  stored" : L"paste the publish token"));
+        EnableWindow(m_liveTokenEdit, !m_liveEmu);
+        EnableWindow(m_liveShow, !m_liveEmu);
+        EnableWindow(m_liveClear, !m_liveEmu && (stored || GetWindowTextLengthW(m_liveTokenEdit) > 0));
+        EnableWindow(m_liveTest, !m_liveEmu && !m_testRunning);
+        SetWindowTextW(m_liveTest, m_testRunning ? L"TESTING..." : L"TEST CONNECTION");
+        SetWindowTextW(m_liveStatus, m_liveStatusText.c_str());
+        for (HWND h : {m_liveState, m_liveTokenNote, m_liveStatus}) InvalidateRect(h, nullptr, TRUE);
+    }
+
+    static std::string TextOf(HWND h) {
+        const int n = GetWindowTextLengthW(h);
+        std::wstring w((size_t)n + 1, L'\0');
+        GetWindowTextW(h, w.data(), n + 1);
+        w.resize((size_t)n);
+        std::string s;
+        for (wchar_t c : w) s += (c > 0 && c < 0x7f) ? (char)c : '?';
+        SecureZeroMemory(w.data(), w.size() * sizeof(wchar_t));
+        return s;
+    }
+
+    void SaveLive() {
+        LiveForm f;
+        f.cfg = m_live;   // keeps the last test's record
+        f.cfg.enabled = m_liveOn;
+        f.cfg.relay = TextOf(m_liveRelay);
+        f.cfg.site = TextOf(m_liveSite);
+        f.cfg.uploadMbps = std::strtod(TextOf(m_liveUp).c_str(), nullptr);
+        f.cfg.placeName = TextOf(m_livePlace);
+        f.cfg.bortle = std::atoi(TextOf(m_liveBortle).c_str());
+        if (!m_liveEmu) f.newToken = TextOf(m_liveTokenEdit);
+        f.clearToken = m_clearPending;
+        std::wstring said;
+        const bool ok = m_onLiveSave ? m_onLiveSave(f, said) : false;
+        SecureZeroMemory(f.newToken.data(), f.newToken.size());
+        if (ok) SetWindowTextW(m_liveTokenEdit, L"");   // the token is in the store now, not here
+        m_liveStatusText = said;
+        RefreshLive();
+    }
+
+    void ToggleShow() {
+        m_showToken = !m_showToken;
+        SendMessageW(m_liveTokenEdit, EM_SETPASSWORDCHAR, m_showToken ? 0 : (WPARAM)L'●', 0);
+        SetWindowTextW(m_liveShow, m_showToken ? L"HIDE" : L"SHOW");
+        InvalidateRect(m_liveTokenEdit, nullptr, TRUE);
+    }
+
+    void ClearToken() {
+        SetWindowTextW(m_liveTokenEdit, L"");
+        if (m_liveToken) m_clearPending = true;
+        m_liveStatusText = m_liveToken ? L"Press SAVE to forget the stored token (SHARE turns off)." : L"";
+        RefreshLive();
+    }
+
+    void StartTest() {
+        if (m_testRunning || m_liveEmu) return;
+        m_testRunning = true;
+        m_liveStatusText = L"Testing the saved relay and token... (nothing is published)";
+        RefreshLive();
+        if (m_onLiveTest) m_onLiveTest();
+        else { m_testRunning = false; RefreshLive(); }
+    }
+
+    void TestDone(bool ok, const std::wstring& text) {
+        m_testRunning = false;
+        m_liveStatusText = (ok ? L"Test: " : L"Test failed: ") + text;
+        if (m_onLiveTestDone) m_onLiveTestDone(ok, text);
+        RefreshLive();
+    }
 
     void Create(HWND owner) {
         WNDCLASSEXW wc = {};
@@ -102,7 +296,7 @@ private:
         RegisterClassExW(&wc);   // fails harmlessly when already registered
         m_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Settings",
                                  WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-                                 CW_USEDEFAULT, CW_USEDEFAULT, 440, 520, owner, nullptr,
+                                 CW_USEDEFAULT, CW_USEDEFAULT, 900, 560, owner, nullptr,
                                  wc.hInstance, this);
         if (!m_hwnd) return;
         HFONT ui = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
@@ -135,9 +329,59 @@ private:
                            L"miss is still in view; the profile's frame comes back on the planet "
                            L"once it is locked. Profile ROI: the profile's frame straight away.",
                            ID_SLEW_NOTE);
-        for (HWND h : {m_f, m_c, m_cacheDown, m_cacheUp, m_slewFull, m_slewRoi})
+        // Phase 236: LIVE STREAMING.
+        m_liveHead  = label(L"LIVE STREAMING", ID_LIVE_HEAD);
+        m_liveState = label(L"", ID_LIVE_STATE);
+        SetWindowLongPtrW(m_liveState, GWL_STYLE, GetWindowLongPtrW(m_liveState, GWL_STYLE) | SS_RIGHT);
+        m_liveOff   = flat::Button(m_hwnd, L"Off", 0, 0, 10, 10, ID_LIVE_OFF);
+        m_liveOnBtn = flat::Button(m_hwnd, L"On", 0, 0, 10, 10, ID_LIVE_ON);
+        m_liveRelayL = label(L"Relay address", ID_LIVE_RELAY_L);
+        m_liveRelay  = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL, 0, 0, 10, 10, ID_LIVE_RELAY);
+        m_liveSiteL  = label(L"Site address", ID_LIVE_SITE_L);
+        m_liveSite   = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL, 0, 0, 10, 10, ID_LIVE_SITE);
+        m_liveTokenL = label(L"Publish token", ID_LIVE_TOKEN_L);
+        m_liveTokenEdit = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL | ES_PASSWORD, 0, 0, 10, 10, ID_LIVE_TOKEN);
+        SendMessageW(m_liveTokenEdit, EM_SETPASSWORDCHAR, (WPARAM)L'●', 0);
+        SendMessageW(m_liveTokenEdit, EM_LIMITTEXT, 512, 0);
+        m_liveShow  = flat::Button(m_hwnd, L"SHOW", 0, 0, 10, 10, ID_LIVE_SHOW);
+        m_liveClear = flat::Button(m_hwnd, L"CLEAR", 0, 0, 10, 10, ID_LIVE_CLEAR);
+        m_liveTokenNote = label(L"", ID_LIVE_TOKEN_NOTE);
+        m_liveUpL    = label(L"Upload limit", ID_LIVE_UP_L);
+        m_liveUp     = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL, 0, 0, 10, 10, ID_LIVE_UP);
+        m_liveUpUnit = label(L"Mbit/s (0.5 to 20)", ID_LIVE_UP_UNIT);
+        m_livePlaceL = label(L"Place on the page", ID_LIVE_PLACE_L);
+        m_livePlace  = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL, 0, 0, 10, 10, ID_LIVE_PLACE);
+        m_liveBortleL = label(L"Bortle", ID_LIVE_BORTLE_L);
+        m_liveBortle  = flat::Edit(m_hwnd, L"", ES_AUTOHSCROLL | ES_NUMBER, 0, 0, 10, 10, ID_LIVE_BORTLE);
+        SendMessageW(m_livePlace, EM_LIMITTEXT, 40, 0);
+        SendMessageW(m_liveBortle, EM_LIMITTEXT, 1, 0);
+        SendMessageW(m_liveRelay, EM_SETCUEBANNER, TRUE, (LPARAM)L"https://your-relay.example.com");
+        SendMessageW(m_liveSite, EM_SETCUEBANNER, TRUE, (LPARAM)L"example.com/live");
+        SendMessageW(m_livePlace, EM_SETCUEBANNER, TRUE, (LPARAM)L"a town, not coordinates");
+        m_liveSave = flat::Button(m_hwnd, L"SAVE", 0, 0, 10, 10, ID_LIVE_SAVE);
+        m_liveTest = flat::Button(m_hwnd, L"TEST CONNECTION", 0, 0, 10, 10, ID_LIVE_TEST);
+        m_liveStatus = label(L"", ID_LIVE_STATUS);
+        m_liveNote = label(L"Off until you set it up here. SHARE (Ctrl+Shift+L) starts off every time "
+                           L"the app starts. The token is kept only in Windows Credential Manager on "
+                           L"this PC; the rest in live_streaming.ini beside the app. The page never "
+                           L"gets coordinates, altitude or azimuth.", ID_LIVE_NOTE);
+        for (HWND h : {m_f, m_c, m_cacheDown, m_cacheUp, m_slewFull, m_slewRoi,
+                       m_liveOff, m_liveOnBtn, m_liveRelay, m_liveSite, m_liveTokenEdit, m_liveShow,
+                       m_liveClear, m_liveUp, m_livePlace, m_liveBortle, m_liveSave, m_liveTest})
             SendMessageW(h, WM_SETFONT, (WPARAM)ui, TRUE);
         m_tips.Create(m_hwnd);
+        m_tips.Add(m_liveOff, "settings.live_off");
+        m_tips.Add(m_liveOnBtn, "settings.live_on");
+        m_tips.Add(m_liveRelay, "settings.live_relay");
+        m_tips.Add(m_liveSite, "settings.live_site");
+        m_tips.Add(m_liveTokenEdit, "settings.live_token");
+        m_tips.Add(m_liveShow, "settings.live_show");
+        m_tips.Add(m_liveClear, "settings.live_clear");
+        m_tips.Add(m_liveUp, "settings.live_upload");
+        m_tips.Add(m_livePlace, "settings.live_place");
+        m_tips.Add(m_liveBortle, "settings.live_bortle");
+        m_tips.Add(m_liveSave, "settings.live_save");
+        m_tips.Add(m_liveTest, "settings.live_test");
         m_tips.Add(m_f, "settings.fahrenheit");
         m_tips.Add(m_c, "settings.celsius");
         m_tips.Add(m_cacheDown, "settings.cachestop_down");
@@ -145,12 +389,13 @@ private:
         m_tips.Add(m_slewFull, "settings.slew_full");
         m_tips.Add(m_slewRoi, "settings.slew_profile_roi");
         Layout();
+        FillLive();
         Refresh();
     }
 
     void Layout() {
         RECT r; GetClientRect(m_hwnd, &r);
-        const int W = r.right, m = 14, rowH = 30, gap = 10;
+        const int W = r.right / 2 - 6, m = 14, rowH = 30, gap = 10;
         const int bw = (W - 2 * m - gap) / 2;
         int y = m;
         MoveWindow(m_head, m, y, W - 2 * m, 18, TRUE); y += 24;
@@ -169,6 +414,39 @@ private:
         MoveWindow(m_slewFull, m, y, bw, rowH, TRUE);
         MoveWindow(m_slewRoi, m + bw + gap, y, bw, rowH, TRUE); y += rowH + 12;
         MoveWindow(m_slewNote, m, y, W - 2 * m, 56, TRUE);
+
+        // Phase 236: LIVE STREAMING, the right-hand column.
+        const int x0 = W + 12, cw = r.right - x0 - m, lw = 112, fx = x0 + lw, fw = cw - lw, eh = 24;
+        y = m;
+        MoveWindow(m_liveHead, x0, y, cw / 2, 18, TRUE);
+        MoveWindow(m_liveState, x0 + cw / 2, y, cw / 2, 18, TRUE); y += 24;
+        const int hb = (cw - gap) / 2;
+        MoveWindow(m_liveOff, x0, y, hb, rowH, TRUE);
+        MoveWindow(m_liveOnBtn, x0 + hb + gap, y, hb, rowH, TRUE); y += rowH + 12;
+        auto row = [&](HWND l, HWND e, int w) {
+            MoveWindow(l, x0, y + 4, lw - 6, 18, TRUE);
+            MoveWindow(e, fx, y, w, eh, TRUE);
+            y += eh + 8;
+        };
+        row(m_liveRelayL, m_liveRelay, fw);
+        row(m_liveSiteL, m_liveSite, fw);
+        const int tb = 62;
+        MoveWindow(m_liveTokenL, x0, y + 4, lw - 6, 18, TRUE);
+        MoveWindow(m_liveTokenEdit, fx, y, fw - 2 * tb - 2 * 6, eh, TRUE);
+        MoveWindow(m_liveShow, fx + fw - 2 * tb - 6, y, tb, eh, TRUE);
+        MoveWindow(m_liveClear, fx + fw - tb, y, tb, eh, TRUE); y += eh + 4;
+        MoveWindow(m_liveTokenNote, fx, y, fw, 32, TRUE); y += 32 + 6;
+        MoveWindow(m_liveUpL, x0, y + 4, lw - 6, 18, TRUE);
+        MoveWindow(m_liveUp, fx, y, 60, eh, TRUE);
+        MoveWindow(m_liveUpUnit, fx + 68, y + 4, fw - 68, 18, TRUE); y += eh + 8;
+        MoveWindow(m_livePlaceL, x0, y + 4, lw - 6, 18, TRUE);
+        MoveWindow(m_livePlace, fx, y, fw - 110, eh, TRUE);
+        MoveWindow(m_liveBortleL, fx + fw - 100, y + 4, 50, 18, TRUE);
+        MoveWindow(m_liveBortle, fx + fw - 44, y, 44, eh, TRUE); y += eh + 12;
+        MoveWindow(m_liveSave, x0, y, hb, rowH, TRUE);
+        MoveWindow(m_liveTest, x0 + hb + gap, y, hb, rowH, TRUE); y += rowH + 8;
+        MoveWindow(m_liveStatus, x0, y, cw, 36, TRUE); y += 36 + 6;
+        MoveWindow(m_liveNote, x0, y, cw, r.bottom - y - m, TRUE);
     }
 
     void PickSlewFrame(raduk::core::SlewFrameMode mode) {   // phase 217.0
@@ -212,8 +490,25 @@ private:
             case ID_CACHE_UP:   self->StepCache(+1); return 0;
             case ID_SLEW_FULL: self->PickSlewFrame(raduk::core::SlewFrameMode::Full); return 0;        // phase 217.0
             case ID_SLEW_ROI:  self->PickSlewFrame(raduk::core::SlewFrameMode::ProfileRoi); return 0;
+            case ID_LIVE_OFF:   self->m_liveOn = false; self->RefreshLive(); return 0;      // phase 236
+            case ID_LIVE_ON:    self->m_liveOn = true;  self->RefreshLive(); return 0;
+            case ID_LIVE_SHOW:  self->ToggleShow(); return 0;
+            case ID_LIVE_CLEAR: self->ClearToken(); return 0;
+            case ID_LIVE_SAVE:  self->SaveLive(); return 0;
+            case ID_LIVE_TEST:  self->StartTest(); return 0;
+            case ID_LIVE_TOKEN:
+                if (HIWORD(wp) == EN_CHANGE) {
+                    if (GetWindowTextLengthW(self->m_liveTokenEdit) > 0) self->m_clearPending = false;
+                    self->RefreshLive();
+                }
+                return 0;
             }
             break;
+        case WM_LIVE_TEST: {                                                              // phase 236
+            std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(lp));
+            self->TestDone(wp != 0, text ? *text : std::wstring());
+            return 0;
+        }
         case WM_CLOSE: ShowWindow(hwnd, SW_HIDE); return 0;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
@@ -231,6 +526,20 @@ private:
     HWND m_slewHead = nullptr, m_slewFull = nullptr, m_slewRoi = nullptr, m_slewNote = nullptr;
     raduk::core::SlewFrameMode m_slewFrame = raduk::core::SlewFrameMode::Full;
     std::function<void(raduk::core::SlewFrameMode)> m_onSlewFrame;
+    // Phase 236
+    HWND m_liveHead = nullptr, m_liveState = nullptr, m_liveOff = nullptr, m_liveOnBtn = nullptr,
+         m_liveRelayL = nullptr, m_liveRelay = nullptr, m_liveSiteL = nullptr, m_liveSite = nullptr,
+         m_liveTokenL = nullptr, m_liveTokenEdit = nullptr, m_liveShow = nullptr, m_liveClear = nullptr,
+         m_liveTokenNote = nullptr, m_liveUpL = nullptr, m_liveUp = nullptr, m_liveUpUnit = nullptr,
+         m_livePlaceL = nullptr, m_livePlace = nullptr, m_liveBortleL = nullptr, m_liveBortle = nullptr,
+         m_liveSave = nullptr, m_liveTest = nullptr, m_liveStatus = nullptr, m_liveNote = nullptr;
+    raduk::core::livestream::Config m_live;
+    bool m_liveOn = false, m_liveToken = false, m_liveEmu = false;
+    bool m_clearPending = false, m_showToken = false, m_testRunning = false;
+    std::wstring m_liveStatusText;
+    std::function<bool(LiveForm&, std::wstring&)> m_onLiveSave;
+    std::function<void()> m_onLiveTest;
+    std::function<void(bool, const std::wstring&)> m_onLiveTestDone;
 };
 
 } // namespace raduk::gui
