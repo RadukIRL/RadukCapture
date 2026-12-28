@@ -422,6 +422,21 @@ def slug(text):
     return s[:60] or "image"
 
 
+PLANETS = ("Mercury", "Venus", "Moon", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Sun")
+
+
+def planet_tag(target):
+    """The target as /gallery?planet= reads it: a known body in its usual
+    spelling (jupiter -> Jupiter), or another name with a capital first."""
+    t = (target or "").strip()
+    for p in PLANETS:
+        if t.lower() == p.lower():
+            return p
+    if not re.match(r"^[A-Za-z][A-Za-z0-9 -]{0,30}$", t):
+        raise SystemExit("--target must be a name like Jupiter (letters, digits, spaces, dashes)")
+    return t[0].upper() + t[1:].lower()
+
+
 def make_entry(args, files, names):
     date = args.date_ut
     try:
@@ -444,7 +459,7 @@ def make_entry(args, files, names):
     return {
         "id": eid,
         "title": args.title,
-        "target": args.target,
+        "target": planet_tag(args.target),
         "date_ut": dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "kind": files["kind"],
         "files": names,
@@ -843,6 +858,7 @@ def self_test():
         check(all(fake.objects[k][0] == before[k][0] for k in before), "a second run replaces nothing already there")
 
         # 5. Manifest merge.
+        check(planet_tag("jupiter") == "Jupiter" and planet_tag("SATURN") == "Saturn", "targets spelled as the page's planet galleries read them")
         m = merge_manifest({"images": [{"id": "a", "date_ut": "2026-12-01T00:00:00Z"}]},
                            entry={"id": "b", "date_ut": "2026-12-12T00:00:00Z"})
         check([e["id"] for e in m["images"]] == ["b", "a"], "manifest newest first")

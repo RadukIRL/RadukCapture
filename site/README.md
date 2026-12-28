@@ -38,3 +38,8 @@ redeploy. The bucket's address is in `public/gallery-config.json`. Thumbnails
 open a web-size copy with its caption, a full-size link and the image's
 AstroBin page. When the Cloud Storage budget guard closes the bucket, the page
 says the gallery is paused. Buckets, access and the guard: `cloud/storage/`.
+
+`/gallery?planet=Jupiter` opens one planet's gallery (any `target` in the
+manifest works); the home page's planet photos link there, and its last link
+opens the whole gallery. A new planet needs only a photo on the home page
+linking to `/gallery?planet=<Name>`, and images published with `--target <Name>`.

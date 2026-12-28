@@ -17,7 +17,12 @@
   var links = document.getElementById('links');
   var base = '';
   var images = [];
-  var shown = 'All';
+  var TARGET_RE = /^[A-Z][A-Za-z0-9 -]{0,30}$/;
+  // /gallery?planet=Jupiter opens one planet's gallery; the home page's
+  // planet photos link here, and any target in the manifest works the same.
+  var asked = (new URLSearchParams(location.search).get('planet') || '');
+  asked = asked.charAt(0).toUpperCase() + asked.slice(1).toLowerCase();
+  var shown = TARGET_RE.test(asked) ? asked : 'All';
 
   function say(text) { msg.textContent = text; msg.style.display = text ? 'block' : 'none'; }
   function str(v) { return typeof v === 'string' ? v : ''; }
@@ -80,18 +85,24 @@
       b.addEventListener('click', function () { open(e); });
       grid.appendChild(b);
     });
-    say(list.length ? '' : 'No images here yet.');
+    say(list.length ? '' : (shown === 'All' ? 'No images here yet.' : 'No ' + shown + ' images here yet.'));
+    document.title = shown === 'All' ? 'RadukCapture gallery' : shown + ' gallery: RadukCapture';
   }
 
   function drawFilters() {
     var targets = ['All'];
     images.forEach(function (e) { if (e.target && targets.indexOf(e.target) < 0) targets.push(e.target); });
     filters.textContent = '';
-    if (targets.length < 3) return;
+    if (shown !== 'All' && targets.indexOf(shown) < 0) targets.push(shown);
+    if (targets.length < 3 && shown === 'All') return;
     targets.forEach(function (t) {
       var b = el('button', t); b.type = 'button';
       b.setAttribute('aria-pressed', String(t === shown));
-      b.addEventListener('click', function () { shown = t; drawFilters(); draw(); });
+      b.addEventListener('click', function () {
+        shown = t;
+        history.replaceState(null, '', t === 'All' ? '/gallery' : '/gallery?planet=' + encodeURIComponent(t));
+        drawFilters(); draw();
+      });
       filters.appendChild(b);
     });
   }
