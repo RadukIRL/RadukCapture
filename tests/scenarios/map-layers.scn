@@ -2,10 +2,13 @@
 # legend has a box on the Flights, Satellites, Rockets and NEOs rows; a
 # click on a row, on either map, or on the same switch in PREFS, changes
 # all three places and is saved to the sandbox's rig.ini [Rig]. Log lines
-# only, so a hosted desktop does not matter.
+# only, so a hosted desktop does not matter. The site is set (town level)
+# so the app does not stop to ask for one.
 
 name    Map layers: legend boxes on both maps and PREFS, saved
 timeout 120
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
 
 expect 30  [MAPLAYERS] Rockets on, NEOs on, Satellites on, Flights on
 wait   3
