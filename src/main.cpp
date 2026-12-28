@@ -17949,6 +17949,15 @@ static int RunApp(bool useEmulator) {
                 if (areaWx.fresh) {
                     es.airC = wxVal(areaWx.tempC); es.dewC = wxVal(areaWx.dewPointC);
                     es.humPct = wxVal(areaWx.humidityPct); es.cloudPct = wxVal(areaWx.cloudPct);
+                    // 2026-12-27: the weather window's wind and pressure on the
+                    // panel too, beside what they may do to the focus.
+                    es.windMs = wxVal(areaWx.windMs); es.gustMs = wxVal(areaWx.gustMs);
+                    es.pressHpa = wxVal(areaWx.pressureMslHpa);
+                }
+                // Where the tube points: its tilt moves the mirror's load.
+                if (mount && mount->IsConnected()) {
+                    const float malt = mposAlt.load();
+                    if (std::isfinite(malt) && malt >= 0.0f) es.altDeg = malt;
                 }
                 fe::WeatherNote wn;
                 if (areaWx.fresh) {

@@ -389,7 +389,7 @@ emergency stop.
 | `Ctrl+Shift+D` | **Run tonight's darks.** The first press shows which dark sets tonight's lights need; cap the scope and press again within a minute to record them. See *RUN DARKS* in the history. |
 | `Ctrl+Shift+T` | **Throughput test.** Cap the camera and stop any recording. The first press says what it will run: the full sensor at 8 bits three times, a smaller frame, and the full sensor at 16 bits, 60 s each at 0.1 ms with high-speed on and USB at its ceiling. Press again within a minute to run it. Each run becomes a row in `data\qualification_throughput.md`, in the shape of QUALIFICATION.md's frame-rate table, and the camera is put back as it was. ESC stops it. |
 | `Ctrl+Shift+K` | **Retro-record.** Save the last seconds the camera saw, kept in RAM while `rig.ini` `RetroSeconds` is above 0, to `<target>_retro_<time>.ser` in the captures folder, with an observation record marked `capture = retro`. Recording is not touched. Off until `RetroSeconds` is set. The status window (`Shift+D`) shows how many seconds are held. Not yet sky tested. |
-| `Ctrl+Shift+L` | **Live view on or off** (2026-12-26, first cut of `docs/LIVE-VIEW-SPEC.md`). Shares the picture this window shows, once a second, with the live view relay on Google Cloud, which passes it to viewers; StarMachine sends one stream however many watch, outbound only. Off at every start. Needs `rig.ini` `LivePublishUrl` and the publish token in Windows Credential Manager (`cloud/live-relay/README.md`). It turns itself off the moment the camera or the disk drops a frame. Not in the emulator. Not yet tried on the rig. |
+| `Ctrl+Shift+L` | **Live view on or off** (2026-12-26, first cut of `docs/LIVE-VIEW-SPEC.md`). Shares the picture this window shows, once a second, with the live view relay on Google Cloud, which passes it to viewers; StarMachine sends one stream however many watch, outbound only. Off at every start. Needs `rig.ini` `LivePublishUrl` and the publish token in Windows Credential Manager (`cloud/live-relay/README.md`). It turns itself off the moment the camera or the disk drops a frame. While it is on it also sends the **Telemetry** deck's feed every 5 seconds, only what is new (about 5 KB); the relay keeps the history and draws the same five panels with the app's own deck code for the live page, below the picture, with the site line from the `LiveSite*` keys, and under the picture the viewer's own status strip (the planet's name, the frame rate, format, mount, focuser, temperatures and clock), built by the same code as the one along the bottom of this window. The viewer shows a badge at the foot of the picture: a red light and `Live on RadukCapture.com` (with how many are watching) while the relay takes pictures, a grey light and `no active live session on RadukCapture.com` otherwise. Not in the emulator. Not yet tried on the rig. |
 | `Ctrl+Shift+R` | **Report a problem to Claude** — describe what happened, press SEND, and carry on; the app gathers the evidence and sends it to Claude Code on this PC (3.3.44). Also REPORT on the left rail. |
 | `Shift+W` | Close or reopen the **weather window** — the whole reading (cloud, temperature, humidity, wind, gusts, dew, pressure, seeing, verdict), where it came from and how old, and ↻ REFRESH (3.3.45). `W` alone is still the advisories. |
 | `Shift+R` | Close or reopen the **SKY RUN window** — start, watch and stop the unattended test night (3.3.45). `R` alone is still the reticle. |
@@ -1809,9 +1809,17 @@ night):
 
 | Plot | Lines | Range on the left |
 |---|---|---|
-| Focus | **FOCUS** (blue), the focuser's position; **SHARP** (violet, dotted), the live sharpness on its own scale | Lowest to highest position, never narrower than 200 steps |
+| Focus | **FOCUS** (blue), the focuser's position; **SHARP** (violet, dotted), the live sharpness on its own scale; **ALT** (pale gold, dashed), the mount's altitude, 0 to 90°, because the tube's tilt shifts the mirror's load | Lowest to highest position, never narrower than 200 steps |
 | Temperature | **FOC** focuser (amber), **AIR** (white), **CAM** camera sensor (green), **DEW** dew point (blue, dashed), and a plugged-in sensor (pink, dotted) when one is set up | Lowest to highest, in the unit chosen in Settings, never narrower than 2°C so a steady night reads flat |
-| Air | **RH** humidity (cyan), **CLOUD** (grey, dashed) | 0-100% |
+| Air | **RH** humidity (cyan), **CLOUD** (grey, dashed), and from the weather window (`Shift+W`) **WIND** (mint, with the gust beside the reading) and **PRESS** sea-level pressure (tan, dashed) | 0-100% for RH and cloud; wind from 0 to the night's highest (10 mph at least), pressure across the night (4 hPa at least), so the range is left off once they show |
+
+The Telemetry window's first scene, and the live page's copy of it, say
+beside each cause of a focus change how it has moved over the last half
+hour: **steady**, or its rate an hour when it moves enough to shift the
+focus (a temperature 1°C an hour or more, humidity 5%, cloud 20%, wind
+2 m/s, pressure 1 hPa, the altitude 10°). The more of them read steady,
+the longer the focus holds. With less than ten minutes of a line there is
+no word yet.
 
 A tick runs down each plot where an autofocus ran (amber if the run was
 not trusted, dim for a keeper move), so a FOCUS line that climbs or
@@ -3515,6 +3523,32 @@ predictions within 1.2 degrees 30 days out, 1.7 at 90, 2.7 at 150 and 3.1 at
 *Your own measurements.* Point `GrsOwnMeaFolder` in `rig.ini` at a folder of
 your WinJUPOS `.mea` files; they are read by the same parser on each start and
 join the table as source `own`.
+
+*From your own stacks (phase 215.1).* The app can measure the spot on your
+AutoStakkert stacks itself, with no WinJUPOS step:
+
+```
+RadukCapture.exe --tool grs_measure "<captures folder>" --write
+```
+
+It finds each Jupiter recording's stack (`<recording>_AS\AS_Pnn\`, the one
+nearest 25%, sharpened copies left out), takes the moment from the UT stamp at
+the front of the recording's name, fits the disc (limb, and the polar axis from
+the belts), finds the spot as the reddest oval in the South Tropical band within
+60 degrees of the central meridian, and gives its System II longitude next to
+what the published fit says for that moment. `--write` keeps the measurements
+in `grs_own_images.csv` beside the table (source `image`, a stack measured again
+replaces its row), and the Red Spot fit uses them from its next load. Without
+`--write` nothing is kept.
+
+One image cannot show whether it is mirrored, and mirrored or not gives two
+longitudes, apart by twice the spot's distance from the meridian. Stacks within
+3 hours are one session, and a session of two or more stacks 4 minutes or more
+apart settles it (the right reading holds still, the wrong one moves 1.2
+degrees a minute). Otherwise `--mirrored yes|no` (or `GrsImageMirrored` in
+`rig.ini`), then the terminator on a gibbous disc, then the published fit
+(the nearer reading, when the other is more than 6 degrees off) decide; a
+stack none of them settles is shown and not kept.
 
 *Without a table* (before the first fetch, or with a table too thin to fit),
 the figure comes from rig.ini as before:
@@ -5264,6 +5298,7 @@ are drawn rather than made of controls.
 - `status.drops` **DROPS**: frames lost because the disk or the buffer could not keep up. It should stay at 0 while recording. More: Frames dropping (LOST > 0)
 - `status.format` **Format**: the frame size and bit depth being captured. More: Getting the field back (capture format)
 - `status.mount` **Mount**: where the mount says it points, and whether it is tracking. More: TELESCOPE
+- `status.live` **SHARING**: the live view (`Ctrl+Shift+L`) while it is on. Green, `SHARING 3 viewers`, while the relay takes pictures, with how many people are watching; amber, `SHARING...`, until the relay first answers; red, with the reason (`TOKEN REFUSED`, `TOO LARGE`, `NO ANSWER`, or the HTTP code), when it does not, and the log says more. Hidden while the live view is off. More: STATUS
 - `status.flights` **FLIGHTS**: live aircraft near the site, asked for directly from this PC (adsb.fi, or a local receiver). Green with the number in the air while the feed answers; red, **DOWN**, when it does not, and the log says why. **OFF** when `FlightSource=off`. Nothing else waits on it. More: Flights overhead
 - `status.focuser` **EAF**: the focuser's position in steps, and MOVING while it moves. More: FOCUSER
 - `status.eafbattery` **EAF BAT / EAF BT**: the EAF's battery charge, as the EAF reports it; BT while it runs on Bluetooth with its cable out. Amber at 25%, red at 10%: plug it in. More: FOCUSER
@@ -5662,6 +5697,11 @@ written as found.
 | `RetroSeconds` | Retro-record (phase 186): how many seconds of every frame to keep in RAM, so `Ctrl+Shift+K` can save what already happened. `0` (default) is off; up to 3600. |
 | `RetroRamPercent` | The most of the RAM free that retro-record may take, in percent (default 25, at most 75). When the seconds asked for do not fit, fewer are kept and the notification bar says so. |
 | `LivePublishUrl` | The live view relay's publish address, `https://<relay>/publish` (`Ctrl+Shift+L`, `cloud/live-relay/README.md`). Empty (default): the live view cannot be turned on. The publish token is never here: it is in Windows Credential Manager as `RadukCapture/LiveView/relay`. |
+| `LiveSiteName` | The site line under the live page's Telemetry deck (2026-12-27), for example `Anthem, AZ`. Empty (default): no site line. Public values you choose, never the mount's site: `SiteLatDeg`/`SiteLonDeg` are not read for it. |
+| `LiveSiteLatDeg` | The latitude the site line shows, degrees north (for example a town's published center). Sent with two decimal places at most. |
+| `LiveSiteLonDeg` | The longitude the site line shows, degrees east (west is negative). Sent with two decimal places at most. |
+| `LiveSiteElevM` | The elevation the site line shows, in metres, sent to the nearest 10 m. |
+| `LiveSiteBortle` | The Bortle class the site line shows, 1 to 9. 0 or empty: not shown. |
 | `CentralObstruction` | The central obstruction as a fraction of the aperture's diameter: `0.34` (default, the 8SE). CALIBRATE FOCUS uses it to turn the growth of a defocused image into focal-plane travel per step. `0` for a refractor. |
 | `CameraZenithAngleDeg` | For RGB ALIGN: where the zenith lies in the camera's frame, in degrees clockwise from the frame's top. Default `180` (toward the bottom). To measure it, jog up in altitude and watch which way the target moves; the zenith is the opposite way. If the colours still look doubled with RGB ALIGN on, this is the setting to change. |
 | `FocuserOvershootSteps` | How far a one-sided focuser move goes past its target before coming back, in steps. It has only to be larger than the knob's real slack: too large costs a second or two a move, too small leaves the mirror inside the slack. `-1` (the default): three times the backlash figure, at least 1500. Unlike `FocuserBacklashSteps`, it does not have to be measured to be safe. |
@@ -5671,6 +5711,7 @@ written as found.
 | `AutofocusChannel` | What the fine pass scores: `luminance` (default, all four sites of each Bayer cell) or `green` (the two green sites). Low in the sky, atmospheric dispersion draws red and blue apart and no focuser position sharpens all three; green alone avoids that. Not yet compared on the sky. A mono camera always uses luminance. |
 | `GrsLonSys2` / `GrsEpoch` / `GrsDriftDegPerMonth` | The Red Spot's System II longitude, the date it was measured, and its drift a month: the fallback until the measurement table (JUPOS, phase 225) gives a fit. See [Jupiter's Red Spot](#jupiters-red-spot-moons-and-shadows-j-phases-137-and-144). |
 | `GrsOwnMeaFolder` | A folder of your own WinJUPOS `.mea` measurement files, read into the Red Spot table as source `own` (phase 225). Empty: none. |
+| `GrsImageMirrored` | Whether your stacks are mirrored, for `--tool grs_measure` (phase 215.1): `no`, `yes`, or empty (default: not known; a run of stacks 4 minutes apart settles it). |
 | `AutorunPrimeDeferMin` | On Jupiter, how long `[RUNS]` puts a due focus sweep off for the Red Spot or a moon. Default 30; `0` never. |
 | `RunsFocusMaxDrift` | How far, in focuser steps, a `[RUNS]` refocus may end from the baseline set when RUNS was pressed before the focuser is sent back to the baseline. Default 2000. |
 | `GoToRunsShown` | 1 shows GOTO + RUNS on the GoTo tab. Default 0 (hidden) since 2026-12-06: it needs alignment, and RUN on the OUTPUT tab does not. |

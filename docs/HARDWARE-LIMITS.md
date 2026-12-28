@@ -149,6 +149,12 @@ the same way.
 the base, or balance (Inferred: the causes a lagging azimuth can have; this
 night's cause was not found).
 
+**2026-12-27, between 05:12 and 05:20 (as reported from StarMachine's log,
+not yet read here):** a calibration after two lock losses failed with
+azimuth still moving 14 s after its motor stopped, the night's first azimuth
+problem, during the altitude slips of 1.7. A hand jog cleared it (backlog
+0.12).
+
 **Workaround:** the app names the cause and what to check, says how many
 times it has happened within 30 minutes and that a retry will not fix it,
 and warns when a passing calibration saw azimuth keep moving 2 s or more
@@ -170,6 +176,76 @@ forward up to an hour when aiming a GoTo, and stretches its search rings
 along azimuth. A jump of more than 0.05° from the fit is reported as a
 slip (phase 208.1). From phase 228.0 the guider's own creep (the steady
 rate it has to add on each axis) is logged each night in "/min.
+
+### 1.7 The altitude drive slips when slow and high
+
+**Found:** 2026-12-26/27, on Jupiter, as reported from the night's logs
+(`meridian_settle_20261227.txt` and `known_good_20261227_0243.txt` on
+StarMachine; the figures below are as reported and have not yet been
+checked against the logs here). Jupiter crossed the meridian about 04:07 at
+69° altitude. After that the altitude axis ran away at 04:16, 04:34, 04:38,
+04:49, 04:52 and 05:05. At 05:05 the altitude error grew about 27 "/s while
+the motor was commanded 3 to 6 "/s and the correction pushed the right way.
+The mount's position jumped ("drive slipped") by 612", 180", 288" and
+360" (the largest about a sixth of a degree). Azimuth held within a few arcseconds throughout.
+
+**Where in the night (as reported from StarMachine's analysis,
+`alt_limit_20261227.txt`, not yet read here):** the lock was clean for
+about 3 hours while Jupiter climbed, then was lost every 10 to 17 minutes
+after the meridian. Before the first loss, with the altitude rate under
+about 5 "/s near the meridian, the app's "motor behind" notice fired 24
+times between 03:21 and 03:42, the motor 20 to 76% short of its command.
+
+**Cause:** not known; two readings, neither confirmed.
+
+- StarMachine's first reading: the drive struggles to hold the tube back
+  on the way down after the meridian, not to lift it, since the climb was
+  clean and the losses came only on the descent (Inferred). The Saturn
+  comparison below narrows this: descent alone is not enough.
+- The owner's theory: "I suspect it's the mount at its limit. It was
+  having a hard time lifting from parallel with horizon." And: "The mount
+  could not handle being front heavy." (Owner.)
+
+**Saturn against Jupiter, the same night (as reported from StarMachine's
+comparison, not yet read here):** Saturn, 2026-12-26 20:18 to 22:17, past
+its meridian at 30 to 50° altitude, the altitude rate a steady 8 to 13 "/s
+downward: no abandons, and "motor behind" only twice, about 11% short.
+Jupiter, at 62 to 70° altitude with the altitude rate under about 5 "/s
+through the meridian: 20 to 76% short, and the slips above. So the trouble
+comes with a slow altitude rate (under about 5 "/s) and a high altitude
+(above about 60°) together, not with the meridian or the descent alone.
+
+**Mechanism (Inferred):** near vertical the tube's imbalance barely loads
+the altitude gears, so at a slow rate they float in their slack, as in 1.3;
+near the horizon the opposite limit applies, too little lift for the
+load (1.4, with the balance now fixed as below). Neither is proven by the logs.
+
+**Balance (Owner):** fixed, middle to back heavy, by necessity. At setup
+on 2026-12-26 the mount could not lift the nose with the dew heater
+equipment forward, so it went back and stayed there all night. The owner,
+2026-12-27: "We don't need a balance test; I don't have any other option
+besides what is setup now. If I move the dew controller forward on the
+mount then the motor will not have the strength for moving it. So we have
+to live with it being middle to back heavy." Balance is therefore not a
+variable in the tests below.
+
+The factors that fit either are the load on the altitude axis near the
+mount's limit and the altitude clutch's tension, with the balance fixed as
+above (Inferred). It differs from 1.3, where the gears float in their slack as
+the rate passes zero: here the error ran several times faster than the
+motor was driving, which slack alone cannot do (Inferred).
+
+**Workaround:** none in the guiding code yet, and none is planned until a
+second night's data confirms the cause. Recording on the full sensor lets
+CHASE find the planet again on its own (208.0). Phase 228.0's `[LIMITS]`
+lines log each let-go with the heater controller's mounting. The next
+meridian test (backlog 0.10), and only this: a baseline track through 60
+to 70° altitude as set up, then a reseat slew, then a GoTo that finishes
+with a downward approach, with Saturn that night as the good-tracking
+reference. Backlog 0.11 would
+detect the zone (a slow altitude rate high in the sky) and show an "Altitude gear settling" state, off by default
+and with no change to the guiding loop, once a second night confirms its
+thresholds.
 
 ---
 
