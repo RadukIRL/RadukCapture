@@ -248,6 +248,7 @@ inline constexpr Tip kTips[] = {
     {"tools.collimate", "COLLIMATE...: coaches the three collimation screws with a defocused star: it defocuses, measures the shadow in the doughnut, learns each screw from an eighth of a turn, then says which to turn until the shadow is within 0.05 of the radius.", "Collimating the scope (TOOLS, COLLIMATE)"},
     {"tools.deletesers", "DELETE SERS...: lists the SERs on this PC whose data is kept (record, hash, scores, best-frames clip, stack, golden check) and deletes them to the Recycle Bin, only after you confirm.", "Deleting SERs safely (TOOLS, DELETE SERS)"},
     {"tools.file", "File: the file the tool works on.", "Toolbar (top strip)"},
+    {"tools.nightmetrics", "NIGHT METRICS...: how tracking and autofocus did on each clear night: how long the planet was held, each lock loss and how it came back, the locked error, and autofocus runs, gain and repeatability. Read-only.", "Night metrics (TOOLS, NIGHT METRICS)"},
     {"tools.options", "Options: extra settings for the tool, as shown in the hint above.", "Toolbar (top strip)"},
     {"tools.output", "Output: what the tool printed.", "Toolbar (top strip)"},
     {"tools.rigmodel", "RIG MODEL...: what telemetry.db says about this scope: tracking error by altitude and side of the meridian, error against azimuth rate, focus per degree, the focuser probe's temperature trend and GoTo misses, each with how many nights it rests on. Read-only: nothing acts on it yet.", "The rig model (TOOLS, RIG MODEL)"},

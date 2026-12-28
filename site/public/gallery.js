@@ -1,11 +1,15 @@
 /* /gallery: draws the list in the gallery bucket's manifest.json
    (tools/cloud_publish.py writes it; cloud/storage/README.md). No key or
    token here. Every value from the manifest is checked before use and set
-   as text, never as HTML. If the bucket is closed (the budget guard), the
+   as text, never as HTML. An entry of kind "video" (an MP4 animation from
+   Elminster) plays muted on a loop over its poster image; its thumbnail is
+   a still, like any other. If the bucket is closed (the budget guard), the
    page says the gallery is paused. */
 (function () {
   'use strict';
-  var FILE_RE = /^(thumb|web|full)\/[A-Za-z0-9._-]+\.(jpg|png|gif)$/;
+  var FILE_RE = /^(thumb|web|full|poster)\/[A-Za-z0-9._-]+\.(jpg|png|gif|mp4)$/;
+  var IMAGE_RE = /\.(jpg|png|gif)$/;
+  var VIDEO_RE = /^(web|full)\/[A-Za-z0-9._-]+\.mp4$/;
   var ASTROBIN_RE = /^https:\/\/(app\.|www\.)?astrobin\.com\/[A-Za-z0-9\/_?=&.-]+$/;
   var BASE_RE = /^https:\/\/storage\.googleapis\.com\/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/;
   var grid = document.getElementById('grid');
@@ -13,6 +17,7 @@
   var filters = document.getElementById('filters');
   var view = document.getElementById('view');
   var big = document.getElementById('big');
+  var clip = document.getElementById('clip');
   var cap = document.getElementById('cap');
   var links = document.getElementById('links');
   var base = '';
@@ -27,6 +32,9 @@
   function say(text) { msg.textContent = text; msg.style.display = text ? 'block' : 'none'; }
   function str(v) { return typeof v === 'string' ? v : ''; }
   function url(path) { return FILE_RE.test(str(path)) ? base + '/' + path : ''; }
+  // A picture's address only if it is a picture: an .mp4 never goes in an <img>.
+  function pic(path) { return IMAGE_RE.test(str(path)) ? url(path) : ''; }
+  function isVideo(e) { return e.kind === 'video' && VIDEO_RE.test(str(e.files && e.files.web)); }
   function el(tag, text) { var e = document.createElement(tag); if (text) e.textContent = text; return e; }
 
   function when(iso) {
@@ -40,10 +48,32 @@
     return a;
   }
 
+  function stopClip() {
+    clip.pause();
+    clip.removeAttribute('src');
+    clip.removeAttribute('poster');
+    clip.load();
+    clip.hidden = true;
+  }
+
   function open(e) {
-    var web = url(e.files && e.files.web);
+    var video = isVideo(e);
+    var web = video ? url(e.files.web) : pic(e.files && e.files.web);
     if (!web) return;
-    big.src = web;
+    if (video) {
+      big.hidden = true; big.removeAttribute('src');
+      var poster = pic(e.files.poster);
+      if (poster) clip.poster = poster; else clip.removeAttribute('poster');
+      clip.src = web;
+      clip.setAttribute('aria-label', str(e.title));
+      clip.hidden = false;
+      var p = clip.play();
+      if (p && p.catch) p.catch(function () {});
+    } else {
+      stopClip();
+      big.hidden = false;
+      big.src = web;
+    }
     big.alt = str(e.title);
     cap.textContent = '';
     cap.appendChild(el('h2', str(e.title)));
@@ -55,6 +85,8 @@
       ['Telescope', str(c.telescope)],
       ['Camera', str(c.camera)],
       ['Capture', ['RadukCapture', str(c.roi), c.bits ? c.bits + '-bit' : ''].filter(Boolean).join(', ')],
+      ['Length', video && typeof e.duration_s === 'number' && e.duration_s > 0 && e.duration_s < 3600
+        ? e.duration_s.toFixed(1) + ' s, on a loop' : ''],
       ['Processing', Array.isArray(e.processing) ? e.processing.map(str).filter(Boolean).join(', ') : ''],
       ['Location', str(e.location)]
     ];
@@ -65,7 +97,7 @@
     cap.appendChild(t);
     links.textContent = '';
     var full = url(e.files && e.files.full);
-    if (full) links.appendChild(link('Full size', full));
+    if (full) links.appendChild(link(video ? 'Download the MP4' : 'Full size', full));
     if (ASTROBIN_RE.test(str(e.astrobin))) links.appendChild(link('View on AstroBin', e.astrobin));
     if (view.showModal) view.showModal(); else view.setAttribute('open', '');
   }
@@ -74,13 +106,13 @@
     grid.textContent = '';
     var list = images.filter(function (e) { return shown === 'All' || e.target === shown; });
     list.forEach(function (e) {
-      var thumb = url(e.files && e.files.thumb);
+      var thumb = pic(e.files && e.files.thumb);
       if (!thumb) return;
       var b = el('button'); b.type = 'button'; b.className = 'tile';
       var img = el('img'); img.src = thumb; img.alt = str(e.title); img.loading = 'lazy';
       var s = el('span', str(e.title));
       s.appendChild(el('br'));
-      s.appendChild(el('small', when(e.date_ut) + (e.kind === 'animation' ? ' · animation' : '')));
+      s.appendChild(el('small', when(e.date_ut) + (e.kind === 'animation' || e.kind === 'video' ? ' · animation' : '')));
       b.appendChild(img); b.appendChild(s);
       b.addEventListener('click', function () { open(e); });
       grid.appendChild(b);
@@ -107,7 +139,9 @@
     });
   }
 
-  document.getElementById('close').addEventListener('click', function () { view.close ? view.close() : view.removeAttribute('open'); });
+  document.getElementById('close').addEventListener('click', function () { if (view.close) view.close(); else { view.removeAttribute('open'); stopClip(); } });
+  // However the viewer closes (the button, Esc, a click outside), a playing clip stops.
+  view.addEventListener('close', stopClip);
   view.addEventListener('click', function (ev) { if (ev.target === view && view.close) view.close(); });
 
   fetch('/gallery-config.json', { cache: 'no-store' })

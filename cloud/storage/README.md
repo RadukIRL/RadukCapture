@@ -7,7 +7,7 @@ software gets better at stacking we can go through older images".
 
 | Piece | What it is |
 |---|---|
-| `gs://radukcapture-gallery` | Standard class, us-west1. Anyone may read a named file; nobody may list the bucket. Holds `thumb/`, `web/`, `full/` and `manifest.json`, which `/gallery` on radukcapture.com reads. |
+| `gs://radukcapture-gallery` | Standard class, us-west1. Anyone may read a named file; nobody may list the bucket. Holds `thumb/`, `web/`, `full/`, `poster/` (an MP4's still) and `manifest.json`, which `/gallery` on radukcapture.com reads. |
 | `gs://radukcapture-ser-archive` | Archive class, us-west1, public access prevention on. `YYYY/YYYY-MM-DD/<target>/` with each SER and its sidecars, and `index/` with one CSV per upload run. |
 | `radukcapture-publisher` | The service account `tools/cloud_publish.py` acts as. Gallery: write and replace. Archive: add and read, **never delete**. You act as it through `gcloud auth login`; there is no key file. |
 | Budget "radukcapture Cloud Storage" | $10 a month on Cloud Storage only; emails at 50%, 90% and 100%. |
