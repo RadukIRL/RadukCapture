@@ -96,7 +96,7 @@
     .then(function (r) { return r.json(); })
     .then(function (c) {
       relay = String((c && c.relay) || '').replace(/\/+$/, '');
-      if (!/^https:\/\/[a-z0-9.-]+\.run\.app$/.test(relay)) return;   // not set up: stay on "No live view"
+      if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9._\/-]*)?$/i.test(relay)) return;   // not set up: stay on "No live view"
       poll();
       setInterval(poll, 20000 + Math.floor(Math.random() * 3000));
     })
