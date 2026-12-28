@@ -394,6 +394,7 @@ helps 3.5 rather than competing with it (architecture plan, section 8).
 | 1.2 | PL-5 | Seeing in arcseconds checked against the eye | items 1, 37, 55, 57, 58; 188 | P0 | — | UC | sky | — |
 | 1.3 | PL-3 | Focus kept through the night | 158 | P0 | 1.1 | EAF | bench, sky | M |
 | 1.4 | PL-8 | Gate G1: RadukCapture's stack scored against AutoStakkert | 183.3's harness, item 109 (indoors) | P1 | — | — | rig | — |
+| 1.4a | PL-8 | Turbulent SERs sent to AutoStakkert: the app stacks steady recordings itself; a recording whose logged seeing (188.1b's median `seeing_arcsec` in the run's observation record) is past a cutoff shows "Turbulent SER detected, recommend processing with AutoStakkert" and is refused by QUICK STACK. The refusal is written to that recording's `run` row, the night history lists every recording still owed to AutoStakkert, and a recording's flag clears when AutoStakkert's output for it appears. The cutoff is set from item 109's scores (Gate G1), at the seeing where RadukCapture's stack starts losing to AutoStakkert, not guessed. This narrows G1 to steady recordings: multi-point work on bad nights stays with AutoStakkert | the owner, 2026-12-27 22:21 and 22:22 ("Add it to the backlog") | P1 *(proposed)* | 1.4 | — | bench, rig | S |
 | 1.5 | PL-13 | The Red Spot's next event, always on screen *(built 2026-12-26: the next transit by 225.0, each pass's other moments by 215.0; sky check item 187)* | 215.0 | P2, season-bound | 0.2 (reuses `TargetProfile.h`) | — | bench, emu | S |
 | 1.6 | FD-6 | Every cache's age shown; offline proven | 151.1 | P0 | — | — | bench, emu | S |
 | 1.7 | NE-10 | Element sets current through OMM: the live check | 136's owed live CelesTrak fetch | P0 | — | — | rig | — |
@@ -452,6 +453,16 @@ both until the oppositions.
   --samples` on the fixed test set, with its score against AutoStakkert on
   the same recordings written to `QUALIFICATION.md`. Gate G1 is then stated
   as met or not met, and 183.4's start follows the plan's rule.
+- **PL-8, turbulent recordings (1.4a).** The cutoff in arcseconds is
+  written to `QUALIFICATION.md` beside G1's result, taken from item 109's
+  scores: the seeing past which QUICK STACK loses visibly to AutoStakkert
+  (183.3's rule). A bench test feeds recordings either side of the cutoff:
+  the steady one stacks, the turbulent one is refused with the message
+  "Turbulent SER detected, recommend processing with AutoStakkert", its
+  `run` row records the refusal, and it appears in the night history's list
+  of recordings owed to AutoStakkert. When AutoStakkert's output for that
+  recording is present, the flag clears and the list drops it. A recording
+  with no seeing figure is not refused, and says why *(proposed)*.
 - **PL-13 (1.5).** With Jupiter the target, the main view always shows the
   Red Spot's next transit the site can see, from the same calculation as the
   object panel (one source, checked by a bench test that both read it); the
