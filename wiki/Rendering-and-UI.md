@@ -52,8 +52,24 @@ The regions are `core/ViewLayout.h`, pure and gated by
 `tests/view_layout.cpp` (no overlap, everything inside, the dock held from
 full sensor to 640x480 and back). The CI scenario `view-roi.scn` turns every
 view toggle on, changes the ROI and the window size, and fails on any
-overlap or clipped readout. Clear-night item 144, indoors. The other tabs
-and windows follow the same contract next (207.1).
+overlap or clipped readout. Clear-night item 144, indoors.
+
+### The panel's tabs under the contract (phase 236.0, roadmap 207.1, not yet seen on the rig)
+
+Every control and readout on CAMERA, FOCUS, MOUNT, OUTPUT and DEW is
+classified and given one home in
+[`src/core/TabLayout.h`](https://github.com/RadukIRL/RadukCapture/blob/master/src/core/TabLayout.h)
+(the contract's table, printed again in the contract). A tab no longer
+repeats a reading the view shows: RGB ALIGN's shift is the tool row's chip,
+the focuser's temperature is the dock's TEMP lane, and the ADC figure is the
+view's ADC box when an ADC is fitted. Readings go dock first, then the open
+tab, then the strip, so while the MOUNT tab is open the strip leaves out its
+RA and DEC. SKYMAP LOCKED has its own row (it was drawn over the acquisition
+line). Each tab is measured when it opens (`[VIEW] tab NAME fits, N
+controls`): every control inside the panel, no two with something to show on
+the same pixels, no clipped text. `tests/tab_layout.cpp` holds the table and
+the check; the CI scenario `tabs.scn` opens every tab at 1280x720 and
+1920x1080. The other windows follow next.
 
 ---
 

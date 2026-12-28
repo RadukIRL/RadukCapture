@@ -20,6 +20,8 @@
 #include "core/RigConfig.h"
 #include "core/Paths.h"
 #include "core/TextConv.h"
+#include "core/TabLayout.h"     // phase 236.0
+#include "TextFitCheck.h"       // phase 236.0: the open tab's text, measured
 #include <windowsx.h>
 #include <cmath>
 #include <cstdio>
@@ -1566,7 +1568,8 @@ void ControlPanel::UpdateReadouts() {
             SetWindowTextW(m_lblFocusState, (raduk::core::FocusStateLine(
                 true, m_focuser->PositionTrusted(), m_focuser->IsMoving()) +
                 raduk::core::EafLinkSuffix(m_focLink, m_focBattery)).c_str());   // phase 222
-        SetWindowTextW(m_lblFocusTemp, raduk::core::Temp(m_focuser->GetTemperature()).c_str());   // 2026-12-15: the unit in Settings
+        if (m_lblFocusTemp)   // phase 236.0: not on the tab (the dock's TEMP lane carries it)
+            SetWindowTextW(m_lblFocusTemp, raduk::core::Temp(m_focuser->GetTemperature()).c_str());
     }
     // Mount — NexStar returns from cache (instant)
     if (m_mount) {
@@ -2417,17 +2420,18 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
         y += BH + 2;
     }
     // RGB Align — Phase 23
+    // Phase 236.0 (the panel's tabs under the view layout contract): the
+    // "ALIGN +2 px" label beside the button repeated the tool row's RGB ALIGN
+    // chip, which shows the same shift while it is on (and the button lights).
+    // It is gone, and the Manual slider takes its place on the button's row.
     {
-        int btnW = 100;
+        const int btnW = 120, lblW = 66;
         m_btnRGBAlign = MakeButton(L"RGB ALIGN", x, y, btnW, BH, ID_BTN_RGB_ALIGN);
-        m_lblRGBAlign = MakeLabel(L"ALIGN  off", x + btnW + 4, y, w - btnW - 4, SH);
-        TagControl(m_lblRGBAlign, Section::Image);
-        y += BH + 2;
-
         // Manual offset slider: range 0-40, center 20 = 0px offset
-        TagControl(MakeLabel(L"Manual:", x, y, 66, SH), Section::Image);
-        m_sliderRGBManual = MakeSlider(x+68, y, w-68, SL, 0, 40, 20, ID_SLIDER_RGB_MANUAL);
-        y += SL + 3;
+        TagControl(MakeLabel(L"Manual:", x + btnW + 6, y + (BH - SH) / 2, lblW, SH), Section::Image);
+        m_sliderRGBManual = MakeSlider(x + btnW + 6 + lblW + 2, y + (BH - SL) / 2,
+                                       w - btnW - 6 - lblW - 2, SL, 0, 40, 20, ID_SLIDER_RGB_MANUAL);
+        y += BH + 3;
     }
     // FX + Night Vision buttons — side by side
     {
@@ -2575,7 +2579,9 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
 
     // Phase 12 — Auto-Exposure row: [AE ADVISORY] label + [AUTO] toggle button
     {
-        int btnW = 52;
+        // Phase 236.0: 64, not 52. "AE AUTO" measures 44 px in the panel's
+        // font and a button's face leaves 40 of 52 for its words.
+        int btnW = 64;
         m_lblAEStatus = MakeValueLabel(m_aeStatus.c_str(), x, y, w - btnW - 2, SH, ID_LBL_AE_STATUS);
         TagControl(m_lblAEStatus, Section::Camera);
         m_btnAEAuto = MakeButton(L"AE OFF", x + w - btnW, y - 2, btnW, BH, ID_BTN_AE_AUTO);
@@ -2649,10 +2655,10 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     }
     m_lblFocusLast = MakeLabel(L"Last: nothing yet", x, y, w, SH, ID_LBL_FOCUS_LAST);
     TagControl(m_lblFocusLast, Section::EAF);
-    y += SH + 2;
-    TagControl(MakeLabel(L"TEMP:", x, y, 46, SH), Section::EAF);
-    m_lblFocusTemp = MakeValueLabel(L"--", x+48, y, 150, SH, ID_LBL_FOCUS_TEMP);   // "62.6°F" (or °C, Settings)
     y += SH + 4;
+    // Phase 236.0: the TEMP row (the focuser's temperature) is gone. The
+    // dock's TEMP lane carries FOC, and the status strip whenever the dock
+    // does not (207.0), so the tab repeated a reading the view shows.
 
     m_btnAutofocus = MakeButton(L"AUTO FOCUS", x, y, w, BH+2, ID_BTN_AUTOFOCUS);
     SetWindowLongW(m_btnAutofocus, GWL_STYLE,
@@ -2762,12 +2768,9 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
 
     // ── Tracking status label + PLANET LOCK / SKYMAP ──────────
     // Row: TRK [status]   [●SKYMAP LOCKED]   [PLANET LOCK btn]
-    const int lockIndW = w - 100 - 124 - 4;
     TagControl(MakeLabel(L"TRK", x, y, 30, SH), Section::Mount);
     m_lblMountTrack = MakeValueLabel(L"OFF", x+32, y, 66, SH, ID_LBL_MOUNT_TRACK);
     TagControl(m_lblMountTrack, Section::Mount);
-    m_lblSkyMapLock = MakeLabel(L"", x+100, y, lockIndW, SH, ID_LBL_SKYMAP_LOCK);
-    TagControl(m_lblSkyMapLock, Section::Mount);
     m_lblMountControl = MakeLabel(L"", x+100, y, w-100-124, SH, ID_LBL_MOUNT_CONTROL);
     TagControl(m_lblMountControl, Section::Mount);
     m_btnSync = CreateWindowExW(0, L"BUTTON", L"PLANET LOCK",
@@ -2777,6 +2780,12 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     SetWindowTheme(m_btnSync, L"", L"");
     y += BH + 1;
 
+    // Phase 236.0: SKYMAP LOCKED had the same pixels as the acquisition line
+    // above (both at x+100 on the TRK row), so with PLANET LOCK active and
+    // the sky map locked the two were drawn over each other. It is on this
+    // row now, beside the sky map's target, which it describes.
+    m_lblSkyMapLock = MakeLabel(L"", x, y, w - 124 - 4, SH, ID_LBL_SKYMAP_LOCK);
+    TagControl(m_lblSkyMapLock, Section::Mount);
     m_lblSkyMapTarget = MakeValueLabel(L"", x+w-124, y, 124, SH, ID_LBL_SKYMAP_TARGET);
     TagControl(m_lblSkyMapTarget, Section::Mount);
     y += SH + 2;
@@ -3178,11 +3187,73 @@ bool ControlPanel::PressByName(const std::string& name) {
     return false;
 }
 
+namespace { const char* const kTabNames[] = { "CAMERA", "FOCUS", "MOUNT", "OUTPUT", "DEW" }; }
+
 bool ControlPanel::OpenTabByName(const std::string& name) {
-    static const char* kTabNames[kTabCount] = { "CAMERA", "FOCUS", "MOUNT", "OUTPUT", "DEW" };
     for (int i = 0; i < kTabCount; ++i)
         if (_stricmp(kTabNames[i], name.c_str()) == 0) { SetTab(i); return true; }
     return false;
+}
+
+std::string ControlPanel::TabName() const {
+    return (m_tab >= 0 && m_tab < kTabCount) ? kTabNames[m_tab] : "?";
+}
+
+// Phase 236.0: every visible control on the open tab, where it is in the
+// panel's client area and whether it has something to show, with its text
+// measured in its own font (gui/TextFitCheck.h), for core/TabLayout.h to
+// judge. Scroll moves every child by the same amount, so overlaps are the
+// same at any scroll position; the width is the client's, which the scroll
+// bar narrows when it shows.
+std::vector<std::string> ControlPanel::TabFitLines() const {
+    namespace tl = raduk::core::tablayout;
+    if (!m_panelHwnd) return { "[VIEW] tab ? DOES NOT FIT, no panel" };
+    struct Ctx { HWND panel; std::vector<tl::Box>* out; };
+    std::vector<tl::Box> boxes;
+    Ctx ctx{ m_panelHwnd, &boxes };
+    EnumChildWindows(m_panelHwnd, [](HWND h, LPARAM lp) -> BOOL {
+        auto* c = reinterpret_cast<Ctx*>(lp);
+        if (GetParent(h) != c->panel || !IsWindowVisible(h)) return TRUE;
+        RECT r{};
+        GetWindowRect(h, &r);
+        MapWindowPoints(nullptr, c->panel, reinterpret_cast<POINT*>(&r), 2);
+        wchar_t cls[32] = {};
+        GetClassNameW(h, cls, 32);
+        tl::Box b;
+        b.id = GetDlgCtrlID(h);
+        b.l = r.left; b.t = r.top; b.r = r.right; b.b = r.bottom;
+        const std::wstring text = raduk::gui::textfit::TextOf(h);
+        b.text = raduk::gui::textfit::Utf8(text);
+        const LONG st = (LONG)GetWindowLongPtrW(h, GWL_STYLE);
+        if (_wcsicmp(cls, L"Static") == 0) {
+            // A label with no words shows nothing; an owner-drawn block
+            // (the USB, dew and storage pictures, a section header) does.
+            b.kind = "static";
+            b.shows = !text.empty() || (st & SS_TYPEMASK) == SS_OWNERDRAW;
+        } else if (_wcsicmp(cls, L"Button") == 0) {
+            b.kind = "button";
+        } else if (_wcsicmp(cls, L"Edit") == 0) {
+            b.kind = "edit";
+        } else if (_wcsicmp(cls, L"ComboBox") == 0) {
+            b.kind = "combo";
+        } else if (_wcsicmp(cls, TRACKBAR_CLASSW) == 0) {
+            b.kind = "slider";
+        } else {
+            b.kind = raduk::gui::textfit::Utf8(cls);
+        }
+        c->out->push_back(b);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+    // The text: TextFit.h's verdict on each measured control, by its id.
+    for (const auto& it : raduk::gui::textfit::MeasureChildren(m_panelHwnd, "panel")) {
+        const auto v = raduk::core::textfit::Judge(it);
+        if (!v.clipped) continue;
+        for (auto& b : boxes)
+            if (b.id == it.id && b.text == it.text) { b.clipW = v.overW; b.clipH = v.overH; break; }
+    }
+    RECT cr{};
+    GetClientRect(m_panelHwnd, &cr);
+    return tl::Lines(TabName(), tl::Check(boxes, (int)cr.right));
 }
 
 // ── 2026-12-23: the USB block, drawn ─────────────────────────────

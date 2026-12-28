@@ -14,6 +14,7 @@ inline constexpr Row kRows[] = {
     {"176", "GoTo that is still right two hours later (pointing over time)", "Failed on the sky", true},
     {"175", "PLANET LOCK through the meridian (feed-forward sky rates)", "Failed on the sky", true},
     {"77", "AutoStakkert handoff", "Rig-tested", false},
+    {"236", "The panel's tabs and the other windows under the view layout contract (roadmap 207.1, backlog 1.12, OS-4)", "Emulator-tested", true},
     {"235", "Night metrics: tracking and autofocus on each clear night (backlog 1.20)", "Emulator-tested", true},
     {"234", "Auto-exposure aims for the frame rate (backlog AE, the owner's words 2026-12-27)", "Emulator-tested", true},
     {"233", "Autofocus by confidence (backlog 1.1 and 1.3, PL-3)", "Emulator-tested", true},

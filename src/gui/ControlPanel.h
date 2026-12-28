@@ -69,6 +69,19 @@ public:
     // Phase 125: a scenario presses panel buttons by name, and opens tabs.
     bool PressByName(const std::string& name);
     bool OpenTabByName(const std::string& name);
+    // Phase 236.0 (roadmap 207.1): the open tab under the view layout
+    // contract. Its name, and core/TabLayout.h's verdict on it as log lines:
+    // "[VIEW] tab FOCUS fits, 27 controls", or DOES NOT FIT and a line for
+    // each control outside the panel, overlapping another or clipped.
+    std::string TabName() const;
+    std::vector<std::string> TabFitLines() const;
+    // The MOUNT tab is open and shows RA, Dec and the tracking rate, so the
+    // status strip leaves them out (dock first, then the open tab, then the
+    // strip: the 207.0 rule, carried to the tabs).
+    bool ShowsMountReadout() const {
+        return m_panelHwnd && IsWindowVisible(m_panelHwnd) && m_tab == 2 &&
+               m_lblMountRA && m_mount && m_mount->IsConnected();
+    }
     // Phase 129: type into one of the six camera boxes and press Enter,
     // or Escape when `escape`, exactly as the keyboard does. Returns what
     // the box shows afterwards, or false when that box is not on screen.

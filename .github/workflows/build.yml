@@ -290,6 +290,24 @@ jobs:
           }
           exit $rc
 
+      # Phase 236.0 (backlog 1.12): every panel tab opens at 1280x720 and
+      # 1920x1080 and logs "[VIEW] tab NAME fits": every control inside the
+      # panel, none on another's pixels, no clipped text; the strip leaves RA
+      # and DEC to the open MOUNT tab. A gate: it checks log lines.
+      - name: Tabs layout scenario
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 tabs
+          $rc = $LASTEXITCODE
+          $box = Get-ChildItem test_runs -Directory -Filter "tabs*" -ErrorAction SilentlyContinue |
+                 Sort-Object CreationTime | Select-Object -Last 1
+          if ($box) {
+            Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+            Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+              Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[VIEW\]|\[SCENARIO\]' | ForEach-Object { $_.Line } }
+          }
+          exit $rc
+
       # Phase 188.1b: seeing in arcseconds in the running emulator. A gate,
       # like the mutual event: it checks log lines (a figure, then a run's
       # median at the stop), not pictures.

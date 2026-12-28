@@ -61,7 +61,18 @@ int main() {
         bool fps = false, eaf = false, temps = false;
         for (const auto& x : g) { fps |= x.id == Id::Fps; eaf |= x.id == Id::Focuser; temps |= x.id == Id::Temps; }
         CHECK(!fps && !eaf && !temps);
-        for (const auto& x : g) if (x.id == Id::Drops) CHECK(x.tone == Tone::Amber && x.prio == 3);        // As JSON for the live page, in the app's Theme colours.
+        for (const auto& x : g) if (x.id == Id::Drops) CHECK(x.tone == Tone::Amber && x.prio == 3);
+        // Phase 236.0: the open MOUNT tab is RA and Dec's home; the strip
+        // carries them again when it closes.
+        {
+            Inputs m = in; m.panelMount = true;
+            bool mount = false;
+            for (const auto& x : Build(m)) mount |= x.id == Id::Mount;
+            CHECK(!mount);
+            m.panelMount = false;
+            for (const auto& x : Build(m)) mount |= x.id == Id::Mount;
+            CHECK(mount);
+        }        // As JSON for the live page, in the app's Theme colours.
         const uint32_t rgb[6] = { 0xE2E2DF, 0x8FA7C4, 0x8E9096, 0x7DB38E, 0xD9A441, 0xE5484D };
         const std::string j = ToJson(f, rgb);
         CHECK(j.rfind("[[\"LIVE\",\"7DB38E\",1,false,1],[\"SHARING 3 viewers\",\"7DB38E\",2,false,3],", 0) == 0);

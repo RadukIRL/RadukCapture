@@ -143,6 +143,7 @@ $Tests = @(
     @{ Name = "af_run"; Sources = @() }   # phase 174.6
     @{ Name = "focus_hud"; Sources = @() }   # phase 174.7
     @{ Name = "view_layout"; Sources = @() }   # phase 207.0
+    @{ Name = "tab_layout";  Sources = @() }   # phase 236.0: the panel's tabs under the contract
     @{ Name = "telemetry_deck"; Sources = @() }   # phase 212.0
     @{ Name = "telemetry"; Sources = @() }
     @{ Name = "pixel_samples"; Sources = @() }   # phase 196.2

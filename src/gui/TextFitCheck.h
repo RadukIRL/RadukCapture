@@ -121,6 +121,14 @@ inline BOOL CALLBACK OneTop(HWND h, LPARAM lp) {
     return TRUE;
 }
 
+// Phase 236.0: the measured controls of one window (the panel's open tab).
+inline std::vector<raduk::core::textfit::Item> MeasureChildren(HWND parent, const std::string& name) {
+    std::vector<raduk::core::textfit::Item> items;
+    Ctx c{name, &items};
+    if (parent) EnumChildWindows(parent, OneChild, reinterpret_cast<LPARAM>(&c));
+    return items;
+}
+
 // Every measured control in every visible window of this process.
 inline std::vector<raduk::core::textfit::Item> MeasureAll() {
     std::vector<raduk::core::textfit::Item> items;

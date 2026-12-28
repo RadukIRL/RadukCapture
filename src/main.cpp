@@ -14603,8 +14603,14 @@ static int RunApp(bool useEmulator) {
             break;
         case AK::Tab:
             Log("[SCENARIO] tab %s\n", a.arg.c_str());
-            if (!controls.OpenTabByName(a.arg))
+            if (!controls.OpenTabByName(a.arg)) {
                 g_scenario->ActionFailed("no tab called '" + a.arg + "'");
+                break;
+            }
+            // Phase 236.0: the tab just opened, under the view layout
+            // contract (core/TabLayout.h): "[VIEW] tab FOCUS fits, N
+            // controls", or DOES NOT FIT with a line for each problem.
+            for (const auto& l : controls.TabFitLines()) Log("%s\n", l.c_str());
             break;
         case AK::Shot: {
             const std::string dir = g_scenarioDir + "\\shots";
@@ -15248,6 +15254,7 @@ static int RunApp(bool useEmulator) {
                 // focuser and the temperatures that those carry here.
                 auto stripIn = statusBar.Inputs();
                 stripIn.dockFps = false; stripIn.panelFocus = false; stripIn.panelTemps = false;
+                stripIn.panelMount = false;   // 236.0: nor the MOUNT tab
                 const uint32_t toneRgb[6] = { Theme::TEXT, Theme::ACCENT, Theme::TEXT_DIM,
                                               Theme::GREEN, Theme::AMBER, Theme::RED };
                 livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
@@ -16679,6 +16686,18 @@ static int RunApp(bool useEmulator) {
             preview.PanelCarries(carryFocus, carryTemps);
             statusBar.SetPanelCarries(carryFocus, carryTemps);
             statusBar.SetDockCarriesFps(preview.DockCarriesFps());   // 207.0b
+            // Phase 236.0: the MOUNT tab, while it is open, is RA and Dec's
+            // home; the strip carries them again when another tab is.
+            {
+                const bool tabMount = controls.ShowsMountReadout();
+                statusBar.SetPanelMount(tabMount);
+                static int lastTabMount = -1;
+                if ((int)tabMount != lastTabMount) {
+                    lastTabMount = (int)tabMount;
+                    Log(tabMount ? "[VIEW] strip leaves RA and DEC to the MOUNT tab\n"
+                                 : "[VIEW] strip carries RA and DEC\n");
+                }
+            }
             // The layout in the log when it changes (and the tour's evidence).
             static std::string lastMode;
             const std::string mode = std::string(preview.LayoutModeName()) + " " +
@@ -18000,9 +18019,12 @@ static int RunApp(bool useEmulator) {
                         // reads as something to go and adjust, and the
                         // owner asked for all of it to stay dark until
                         // an ADC is in the train.
+                        // Phase 236.0: one home for the figure. While
+                        // the view's ADC box shows it, the FOCUS tab's
+                        // line leaves it out.
                         controls.SetADCStatus(
                             raduk::core::RigConfig::Get().adcFitted
-                                ? adcBuf : L"ADC: not fitted");
+                                ? (preview.ADCVisible() ? L"" : adcBuf) : L"ADC: not fitted");
                         // Log the band with the figure. The same
                         // number means different things through
                         // different filters, and nothing else on

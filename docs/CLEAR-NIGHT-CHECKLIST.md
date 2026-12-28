@@ -3330,3 +3330,17 @@ the bench already showed, so the night only has to confirm it. The plan is
     holds `night_metrics.md` with a row for each of those nights. After
     the next clear night, open it again. Pass: that night appears at the
     top without restarting the app's history.
+
+202. **The panel's tabs, each reading once, indoors** (phase 236.0,
+    backlog 1.12, added 2026-12-28; on the bench by `tab_layout` and in the
+    emulator by `tabs.scn`). No sky needed. On StarMachine, open each tab at
+    your usual window size. Pass: nothing on any tab sits on top of
+    something else, and no label or button is cut off. FOCUS has no TEMP
+    row, and the focuser's temperature is on the TEMP lane of the view's
+    focus and temperature panel. CAMERA's Manual slider is on RGB ALIGN's
+    row, and with RGB ALIGN on the shift is on the view's tool row only.
+    Open MOUNT with the mount connected. Pass: the status bar's `RA .. DEC
+    ..` goes while MOUNT is open and comes back when CAMERA is opened.
+    Lock a target from the sky map and press PLANET LOCK. Pass: SKYMAP
+    LOCKED reads on its own row, beside the target's name, and the line
+    above it is not drawn over.
