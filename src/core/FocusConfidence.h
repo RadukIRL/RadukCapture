@@ -64,7 +64,7 @@ inline const char* LevelName(Level l) {
 struct BurstChange {
     rf::NudgeRead read = rf::NudgeRead::Lost;
     double deltaRel = 0.0;   // (after - before) / before
-    double noiseRel = 0.0;   // the allowance, as a share of before
+    double noiseRel = 0.0;   // the allowance, as a share of the larger score (the 8% floor's base)
     std::string why;
     // Better or worse by more than the noise. Same is never a change,
     // however the two figures differ.
@@ -77,7 +77,7 @@ inline BurstChange CompareBursts(const rf::PointScore& before, double beforePeak
     c.read = rf::JudgeNudge(before, beforePeak, after, afterPeak, &c.why);
     if (before.ok && before.score > 0) {
         c.deltaRel = (after.score - before.score) / before.score;
-        if (after.ok) c.noiseRel = rf::PairTolerance(before, after) / before.score;
+        if (after.ok) c.noiseRel = rf::PairTolerance(before, after) / (std::max)(before.score, after.score);
     }
     return c;
 }
