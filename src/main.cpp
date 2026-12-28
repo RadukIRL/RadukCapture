@@ -7826,6 +7826,8 @@ static int RunApp(bool useEmulator) {
         };
         core.afCtl.SetHooks(hk);
     }
+    // Backlog 1.3 (2026-12-28): the focuser never moves during a recording.
+    autofocus.SetRecordingProbe([&capturer]() { return capturer.IsRecording(); });
     autofocus.SetOnComplete([&](raduk::core::AFResult result) {
         // Phase 155.4: every autofocus result, on the sweep's own thread.
         {

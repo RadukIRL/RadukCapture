@@ -306,9 +306,27 @@ static void TestNudge() {
         q.score = 0.0197; CHECK(w.Next(q, 199) == NudgeWalk::Step::Recovered, "the start's picture: recovered");
     }
     {
+        // 2026-12-28 (backlog 1.3): one fall is taken as the walk's level; a
+        // second fall below that is the sky.
         NudgeWalk w; w.base = start; w.basePeak = 200; w.from = worse;
         PointScore q = worse; q.score = 0.0140;
-        CHECK(w.Next(q, 190, &why) == NudgeWalk::Step::Fell, "worse than the walk began before climbing: fell (%s)", why.c_str());
+        CHECK(w.Next(q, 190) == NudgeWalk::Step::Continue, "one point below where the walk began: taken as its level, continue");
+        q.score = 0.0112;
+        CHECK(w.Next(q, 190, &why) == NudgeWalk::Step::Fell, "a second fall below that: fell (%s)", why.c_str());
+    }
+    {
+        // PR 523's CI (focus_approach_routine, 300 steps of slack): the worse
+        // probe read 0.01875, the first walk point 0.01394, and the walk
+        // stopped as "fell", leaving the mirror a zone out. Now it keeps
+        // crossing and climbs back to the start's picture.
+        PointScore st; st.ok = true; st.score = 0.0215; st.spread = 0.0005; st.used = 5;
+        PointScore wo = st; wo.score = 0.01875;
+        NudgeWalk w; w.base = st; w.basePeak = 200; w.from = wo;
+        PointScore q = wo;
+        q.score = 0.01394; CHECK(w.Next(q, 197) == NudgeWalk::Step::Continue, "PR 523's numbers: the first low point does not stop the walk");
+        q.score = 0.0141;  CHECK(w.Next(q, 197) == NudgeWalk::Step::Continue, "still in the slack at that level: continue");
+        q.score = 0.0175;  CHECK(w.Next(q, 198) == NudgeWalk::Step::Continue, "out of the slack, climbing: continue");
+        q.score = 0.0212;  CHECK(w.Next(q, 199) == NudgeWalk::Step::Recovered, "the start's picture: recovered");
     }
     {
         PointScore low = start; low.score = 0.0140;

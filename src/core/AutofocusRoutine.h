@@ -454,12 +454,30 @@ public:
     };
     const ApproachRec& LastApproach() const { return m_approachRec; }
 
+    // Backlog 1.3 (2026-12-28): the focuser never moves during a recording.
+    // The owner, 2026-12-27 03:36: "Focus never goes in the middle of a
+    // recording. It happens in between recordings. It's working well right
+    // now." That was how RUNS used it; this makes it a rule for every way
+    // in (the button's second press, autorun, the keeper, a remote command).
+    // The probe reads the capture manager's recording flag; with none set
+    // (the tests' default) nothing is held.
+    void SetRecordingProbe(std::function<bool()> p) { m_recordingProbe = std::move(p); }
+    bool RecordingNow() const { return m_recordingProbe && m_recordingProbe(); }
+    static constexpr const char* kRecordingRefusal =
+        "a recording is running: focus never moves during a recording, so autofocus waits for it to end";
+
     bool Start(int currentPosition, bool fineOnly = false) {
         if (m_state.load() == AFState::Scanning ||
             m_state.load() == AFState::Moving)
             return false;
         if (!m_focuser || !m_focuser->IsOpen())
             return false;
+        if (RecordingNow()) {
+            SetStatus((std::string("Autofocus not started: ") + kRecordingRefusal).c_str());
+            Emit("[AF] Not started: %s\n", kRecordingRefusal);
+            m_keepNext = false;
+            return false;
+        }
         // Phase 157.0e: no sweep from a number in doubt (AutofocusController
         // says why; this is the backstop for any other caller).
         if (!m_focuser->PositionTrusted()) {
@@ -3336,6 +3354,14 @@ private:
     bool GoOneSided(int pos) { return Go(pos, true); }
     bool Go(int pos, bool oneSided) {
         if (m_abortFlag.load()) return false;
+        // Backlog 1.3: a recording that began while focus ran stops it where
+        // it is; nothing more moves until the recording ends.
+        if (RecordingNow()) {
+            m_moveError = "a recording started while autofocus ran: focus never moves during a recording, so autofocus "
+                          "stopped where it was; check focus when the recording ends";
+            Emit("[AF] %s\n", m_moveError.c_str());
+            return false;
+        }
         // The sweep's own bound: the focuser's range, and the travel guard
         // measured from where the sweep started (set in Start). Inside
         // it, a hop is not held to the guard a second time, so a move
@@ -3560,6 +3586,7 @@ private:
     RefineBaseline   m_refineBaselineNext;      // 198.6: read once by the next REFINE
     refine::NudgeConditions m_nudgeCondNext;    // 2026-12-27: read once by the next nudge
     bool             m_verdictOnly = false;     // 2026-12-27: the nudge's verdict, for Finish
+    std::function<bool()> m_recordingProbe;    // backlog 1.3: true while a recording runs
     std::string      m_resultConfidence;         // backlog 1.1: the graded confidence (nudge or sweep), for Finish
     std::atomic<int> m_learnedSlack{-1};        // 2026-12-27: the slack a nudge's walk measured (steps), this session
     bool             m_runRefine = false;       // this run is one

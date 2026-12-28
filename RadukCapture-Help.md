@@ -2730,6 +2730,13 @@ camera. They answer three questions before anything moves:
   it says *not confirmed*, moves nothing, and, when the focus readout says
   SOFT or OUT, suggests Shift+click (focus from far). Not yet sky tested
   (clear-night item 196).
+- **Never during a recording.** (2026-12-28, backlog 1.3.) Focus does
+  not move while a recording runs, whatever starts it: AUTO FOCUS (even a
+  second press), autorun or RUNS' keeper. If a recording begins while
+  focus is moving, focus stops where it is and says so; check it when the
+  recording ends. RUNS' keeper between runs calls the picture softer, or a
+  move worse, only when the change beats the seeing's noise. Not yet sky
+  tested (clear-night item 200).
 - **How sure is it?** Every verdict ends with *Confidence: high, medium,
   low or none* and what it rests on. High: the picture got worse one way
   beyond the seeing's noise and came back (or got better one way and worse
