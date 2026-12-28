@@ -164,6 +164,8 @@ $Tests = @(
     @{ Name = "grs_data"; Sources = @() }   # phase 225.0: the Red Spot from JUPOS's measurements, one timeline
     @{ Name = "grs_measure"; Sources = @() }   # phase 215.1: the Red Spot measured from the owner's own stacks
     @{ Name = "rig_model_view"; Sources = @() }   # phase 205.0: TOOLS > RIG MODEL
+    @{ Name = "night_metrics"; Sources = @() }   # phase 235.0: the night metrics from telemetry.db (backlog 1.20)
+    @{ Name = "night_metrics_view"; Sources = @() }   # phase 235.0: TOOLS > NIGHT METRICS
     @{ Name = "database_vault"; Sources = @() }   # phase 206.0: database sizes and checked backups
     @{ Name = "database_vault_sqlite"; Sources = @() }   # phase 206.0: a real backup while the database is written
     @{ Name = "usb_telemetry"; Sources = @() }   # phase 197.0

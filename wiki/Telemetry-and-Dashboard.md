@@ -317,6 +317,22 @@ Emulator sessions never count. Every REPORT carries the same model as
 (205.1) and refocusing ahead of the drift (205.2) are planned in
 `docs/Phase205-Plan-Rig-Model.md`. Clear-night item 140, indoors.
 
+## Night metrics (phase 235.0, backlog 1.20)
+
+TOOLS > **NIGHT METRICS...** reads `telemetry.db` read-only and shows each
+clear night, newest first: how long PLANET LOCK held the planet (the ROI
+follower runs inside the lock, so this is the ROI's hold too), each lock
+loss and how it came back (back by itself, locked again later, or not
+recovered, each with its time), the locked error's median and 90th
+percentile, and autofocus: runs, successes, the sharpness gain, and
+repeatability (close pairs of searches within 30 minutes and 1 C, and the
+spread on the night's most focused planet). Nothing new is recorded: it
+reads `lock_event`, `track_sample`, `focus_sweep` and `run`, which the app
+already writes. Emulator sessions never count. Every REPORT carries all
+nights as `night_metrics.md`, one row a night. The counting is described
+in `src/core/NightMetrics.h`. It is a window of its own, not a Telemetry
+deck panel, so the live page is unchanged. Clear-night item 201, indoors.
+
 ## The Telemetry deck (phase 212.0, not yet tried on the rig)
 
 One window for what were four on the spare screen (Histogram, Sharpness,
