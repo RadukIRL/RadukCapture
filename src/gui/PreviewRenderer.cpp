@@ -1572,7 +1572,9 @@ void PreviewRenderer::DrawTelemetryPanel(float right, float bottom, float w, flo
     LaneSlot lanes[3] = {
         { &p.focus, 0, 56.0f, sideKeys ? 36.0f : 56.0f, p.focus.Valid() },
         { &p.temp,  1, 64.0f, sideKeys ? 50.0f : 30.0f, p.temp.Valid()  },
-        { &p.air,   2, 40.0f, sideKeys ? 34.0f : 40.0f, p.air.Valid()   },
+        // 2026-12-27: wind and pressure join RH and cloud; beside the plot
+        // the keys go two to a row, so four need a third row.
+        { &p.air,   2, (sideKeys && p.air.series.size() > 2) ? 50.0f : 40.0f, sideKeys ? 34.0f : 40.0f, p.air.Valid() },
     };
     size_t nLines = (m_panelW.lines.size() == p.lines.size()) ? p.lines.size() : 0;
     // 207.0: the text lines flow along a row when they fit side by side, as
