@@ -6,7 +6,7 @@ Line numbers are left out on purpose, so an edit elsewhere in a file does not ma
 
 A tag is removed when its clear-night item has been run and the value confirmed or replaced, with the night noted in the checklist.
 
-103 constants across 72 checklist items.
+104 constants across 73 checklist items.
 
 ## Item 1: SHARP_CEIL = 1000
 
@@ -470,3 +470,9 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `inline WindowPick WindowForDisc(double discPx, double plateArcsecPx) {` |  | `src/core/DiscWindow.h` | 20 arcsec each side holds Mars in 480x360 through a night's jolts and seeing |
+
+## Item 196: AUTO FOCUS says "good" only when it has seen focus
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `inline Grade GradeNudge(const std::string& decision, const NudgeEvidence& e) {` |  | `src/core/FocusConfidence.h` | near focus on a real planet a probe one or two zones out measures worse beyond the seeing's noise, so a true "good" is reachable |

@@ -2718,9 +2718,23 @@ camera. They answer three questions before anything moves:
   the planet's altitude. Every time it gives is an estimate.
 - **Is it already good?** It moves one focus zone (66 steps) one way,
   sent directly with no take-up trip, and keeps it only if the picture
-  measures better. If it is the same, it tries a zone the other way. If
-  neither is better: *focus is good*, nothing to change. That is an
-  expected answer.
+  measures better. If it is the same, it tries a zone the other way. It
+  says *focus is good* only when it has seen focus: a probe measured worse
+  than your picture and your picture came back. That is an expected
+  answer. (2026-12-27, backlog 1.1.) If a zone either side measured the
+  same as the start, that shows nothing: far from focus a zone changes too
+  little to see, and a zone into the knob's slack does not move the
+  mirror. So it tries once more at two zones, and if that is the same too
+  it says *not confirmed*, moves nothing, and, when the focus readout says
+  SOFT or OUT, suggests Shift+click (focus from far). Not yet sky tested
+  (clear-night item 196).
+- **How sure is it?** Every verdict ends with *Confidence: high, medium,
+  low or none* and what it rests on. High: the picture got worse one way
+  beyond the seeing's noise and came back (or got better one way and worse
+  the other). Medium: one probe measured better. Low: nothing showed where
+  focus is. None: nothing was judged (unsteady air, the light changed). A
+  change smaller than the seeing's noise is never called better. The same
+  word goes to telemetry with the verdict.
 - **What may mislead you?** Each verdict ends with anything that can make
   focus look better or worse than it is: the preview's live stack, planet
   lock off, the planet near the edge, the focus readout's reference, the
@@ -5122,7 +5136,7 @@ are drawn rather than made of controls.
 - `panel.focus_stop` **STOP**: stops the focuser. More: FOCUSER
 - `panel.focus_target` **MOVE TO**: a focuser position to go to. Press GO TO to send it. More: FOCUSER
 - `panel.focus_goto` **GO TO**: moves the focuser to the position typed beside it. More: FOCUSER
-- `panel.autofocus` **AUTO FOCUS**: the built-in autofocus. In REFINE mode (the default) a press fine-tunes focus at your own exposure and gain (one zone each side, at most a zone's correction). In sweep mode, on a planet, the Moon or a star it sets the target's standard exposure first; otherwise it turns AE to AUTO and waits for it to settle. Then it focuses. Press again to stop. Shift+click: focus from far out, for a planet the focuser is a long way from (it walks on the disc's size, then refines). More: Autofocus Routine
+- `panel.autofocus` **AUTO FOCUS**: the built-in autofocus. In REFINE mode (the default) a press fine-tunes focus at your own exposure and gain (one zone each side, two if both read the same; it says focus is good only when it has seen focus, with a confidence). In sweep mode, on a planet, the Moon or a star it sets the target's standard exposure first; otherwise it turns AE to AUTO and waits for it to settle. Then it focuses. Press again to stop. Shift+click: focus from far out, for a planet the focuser is a long way from (it walks on the disc's size, then refines). More: Autofocus Routine
 - `panel.mount_ctrl` **MOUNT CTRL**: opens the floating MOUNT CONTROL window. More: TELESCOPE
 - `panel.cables` **CABLES OK**: press after dressing the cables; the cord-wrap count starts again from here. More: Cord wrap
 - `panel.rig_setup` **SETUP**: the rig setup view: where you stand, the keep-out sector, the wrap limit and the filter. More: TELESCOPE

@@ -53,6 +53,7 @@
 #include "FocusCalibration.h"   // phase 161.3
 #include "FocusTrim.h"          // 2026-12-06: RUNS trims, never sweeps
 #include "FocusRefine.h"        // phase 198: REFINE, the keeper, the sweep guards
+#include "FocusConfidence.h"    // backlog 1.1/1.3: what a focus decision saw, graded
 #include "FocusFineFit.h"       // 2026-12-13: batches, the asymmetric fit, the three-part error
 #include "FocusApproach.h"       // phase 198.5: focus from far, on HFD, then REFINE
 
@@ -272,6 +273,9 @@ struct AFResult {
     // unsteady, or the light changed while it looked): a verdict, not a
     // failure. success is false, the focuser is where the owner left it.
     bool  verdictOnly   = false;
+    // Backlog 1.1 (2026-12-27): how sure the nudge's verdict is (none,
+    // low, medium, high; FocusConfidence.h). Empty: not graded (the sweep).
+    std::string confidence;
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -2545,21 +2549,40 @@ private:
         rf::NudgeConditions cond;
         { std::lock_guard<std::mutex> lk(m_baseMx); cond = m_nudgeCondNext; m_nudgeCondNext = rf::NudgeConditions{}; }
         rf::NudgeAssess assess;
+        // Backlog 1.1: what the probes saw, for the verdict's confidence.
+        confidence::NudgeEvidence ev;
+        ev.readout = cond.readout;
         int at = S;   // the count
         int mirror = 0;   // the mirror's estimated move from S, for the keeper's ledger
         // decision: good, improved, unsteady, refused, undone, failed.
-        auto finish = [&](bool ok, const std::string& decision, const std::string& why, float fin, float st) {
+        auto finish = [&](bool ok, const std::string& decision0, const std::string& why0, float fin, float st) {
             int pos = at;
             m_focuser->TryGetPosition(pos);
+            // Backlog 1.1: grade what the probes saw. A "good" that no worse
+            // probe stands behind is the noise-floor good of the first
+            // scope test: it is recorded as "unconfirmed", not good.
+            const confidence::Grade g = confidence::GradeNudge(decision0, ev);
+            const std::string decision = g.decision;
+            std::string why = why0;
+            if (decision == "unconfirmed") {
+                // A verdict, nothing moved. The keeper's look already decided
+                // there was something to correct; its run goes on as before.
+                ok = mode == NudgeMode::Keeper;
+                if (decision0 == "good") why = "not confirmed: " + why0;
+                why += " " + confidence::UnconfirmedAdvice(ev);
+            }
+            why += confidence::ConfidenceSentence(g);
+            m_nudgeConfidence = confidence::LevelName(g.level);
             rec.end = pos;
             rec.decision = decision;
-            rec.why = why + rf::NudgeMisleadText(rf::NudgeMisleading(cond)) + rf::NudgeInputs(assess, cond, rec.baseScore, rec.slackSteps);
+            rec.why = why + rf::NudgeMisleadText(rf::NudgeMisleading(cond)) + rf::NudgeInputs(assess, cond, rec.baseScore, rec.slackSteps) +
+                      confidence::ConfidenceToken(g);
             m_refineRec = rec;
             EmitText("[NUDGE] " + decision + ": " + rec.why + "\n");
             rec.mirrorMoved = mirror;
             if (rec.slackSteps >= zs) m_learnedSlack.store(rec.slackSteps);
             m_refineRec = rec;
-            const bool verdict = !ok && (decision == "unsteady" || decision == "refused") && pos == S;
+            const bool verdict = !ok && (decision == "unsteady" || decision == "refused" || decision == "unconfirmed") && pos == S;
             std::string lead = mode == NudgeMode::Keeper ? "keeper: nudge " : "fine-tune: ";
             if (mode == NudgeMode::AfterApproach) {
                 lead = "nudge: ";
@@ -2652,6 +2675,10 @@ private:
             std::string why;
             r = rf::JudgeNudge(base, basePeak, p, pk, &why);
             keep(dir, p, pk, r != rf::NudgeRead::Lost, why);
+            if (r == rf::NudgeRead::Worse) ev.sawWorse = true;
+            else if (r == rf::NudgeRead::Better) ev.sawBetter = true;
+            else if (r == rf::NudgeRead::Same) ++ev.probesSame;
+            ev.widestZones = (std::max)(ev.widestZones, (int)std::lround(std::abs(at - S) / (double)zs));
             Emit("[NUDGE] point pos=%d offset=%+d %s score=%.5f spread=%.5f peak=%.0f frames=%d: %s (%s)\n",
                  at, at - S, dir > 0 ? "outward" : "inward", p.score, p.spread, pk, p.used, rf::NudgeReadName(r), why.c_str());
             return true;
@@ -2693,7 +2720,7 @@ private:
                 keep(dir, p, pk, stp != rf::NudgeWalk::Step::Lost, pw);
                 Emit("[NUDGE] walk pos=%d offset=%+d score=%.5f peak=%.0f: %s\n", at, at - S, p.score, pk, pw.c_str());
                 if (m_abortFlag.load()) return Walk::Failed;
-                if (stp == rf::NudgeWalk::Step::Recovered) return Walk::Recovered;
+                if (stp == rf::NudgeWalk::Step::Recovered) { ev.startBack = true; return Walk::Recovered; }
                 if (stp != rf::NudgeWalk::Step::Continue) { why = pw; break; }
             }
             // Reverse the walk by count: exact, since it began against the
@@ -2757,71 +2784,100 @@ private:
             finish(false, "undone", "a zone either side measured worse and " + why2 + "; left one zone from the start's picture", 0.0f, s0);
         };
 
-        rf::NudgeRead r1 = rf::NudgeRead::Lost;
-        rf::PointScore p1; double pk1 = 0.0;
-        if (!probe(S + d * zs, d, "one zone out", r1, p1, pk1)) { moveFailed(); return; }
-        m_state.store(AFState::Moving);
+        // One attempt with probes k zones from the start. Returns false only
+        // when both sides measured the same as the start (no evidence either
+        // way); everything else has finished.
+        // Backlog 1.1 (2026-12-27): "the same either side" is not "focus is
+        // good". The first scope test of PR 506 said good at a noise-floor
+        // score with the readout at SOFT: a zone (66 steps) changes too
+        // little that far from focus, and a probe into the knob's slack
+        // does not move the mirror. So the button and focus from far try
+        // once more at two zones (retry once), and if that is the same too
+        // the verdict is "unconfirmed", nothing moved, with what to do.
+        auto attempt = [&](int k) -> bool {
+            const int off = k * zs;
+            const char* zw = k == 1 ? "one zone" : "two zones";
+            rf::NudgeRead r1 = rf::NudgeRead::Lost;
+            rf::PointScore p1; double pk1 = 0.0;
+            if (!probe(S + d * off, d, k == 1 ? "one zone out" : "two zones out", r1, p1, pk1)) { moveFailed(); return true; }
+            m_state.store(AFState::Moving);
 
-        if (r1 == rf::NudgeRead::Lost) {
-            if (!go(S)) { moveFailed(); return; }
-            finish(false, "refused", "the light or the framing changed at the first probe, so nothing was judged; back by count "
-                   "(the mirror is within a zone of where it was)", 0.0f, s0);
-            return;
-        }
-        if (r1 == rf::NudgeRead::Better) {
-            mirror = d * zs;
-            char b[200];
-            std::snprintf(b, sizeof b, "moved %+d steps (one zone): it measured better (%.5f against %.5f); press again for another zone",
-                          d * zs, p1.score, base.score);
-            finish(true, "improved", b, (float)p1.score, s0);
-            return;
-        }
-        if (r1 == rf::NudgeRead::Same) {
-            // 2. The other side. (A zone the first way may have gone into the
-            // knob's slack and not moved the mirror; this then moves it.)
-            rf::NudgeRead r2 = rf::NudgeRead::Lost;
-            rf::PointScore p2; double pk2 = 0.0;
-            if (!probe(S - d * zs, -d, "one zone the other way", r2, p2, pk2)) { moveFailed(); return; }
-            if (r2 == rf::NudgeRead::Better) {
-                mirror = -d * zs;
-                char b[200];
-                std::snprintf(b, sizeof b, "moved %+d steps (one zone): it measured better (%.5f against %.5f); press again for another zone",
-                              -d * zs, p2.score, base.score);
-                finish(true, "improved", b, (float)p2.score, s0);
-                return;
+            if (r1 == rf::NudgeRead::Lost) {
+                if (!go(S)) { moveFailed(); return true; }
+                finish(false, "refused", "the light or the framing changed at the first probe, so nothing was judged; back by count "
+                       "(the mirror is within a zone of where it was)", 0.0f, s0);
+                return true;
             }
-            if (r2 == rf::NudgeRead::Worse) {
-                std::string why; int travelled = 0;
-                const Walk w = walkBack(d, p2, why, travelled);
-                if (w == Walk::Failed) { moveFailed(); return; }
-                if (w == Walk::Recovered) { afterRecovery(d, travelled); return; }
-                mirror = -d * zs;
-                finish(false, "undone", "a zone " + std::string(d > 0 ? "in" : "out") + " measured worse and " + why +
-                       "; left one zone from where it began", 0.0f, s0);
-                return;
+            if (r1 == rf::NudgeRead::Better) {
+                mirror = d * off;
+                char b[220];
+                std::snprintf(b, sizeof b, "moved %+d steps (%s): it measured better (%.5f against %.5f); press again for another zone",
+                              d * off, zw, p1.score, base.score);
+                finish(true, "improved", b, (float)p1.score, s0);
+                return true;
             }
-            // Same, or the light changed: back to the start by count.
-            if (!go(S)) { moveFailed(); return; }
-            finish(r2 == rf::NudgeRead::Same, r2 == rf::NudgeRead::Same ? "good" : "refused",
-                   r2 == rf::NudgeRead::Same
-                       ? "focus is good: a zone either side measured the same as the start, so there is nothing to gain; back where it began by count "
-                         "(the mirror is within a zone of it)"
-                       : "the light or the framing changed at the second probe; back by count (within a zone of where it was)",
-                   s0, s0);
-            return;
-        }
+            if (r1 == rf::NudgeRead::Same) {
+                // 2. The other side. (A probe the first way may have gone into
+                // the knob's slack and not moved the mirror; this then moves it.)
+                rf::NudgeRead r2 = rf::NudgeRead::Lost;
+                rf::PointScore p2; double pk2 = 0.0;
+                if (!probe(S - d * off, -d, k == 1 ? "one zone the other way" : "two zones the other way", r2, p2, pk2)) {
+                    moveFailed(); return true;
+                }
+                if (r2 == rf::NudgeRead::Better) {
+                    mirror = -d * off;
+                    char b[220];
+                    std::snprintf(b, sizeof b, "moved %+d steps (%s): it measured better (%.5f against %.5f); press again for another zone",
+                                  -d * off, zw, p2.score, base.score);
+                    finish(true, "improved", b, (float)p2.score, s0);
+                    return true;
+                }
+                if (r2 == rf::NudgeRead::Worse) {
+                    std::string why; int travelled = 0;
+                    const Walk w = walkBack(d, p2, why, travelled);
+                    if (w == Walk::Failed) { moveFailed(); return true; }
+                    if (w == Walk::Recovered) { afterRecovery(d, travelled); return true; }
+                    mirror = -d * off;
+                    finish(false, "undone", std::string(zw) + " " + (d > 0 ? "in" : "out") + " measured worse and " + why +
+                           "; left " + zw + " from where it began", 0.0f, s0);
+                    return true;
+                }
+                if (r2 == rf::NudgeRead::Same) return false;
+                // The light changed: back to the start by count.
+                if (!go(S)) { moveFailed(); return true; }
+                finish(false, "refused", "the light or the framing changed at the second probe; back by count (within a zone of where it was)",
+                       s0, s0);
+                return true;
+            }
 
-        // 3. Worse a zone out: the mirror moved. Walk back across the slack.
-        std::string why; int travelled = 0;
-        const Walk w = walkBack(-d, p1, why, travelled);
-        if (w == Walk::Failed) { moveFailed(); return; }
-        if (w == Walk::Undone) {
-            mirror = d * zs;
-            finish(false, "undone", "a zone " + std::string(d > 0 ? "out" : "in") + " measured worse and " + why +
-                   "; left one zone from where it began", 0.0f, s0);
-            return;
+            // 3. Worse: the mirror moved. Walk back across the slack.
+            std::string why; int travelled = 0;
+            const Walk w = walkBack(-d, p1, why, travelled);
+            if (w == Walk::Failed) { moveFailed(); return true; }
+            if (w == Walk::Undone) {
+                mirror = d * off;
+                finish(false, "undone", std::string(zw) + " " + (d > 0 ? "out" : "in") + " measured worse and " + why +
+                       "; left " + zw + " from where it began", 0.0f, s0);
+                return true;
+            }
+            afterRecovery(-d, travelled);
+            return true;
+        };
+
+        if (attempt(1)) return;
+        if (mode != NudgeMode::Keeper && !m_abortFlag.load()) {
+            Emit("[NUDGE] a zone either side measured the same as the start within the seeing's noise: no evidence either way "
+                 "(the probes may only have crossed the knob's slack, or the curve is flat this far from focus); one more try at two zones\n");
+            if (attempt(2)) return;
         }
-        afterRecovery(-d, travelled);
+        // Same either side, every time: back to the start by count.
+        if (!go(S)) { moveFailed(); return; }
+        mirror = 0;
+        finish(false, "same",
+               std::string("probes ") + (mode == NudgeMode::Keeper ? "a zone" : "one and two zones") +
+                   " either side measured the same as the start, so nothing showed where focus is; back where it began by count "
+                   "(the mirror is within a zone of it).",
+               s0, s0);
     }
 
     // The Moon, or anything else that fills the frame: no disc, so no
@@ -3368,6 +3424,8 @@ private:
         result.message       = msg ? msg : "";
         result.verdictOnly   = m_verdictOnly;
         m_verdictOnly = false;
+        result.confidence    = m_nudgeConfidence;
+        m_nudgeConfidence.clear();
         if (m_approachFrom >= 0) {   // 198.5: REFINE after the approach
             char b[96];
             sprintf_s(b, "focus from far (from %d, handed over at %d), then ", m_approachFrom, m_startPosition);
@@ -3426,6 +3484,7 @@ private:
     RefineBaseline   m_refineBaselineNext;      // 198.6: read once by the next REFINE
     refine::NudgeConditions m_nudgeCondNext;    // 2026-12-27: read once by the next nudge
     bool             m_verdictOnly = false;     // 2026-12-27: the nudge's verdict, for Finish
+    std::string      m_nudgeConfidence;         // backlog 1.1: the nudge's graded confidence, for Finish
     std::atomic<int> m_learnedSlack{-1};        // 2026-12-27: the slack a nudge's walk measured (steps), this session
     bool             m_runRefine = false;       // this run is one
     RefineRec        m_refineRec;

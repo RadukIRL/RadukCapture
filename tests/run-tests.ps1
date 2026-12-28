@@ -196,6 +196,7 @@ $Tests = @(
     @{ Name = "focus_calibration"; Sources = @() }
     @{ Name = "focus_refine";      Sources = @() }
     @{ Name = "focus_refine_routine"; Sources = @() }
+    @{ Name = "focus_confidence";  Sources = @() }   # phase 233.0: what a focus decision saw, graded
     @{ Name = "focus_walk";        Sources = @() }   # phase 198.6: the slope, tonight's baseline, hand fixes
     @{ Name = "focus_approach"; Sources = @() }
     @{ Name = "focus_approach_routine"; Sources = @() }
