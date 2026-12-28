@@ -252,6 +252,7 @@ $Tests = @(
     @{ Name = "rate_fold"; Sources = @() }
     @{ Name = "ae_rebalance"; Sources = @() }
     @{ Name = "ae_frame_rate"; Sources = @() }   # phase 234.0: AE aims for the frame rate
+    @{ Name = "vcurve"; Sources = @() }   # phase 238.0: the Focus tab's V-curve, display only
     @{ Name = "seeing_display"; Sources = @() }
     @{ Name = "log_archive"; Sources = @() }
     @{ Name = "goto_miss"; Sources = @() }
