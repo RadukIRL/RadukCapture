@@ -233,8 +233,9 @@ struct TargetProfile {
     bool HasBand() const { return bandFloorMs > 0.0 && bandCeilMs > bandFloorMs; }
 
     // The rail auto-exposure is held to: the type's rail, narrowed to the
-    // band when there is one, with the gain knee at the floor so exposure
-    // takes all the light up to the ceiling before gain moves.
+    // band when there is one. On a planet (phase 234.0) the exposure knee is
+    // the floor and gain fills first; on any other type the gain knee is at
+    // the floor so exposure takes all the light up to the ceiling first.
     //
     // Phase 198.0b: then held inside the target's range (TargetRanges.h):
     // exposure and gain an automated feature may use for this object. The
@@ -254,12 +255,28 @@ struct TargetProfile {
             r.gainKnee  = (std::max)(r.gainFloor, (std::min)(r.gainKnee, r.gainMax));
             r.expKneeMs = (std::max)(r.minMs, (std::min)(r.expKneeMs, r.maxMs));
         }
-        if (!HasBand()) return r;
+        // Phase 234.0, the owner at the scope, 2026-12-27: "going for high
+        // FPS as a goal". On a planet the knee is the shortest exposure
+        // allowed (the band's floor, else the range's), and gain fills the
+        // frame from there up to its knee before the exposure lengthens.
+        // While the frame rate is set by the exposure, a shorter frame is
+        // more frames of the same light (FrameRateFloor.h); the assistant
+        // raises this knee to the camera's measured frame-rate ceiling,
+        // below which a shorter frame buys nothing. Phase 140.2 put the
+        // knee at the band's ceiling (exposure first): on 2026-12-05 that
+        // took Saturn from 141.6 to 39.9 fps at 25 ms while gain still
+        // climbed to 570. The Moon, stars and deep sky keep their ladders.
+        // UNVERIFIED(item 199): more frames at more gain stack at least as well as fewer at less
+        const bool fpsFirst = (targetType == "planet");
+        // The gain knee stays the type's (350), held inside the range above.
+        auto planetKnees = [&]() { r.expKneeMs = r.minMs; };
+        if (!HasBand()) { if (fpsFirst) planetKnees(); return r; }
         const double lo = (std::max)(r.minMs, bandFloorMs);
         const double hi = (std::min)(r.maxMs, bandCeilMs);
-        if (hi <= lo) return r;   // a band outside the range: the range stands
+        if (hi <= lo) { if (fpsFirst) planetKnees(); return r; }   // a band outside the range: the range stands
         r.minMs     = lo;
         r.maxMs     = hi;
+        if (fpsFirst) { planetKnees(); return r; }
         r.expKneeMs = r.maxMs;
         r.gainKnee  = r.gainFloor;
         return r;

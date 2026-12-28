@@ -2,6 +2,9 @@
 
 Raised by the owner at the scope, 2026-11-21: "Why is AE not doing this automatically?", about recording Saturn at 25 ms and gain 230 when shorter exposures would give more frames. Status: `PARTIAL`: 170.0 `WRITTEN` (3.3.66); 170.1 `PLANNED`.
 
+## Superseded in part (2026-12-28, phase 234.0): the knee is the floor now
+The owner at the scope, 2026-12-27: AE "tends to lower exposure setting and then push gain instead of finding a balance and going for high FPS as a goal". On a planet the band's floor is now the knee and gain fills the frame up to 350 before the exposure lengthens; the knee rises to the camera's measured frame-rate ceiling. The rebalance below is unchanged and now slides toward that path. See [`Phase234-Plan-AE-Frame-Rate.md`](Phase234-Plan-AE-Frame-Rate.md).
+
 ## Correction (2026-11-23, 3.3.69): the band, not the path
 The analysis below and 170.0's example missed the profile's exposure band (Phase 140.2).
 - **How the band changes the ladder.** `main.cpp`'s `setAERails` gives AE `TargetProfile::AERail()`, which for a profile with a band narrows the exposure rail to it. It puts the exposure knee at the ceiling and the gain knee at the HCG floor.

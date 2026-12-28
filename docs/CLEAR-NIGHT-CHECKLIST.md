@@ -3273,3 +3273,33 @@ the bench already showed, so the night only has to confirm it. The plan is
     the error bar it states. If a run says `start restored`, note whether
     the log says the start's picture came back, and whether it looks
     right by eye. Put `AutofocusVerifyAlways` back as it was afterwards.
+
+198. **AE AUTO aims for the frame rate** (phase 234.0, the owner's
+    words at the scope on 2026-12-27, added 2026-12-28; on the bench by
+    `ae_frame_rate` and `exposure_band`; the camera's frame-rate ceiling
+    on the real rig is measured by the app, never assumed). On Jupiter,
+    Saturn or Mars, with PLANET LOCK at LOCKED and the frame you record
+    at (480x360 or 640x480), set AE to AUTO from your own exposure and
+    gain. Watch for a minute. Note the log's `[AE] frames top out at ...
+    fps` line, and where AE settles: exposure, gain, frame rate and the
+    highlight. Pass: AE settles inside a minute; the exposure is the
+    profile band's shortest (Jupiter 4 ms, Saturn 8, Mars 1.5) or the
+    frame time in that log line, whichever is longer, unless gain reached
+    350 first; the frame rate is within 5% of 1000 divided by that
+    exposure (or of the ceiling the line names); the highlight is in
+    185-215. Then set 12 ms by hand on Jupiter (20 ms on Saturn) with AE in
+    AUTO. Pass: AE slides back to the short exposure, a stop at a time, at
+    the same brightness (`AE: = rebalance` lines). Send the log (`[AE]`
+    and `AE:` lines).
+
+199. **Short and noisy against long and clean: the frames win?** (phase
+    234.0, added 2026-12-28.) AE AUTO now prefers more frames at more
+    gain to fewer frames at less gain; that is the right trade only if
+    the stack agrees. On one planet, a minute apart, record two 60 s runs
+    with AE held: one where AE AUTO settled (item 198), one at the band's
+    longest exposure with gain set by hand for the same highlight (AE ADV
+    shows the figure). Stack both in AutoStakkert with identical settings
+    (same percentage of frames) and compare by eye. Pass: the short run is
+    as good or better. If the long run is clearly better, note both
+    settings and the `SEEING` line: that is the case for phase 164's
+    exposure from the seeing, and for a lower gain knee than 350.
