@@ -228,6 +228,34 @@ jobs:
           cmake -S . -B build
           cmake --build build --config Release
 
+      # Phase 237.0: the sky maps' layer boxes -- a click on a legend row on
+      # either map and the same switch in PREFS change both maps and PREFS,
+      # and land in rig.ini. A gate: log lines, not pictures. Right after the
+      # builds, so it answers in minutes rather than after the bench tests.
+      - name: Map layers scenario
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 map-layers
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "map-layers_*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Write-Host "== report"
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+            }
+            $logs = @(Get-Item "raduk_log.txt" -ErrorAction SilentlyContinue)
+            if ($box) { $logs += @(Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue) }
+            foreach ($l in $logs) {
+              Write-Host "== $($l.FullName): scenario and map lines"
+              Select-String -Path $l.FullName -Pattern '\[MAPLAYERS\]|\[SCENARIO\]|\[SKYMAP\]|\[SETTINGS\]' | ForEach-Object { $_.Line }
+              Write-Host "== $($l.FullName): last 80 lines"
+              Get-Content $l.FullName -Tail 80
+            }
+          }
+          exit $rc
+
       - name: Bench tests
         shell: pwsh
         run: ./tests/run-tests.ps1
@@ -325,26 +353,6 @@ jobs:
               Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
               Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
                 Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Tail 150 }
-            }
-          }
-          exit $rc
-
-      # Phase 237.0: the sky maps' layer boxes -- a click on a legend row on
-      # either map and the same switch in PREFS change both maps and PREFS,
-      # and land in rig.ini. A gate: log lines, not pictures.
-      - name: Map layers scenario
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          ./tests/run-scenarios.ps1 map-layers
-          $rc = $LASTEXITCODE
-          if ($rc -ne 0) {
-            $box = Get-ChildItem test_runs -Directory -Filter "map-layers*" -ErrorAction SilentlyContinue |
-                   Sort-Object CreationTime | Select-Object -Last 1
-            if ($box) {
-              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
-              Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
-                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[MAPLAYERS\]|\[SCENARIO\]|\[SKYMAP\]' | ForEach-Object { $_.Line } }
             }
           }
           exit $rc
