@@ -28,3 +28,13 @@ with its words; `public/deck.js` puts the words over it in the app's fonts
 `tools/deck_sync.py --check`, under the SIL Open Font License in the same
 folder). Under it, the site line from rig.ini's `LiveSite*` keys. See
 `CONTRIBUTING.md`: the panels on the site and in the app stay the same.
+
+## The gallery on /gallery (2026-12-28)
+
+`/gallery` (gallery.html, gallery.js) draws the list in
+`https://storage.googleapis.com/radukcapture-gallery/manifest.json`, which
+`tools/cloud_publish.py gallery` writes from Elminster; a new image needs no
+redeploy. The bucket's address is in `public/gallery-config.json`. Thumbnails
+open a web-size copy with its caption, a full-size link and the image's
+AstroBin page. When the Cloud Storage budget guard closes the bucket, the page
+says the gallery is paused. Buckets, access and the guard: `cloud/storage/`.
