@@ -3,14 +3,19 @@
 // LiveRelayTransport.h -- WinHTTP POST for LivePublisher (LV1)
 //
 // One HTTPS POST /publish per picture: Bearer token, image/jpeg. Reads
-// back the status code and the X-Viewers numbers, nothing else. https only. Short
-// timeouts, so the kill switch never waits long on a dead line. The
-// token is read from Windows Credential Manager by ReadLiveToken() and
-// held only in this object; it is never logged.
+// back the status code and the X-Viewers numbers, nothing else. https
+// only, except plain http to this PC itself (127.0.0.1, a relay run with
+// `node server.js` for a test: nothing sent there leaves the machine).
+// Short timeouts, so the kill switch never waits long on a dead line. The
+// token comes from net/LiveCredential.h (Credential Manager), is held only
+// in this object while open, and is never logged.
+//
+// Phase 236: the relay is whatever address PREFS > LIVE STREAMING holds
+// (core/LiveStreaming.h ParseRelay), not a fixed Cloud Run service, and
+// Check() is TEST CONNECTION: the token is checked, nothing is published.
 // ============================================================
 
 #include <windows.h>
-#include <wincred.h>
 #include <winhttp.h>
 
 #include <algorithm>
@@ -22,47 +27,33 @@
 #include <vector>
 
 #pragma comment(lib, "winhttp.lib")
-#pragma comment(lib, "advapi32.lib")
 
-#include "net/LivePublisher.h"   // DecodeCredentialBlob
-#include "net/LiveTelemetry.h"   // TelemetryPathFor
+#include "core/LiveStreaming.h"  // ParseRelay
+#include "net/LivePublisher.h"   // RelayCounts
 
 namespace raduk::net {
 
-// The generic credential the owner stores with
-//   cmdkey /generic:RadukCapture/LiveView/relay /user:relay /pass:<token>
-// cmdkey keeps the password as UTF-16; returned as UTF-8 (the token is
-// hex). Empty when there is none.
-inline std::string ReadLiveToken(const wchar_t* target = L"RadukCapture/LiveView/relay") {
-    PCREDENTIALW cred = nullptr;
-    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &cred) || !cred) return {};
-    std::string out = DecodeCredentialBlob(cred->CredentialBlob, cred->CredentialBlobSize);
-    SecureZeroMemory(cred->CredentialBlob, cred->CredentialBlobSize);
-    CredFree(cred);
-    return out;
-}
-
 class LiveRelayTransport {
 public:
-    // `url` like https://live-relay-xxxx.run.app/publish. Returns false,
-    // with `why`, for anything that is not an https URL with a host.
-    bool Open(const std::wstring& url, const std::string& token, std::string& why) {
+    // `relay` as PREFS holds it (core/LiveStreaming.h ParseRelay: a host,
+    // a base address or the /publish URL itself). Returns false, with
+    // `why`, for an address ParseRelay refuses or an empty token.
+    bool Open(const std::string& relay, const std::string& token, std::string& why) {
         Close();
+        const auto r = raduk::core::livestream::ParseRelay(relay);
+        if (!r.ok) { why = r.why; return false; }
+        if (token.empty()) { why = "no publish token stored (paste it in PREFS > LIVE STREAMING)"; return false; }
+        const std::wstring url(r.publishUrl.begin(), r.publishUrl.end());
         URL_COMPONENTS uc{};
         uc.dwStructSize = sizeof(uc);
         wchar_t host[256] = {}, path[1024] = {};
         uc.lpszHostName = host; uc.dwHostNameLength = 255;
         uc.lpszUrlPath = path;  uc.dwUrlPathLength = 1023;
-        if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) { why = "the publish URL does not parse"; return false; }
-        if (uc.nScheme != INTERNET_SCHEME_HTTPS) { why = "the publish URL must be https"; return false; }
-        if (!host[0]) { why = "the publish URL has no host"; return false; }
-        if (token.empty()) { why = "no publish token in Credential Manager (RadukCapture/LiveView/relay)"; return false; }
-        m_path = path[0] ? path : L"/publish";
-        {
-            const std::string narrow(m_path.begin(), m_path.end());
-            const std::string tp = TelemetryPathFor(narrow);
-            m_telPath.assign(tp.begin(), tp.end());
-        }
+        if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc) || !host[0]) { why = "the relay address does not parse"; return false; }
+        m_secure = uc.nScheme == INTERNET_SCHEME_HTTPS;
+        m_path.assign(r.publishPath.begin(), r.publishPath.end());
+        m_telPath.assign(r.telemetryPath.begin(), r.telemetryPath.end());
+        m_checkPath.assign(r.checkPath.begin(), r.checkPath.end());
         m_auth = L"Authorization: Bearer " + std::wstring(token.begin(), token.end());
         m_session = WinHttpOpen(L"RadukCapture-LivePublisher/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -96,6 +87,22 @@ public:
         return Send(m_telPath, L"application/json", json.data(), json.size(), counts);
     }
 
+    // TEST CONNECTION (phase 236): POST <prefix>/check with the token and
+    // no body; a relay from phase 236 on checks the token and publishes
+    // nothing. An older relay has no /check (404), so then an empty
+    // POST /publish: it checks the token, then refuses the empty body
+    // (415), and nothing is published either. Both answers and the time
+    // taken go to livestream::JudgeTest. Never reads a reply body.
+    void Check(int& checkStatus, int& legacyStatus, int& ms) {
+        const ULONGLONG t0 = GetTickCount64();
+        RelayCounts unused;
+        checkStatus = Send(m_checkPath, L"application/octet-stream", nullptr, 0, unused);
+        legacyStatus = -1;
+        if (checkStatus == 404)
+            legacyStatus = Send(m_path, L"image/jpeg", nullptr, 0, unused);
+        ms = (int)(GetTickCount64() - t0);
+    }
+
     // The WinHTTP error behind the last "no answer" (status 0).
     unsigned long LastError() const { return m_lastError.load(); }
 
@@ -107,7 +114,7 @@ private:
         const std::wstring headers = m_auth + L"\r\nContent-Type: " + contentType;
         HINTERNET req = WinHttpOpenRequest(m_connect, L"POST", urlPath.c_str(), nullptr,
                                            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                           WINHTTP_FLAG_SECURE);
+                                           m_secure ? WINHTTP_FLAG_SECURE : 0);
         if (!req) { m_lastError.store(GetLastError()); return 0; }
         int status = 0;
         if (WinHttpSendRequest(req, headers.c_str(), (DWORD)-1L,
@@ -146,8 +153,10 @@ private:
 
     HINTERNET    m_session = nullptr;
     HINTERNET    m_connect = nullptr;
+    bool         m_secure = true;
     std::wstring m_path;
     std::wstring m_telPath;
+    std::wstring m_checkPath;
     std::wstring m_auth;
     std::atomic<unsigned long> m_lastError{0};
 };
