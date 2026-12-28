@@ -71,19 +71,9 @@ FilterHighNm=700
 | `WsToken` | *(generated)* | The [dashboard's](Telemetry-and-Dashboard) access token: 64 hex characters, made on first launch. Under 32 hex characters and the server admits nobody. Delete it to get a new one |
 | `WsLan` | 0 | `1` = bind `0.0.0.0` instead of loopback. Same as `RADUK_WS_LAN=1`; either turns it on |
 | `WsLanOpen` | 0 | `1` = a peer on a **private** address (10/8, 172.16/12, 192.168/16, 169.254/16) is admitted without the token. Needs `WsLan`. Loopback and public peers still need it -- `ws::PeerExemptFromToken` is the whole rule. The owner's decision for a trusted home network, 2026-10-25 |
-| `LivePublishUrl` | *(empty)* | The [live view](Live-View) relay's publish address, `https://<relay>/publish`. Empty = `Ctrl+Shift+L` cannot turn the live view on. The publish token is never here: it is in Windows Credential Manager as `RadukCapture/LiveView/relay` |
-| `LiveSiteName` | *(empty)* | The site line under the live page's Telemetry deck, such as `Anthem, AZ`. Empty = no site line. Public values you choose: the mount's `SiteLatDeg`/`SiteLonDeg` are never read for it |
-| `LiveSiteLatDeg` / `LiveSiteLonDeg` | *(empty)* | The latitude and longitude the site line shows (a town's published center, say), sent with two decimal places at most |
-| `LiveSiteElevM` | *(empty)* | The elevation the site line shows, in metres, sent to the nearest 10 m |
-| `LiveSiteBortle` | 0 | The Bortle class the site line shows, 1 to 9; 0 = not shown |
-| `LeobenUrl` | *(empty)* | `http://host:port` of Leoben, the source of [weather and sky conditions](Telemetry-and-Dashboard#weather-from-leoben). Empty = off. https, paths and users are refused |
-| `LeobenToken` | *(empty)* | Leoben's `LEOBEN_API_TOKEN`, sent as `Authorization: Bearer`. Never logged |
-| `FlightSource` | internet | Phase 204.0: where live aircraft come from. `internet` = adsb.fi's open data (through `Offline`), `receiver` = a local ADS-B receiver, `off`. Never Leoben. Shown as `FLIGHTS` on the status strip, green while it answers, red while it does not |
-| `FlightReceiverUrl` | *(empty)* | `http://host:port/path` of a local receiver's `aircraft.json`, for `FlightSource=receiver` |
-| `FlightRadiusKm` | 40 | The circle round the site whose aircraft are kept, 1 to 400 km |
-| `FlightWarn` | 1 | Phase 204.4: a countdown on the notification bar before an aircraft crosses the camera's field, with a cue when `AudioCues=1`; 0 = off |
-| `SolveExposureMs` | 2000 | Phase 209.1: POINT SOLVE (and SOLVE TO ALIGN) takes its own frame on the full sensor, 8-bit, at this exposure, then puts the frame size, bit depth, exposure, gain and AE back before solving it. Guiding is held for the shot. `0` = off: the live frame is solved as it is. Up to 30000 |
-| `SolveGain` | 350 | The gain of that frame. Clamped to what the camera allows |
+| `LivePublishUrl` | *(empty)* | Read once, from a setup made before phase 236: the [live view](Live-View) relay address, carried into `live_streaming.ini` at the first start. Set it in PREFS > LIVE STREAMING now |
+| `LiveSiteName` | *(empty)* | Read once, like `LivePublishUrl`: becomes the Place name in PREFS > LIVE STREAMING |
+| `LiveSiteBortle` | 0 | Read once, like `LivePublishUrl`: becomes the Bortle class in PREFS > LIVE STREAMING |
 
 #### Filter — the one that silently changes a number
 
@@ -281,6 +271,29 @@ Since Phase 77 these report themselves rather than sitting silent:
 | `FilterLowNm` / `FilterHighNm` | Up to **4×** on every ADC figure, in the direction that under-warns |
 
 ---
+
+## `live_streaming.ini`
+
+PREFS > LIVE STREAMING writes it beside `rig.ini` (gitignored; `RADUK_LIVE_INI` points elsewhere). Off on a fresh install. The publish token is never here: it is in Windows Credential Manager as `RadukCapture/LiveView/relay`.
+
+| Key | Default | What it does |
+|---|---|---|
+| `Enabled` | 0 | Live streaming on (1) or off. SHARE is still off at every start |
+| `Relay` | *(empty)* | The relay's address, `https://<relay>` or `https://<relay>/publish`; `http://` only for this computer (`127.0.0.1`, `localhost`) |
+| `Site` | *(empty)* | Your site's address, shown in the viewer badge (`Live on <site>`) |
+| `UploadMbps` | 2.0 | The upload limit in Mbit/s, 0.5 to 20 |
+| `PlaceName` | *(empty)* | The site line's place name, such as a town. No coordinates are ever sent |
+| `Bortle` | 0 | The site line's Bortle class, 1 to 9; 0 = not shown |
+| `LastTest` / `LastTestUnix` / `LastTestOk` | *(empty)* | What TEST CONNECTION said last, and when |
+| `LeobenUrl` | *(empty)* | `http://host:port` of Leoben, the source of [weather and sky conditions](Telemetry-and-Dashboard#weather-from-leoben). Empty = off. https, paths and users are refused |
+| `LeobenToken` | *(empty)* | Leoben's `LEOBEN_API_TOKEN`, sent as `Authorization: Bearer`. Never logged |
+| `FlightSource` | internet | Phase 204.0: where live aircraft come from. `internet` = adsb.fi's open data (through `Offline`), `receiver` = a local ADS-B receiver, `off`. Never Leoben. Shown as `FLIGHTS` on the status strip, green while it answers, red while it does not |
+| `FlightReceiverUrl` | *(empty)* | `http://host:port/path` of a local receiver's `aircraft.json`, for `FlightSource=receiver` |
+| `FlightRadiusKm` | 40 | The circle round the site whose aircraft are kept, 1 to 400 km |
+| `FlightWarn` | 1 | Phase 204.4: a countdown on the notification bar before an aircraft crosses the camera's field, with a cue when `AudioCues=1`; 0 = off |
+| `SolveExposureMs` | 2000 | Phase 209.1: POINT SOLVE (and SOLVE TO ALIGN) takes its own frame on the full sensor, 8-bit, at this exposure, then puts the frame size, bit depth, exposure, gain and AE back before solving it. Guiding is held for the shot. `0` = off: the live frame is solved as it is. Up to 30000 |
+| `SolveGain` | 350 | The gain of that frame. Clamped to what the camera allows |
+
 
 ## Target profiles
 
