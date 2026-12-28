@@ -118,7 +118,8 @@ struct Obj {
     std::string& K(const char* k) { if (!first) { o += ','; } first = false; o += '"'; o += k; o += "\":"; return o; }
 };
 
-// A history sample as [ms, focPos, focC, camC, airC, dewC, humPct, cloudPct, sharpPct, aux0, aux1, aux2].
+// A history sample as [ms, focPos, focC, camC, airC, dewC, humPct, cloudPct, sharpPct, aux0, aux1, aux2,
+// windMs, gustMs, altDeg, pressHpa] (the last four 2026-12-27; an older reading has twelve).
 inline void SampleJson(std::string& o, const fe::Sample& s) {
     // Steps to the step, degrees to a hundredth, percentages to a tenth:
     // finer than any sensor here reads.
@@ -127,6 +128,11 @@ inline void SampleJson(std::string& o, const fe::Sample& s) {
     for (double v : { s.focC, s.camC, s.airC, s.dewC }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 100) / 100 : v, 6); }
     for (double v : { s.humPct, s.cloudPct, s.sharpPct }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 10) / 10 : v, 6); }
     for (int a = 0; a < fe::kAux; ++a) { o += ','; Num(o, std::isfinite(s.aux[a]) ? std::round(s.aux[a] * 100) / 100 : s.aux[a], 6); }
+    // Wind to a centimetre a second, pressure to a hundredth of a hPa, the
+    // altitude to a hundredth of a degree: the ribbons draw them on scales
+    // a few units tall, so a tenth would show.
+    for (double v : { s.windMs, s.gustMs, s.altDeg }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 100) / 100 : v, 6); }
+    { o += ','; Num(o, std::isfinite(s.pressHpa) ? std::round(s.pressHpa * 100) / 100 : s.pressHpa, 7); }
     o += ']';
 }
 
@@ -469,6 +475,8 @@ inline fe::Sample SampleOf(const Value& e) {
     double* f[] = { &s.focPos, &s.focC, &s.camC, &s.airC, &s.dewC, &s.humPct, &s.cloudPct, &s.sharpPct };
     for (size_t i = 0; i < 8; ++i) *f[i] = N(&e.a[i + 1], NAN);
     for (int a = 0; a < fe::kAux && 9 + (size_t)a < e.a.size(); ++a) s.aux[a] = N(&e.a[9 + a], NAN);
+    double* w[] = { &s.windMs, &s.gustMs, &s.altDeg, &s.pressHpa };
+    for (size_t i = 0; i < 4 && 9 + fe::kAux + i < e.a.size(); ++i) *w[i] = N(&e.a[9 + fe::kAux + i], NAN);
     return s;
 }
 inline std::vector<uint8_t> UnB64(const std::string& s) {
