@@ -321,6 +321,22 @@ static void TestNudge() {
         NudgeWalk w; w.base = start; w.basePeak = 200; w.from = worse;
         PointScore q = worse; CHECK(w.Next(q, 90) == NudgeWalk::Step::Lost, "cloud during the walk: lost");
     }
+    {
+        // 2026-12-27, CI on master after 507 ("found from below, focus -60"):
+        // in the slack one point read a little above the scatter (0.01401
+        // against the worse probe's 0.0128), the next back at its level
+        // (0.01283), and the walk stopped as "passed", leaving the mirror at
+        // the worse probe. That is seeing, not a climb: keep crossing.
+        PointScore st; st.ok = true; st.score = 0.01885; st.spread = 0.0005; st.used = 5;
+        PointScore wo = st; wo.score = 0.0128;
+        NudgeWalk w; w.base = st; w.basePeak = 200; w.from = wo;
+        PointScore q = wo;
+        q.score = 0.01401; CHECK(w.Next(q, 196) == NudgeWalk::Step::Continue, "one point above the slack's scatter: continue");
+        q.score = 0.01283; CHECK(w.Next(q, 196) == NudgeWalk::Step::Continue, "back at the scatter's level: still crossing, not passed");
+        q.score = 0.0127;  CHECK(w.Next(q, 196) == NudgeWalk::Step::Continue, "still in the slack: continue");
+        q.score = 0.0160;  CHECK(w.Next(q, 197) == NudgeWalk::Step::Continue, "out of the slack, climbing: continue");
+        q.score = 0.0185;  CHECK(w.Next(q, 199) == NudgeWalk::Step::Recovered, "the start's picture: recovered");
+    }
 }
 
 // 2026-12-27: the decision before the nudge, and its words.

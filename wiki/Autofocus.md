@@ -792,6 +792,36 @@ The threshold is 0.90, not 50% (an older version of this page said 50%; that
 was v1.2.0). A same-moment A/B costs two moves and two readings, which is why
 it is off by default; the harness and item 58 will say whether it is worth it.
 
+### 12.1 By confidence (phase 233, backlog 1.1)
+
+The fixed fractions above (0.90, 0.95, 1.10) are being replaced by the
+seeing's own noise (`core/FocusConfidence.h`). Two bursts, before and after,
+are compared with the allowance REFINE's take-up check already uses:
+
+```
+tol = max( 3 · sqrt(se_before² + se_after²),  0.08 · max(s_before, s_after) )
+better  if  s_after > s_before + tol
+worse   if  s_after < s_before − tol
+the same otherwise (a change under the noise is never called better)
+```
+
+after the light band (0.75 to 1.33 of the peak) has held. The sweep's
+same-sky check then becomes: **accept** a fit that is better, or the same with
+the curve bracketing it inside half a zone; **retry once** (two fresh bursts) a
+fit that is worse; **restore** the start from the backlash side, with a
+warning, when it is worse again or the light changed. These rules are
+written and bench-tested (233.0); the sweep uses them from 233.1.
+
+The AUTO FOCUS button's nudge (2026-12-27) is graded the same way, from what
+its probes saw: *good* needs a probe that measured worse and the start's
+picture back (confidence high); a better probe is medium, or high when the
+other side fell; "the same either side" is retried once at two zones and
+then recorded as *unconfirmed* (low, or none with the readout at SOFT or
+OUT). PR 506's first scope test had said "focus is good" at a noise-floor
+score with the readout at SOFT; that answer is no longer possible. The
+grade ends every verdict and goes into the `focus_decision` row's why as
+`[confidence=...]`. Clear-night item 196.
+
 ---
 
 ## 13. CALIBRATE FOCUS: measuring a step
@@ -1396,6 +1426,8 @@ Full descriptions: [Configuration Reference](Configuration-Reference).
   (sections 5 and 12).
 - **Phase 174.6**: every run kept with its settings and a fit of its curve, and shown in `Shift+T` (section 14).
 - **Phase 198**: REFINE as the default, the robust parabola, the keeper.
+- **Phase 233.0** (2026-12-27): autofocus by confidence, first step: the
+  button never says good without a worse probe behind it (section 12.1).
 - **Phase 198.6** (2026-12-20): REFINE walks when its probes slope with no
   peak (section 9.6), sizes its search from tonight's baseline, and the
   owner's hand corrections reach the database and the next REFINE within
