@@ -55,6 +55,12 @@ static focusenv::History NightHistory(int dropLast = 0) {
         s.cloudPct = hr > 4.5 ? 20.0 * (hr - 4.5) : 0.0;
         s.focPos = 152600.0 + 60.0 * (13.0 - s.focC) + (hr > 2.0 ? 25.0 : 0.0);
         s.sharpPct = 55.0 + 18.0 * std::sin(hr * 3.0) * std::exp(-hr / 8.0);
+        // 2026-12-27: the weather window's wind and pressure, and the tube's
+        // altitude (Jupiter climbing, then past the meridian).
+        s.windMs = 1.8 + 0.8 * std::sin(hr * 1.7) + (hr > 4.0 ? 1.5 : 0.0);
+        s.gustMs = s.windMs + 2.0;
+        s.pressHpa = 1017.5 - 0.6 * hr;
+        s.altDeg = 72.0 - 18.0 * std::fabs(hr - 2.5);
         if (i > 6 * 360 - dropLast) break;
         h.Push(s);
     }
@@ -402,7 +408,8 @@ int main(int argc, char** argv) {
                     if (s.Finite() < 2) continue;
                     ++keys;
                     bool found = false;
-                    for (const auto& l : o.labels) found |= l.text == s.key + L"  " + s.now && l.rgb == s.rgb;
+                    const std::wstring want = s.key + L"  " + s.now + (s.rate.empty() ? L"" : L"  " + s.rate);
+                    for (const auto& l : o.labels) found |= l.text == want && l.rgb == s.rgb;
                     CHECK(found);
                 }
             CHECK(keys >= 7);
