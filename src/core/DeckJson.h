@@ -120,7 +120,9 @@ struct Obj {
 
 // A history sample as [ms, focPos, focC, camC, airC, dewC, humPct, cloudPct, sharpPct, aux0, aux1, aux2,
 // windMs, gustMs, altDeg, pressHpa] (the last four 2026-12-27; an older reading has twelve).
-inline void SampleJson(std::string& o, const fe::Sample& s) {
+// withPose=false (the public feed, phase 236.0): the altitude is written as
+// null, since the altitude with the time and the target gives the site away.
+inline void SampleJson(std::string& o, const fe::Sample& s, bool withPose = true) {
     // Steps to the step, degrees to a hundredth, percentages to a tenth:
     // finer than any sensor here reads.
     o += '['; Int(o, s.unixMs);
@@ -131,7 +133,7 @@ inline void SampleJson(std::string& o, const fe::Sample& s) {
     // Wind to a centimetre a second, pressure to a hundredth of a hPa, the
     // altitude to a hundredth of a degree: the ribbons draw them on scales
     // a few units tall, so a tenth would show.
-    for (double v : { s.windMs, s.gustMs, s.altDeg }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 100) / 100 : v, 6); }
+    for (double v : { s.windMs, s.gustMs, withPose ? s.altDeg : (double)NAN }) { o += ','; Num(o, std::isfinite(v) ? std::round(v * 100) / 100 : v, 6); }
     { o += ','; Num(o, std::isfinite(s.pressHpa) ? std::round(s.pressHpa * 100) / 100 : s.pressHpa, 7); }
     o += ']';
 }
@@ -163,9 +165,15 @@ struct FeedCursor {
 // skyYawDeg: the SKY AND MOUNT scene's yaw, as the deck draws it
 // (deckscene::SkyYawFor of SkyStandBearing), so the website's dome is seen
 // from where the app's is.
+// withPose=false (phase 236.0, the owner, 2026-12-28: "no coordinates or
+// alt/az in captions"): the reading for the public live page carries no
+// altitude, azimuth or airmass anywhere -- not in the history's samples,
+// not as the mount's trail, not as the numbers of the moment -- because
+// any of them with the time and the target works the site back out
+// (LIVE-VIEW-SPEC 8.2). The deck there draws its sky without the pointer.
 inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Data& deck,
                             uint64_t secSeq, uint64_t histSeq, const FeedCursor& from, FeedCursor& to,
-                            float skyYawDeg = 0.0f) {
+                            float skyYawDeg = 0.0f, bool withPose = true) {
     using namespace detail;
     const auto& pts = hist.Points();
     // A history that went back (a clock sync cleared it) is sent again whole.
@@ -190,7 +198,7 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
         for (const auto& p : pts) {
             if (!full && p.unixMs <= from.ptMs) continue;
             if (!first) { o += ','; } first = false;
-            SampleJson(o, p);
+            SampleJson(o, p, withPose);
             to.ptMs = p.unixMs;
         }
         o += ']';
@@ -204,7 +212,7 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
             to.markMs = m.unixMs;
         }
         o += ']';
-        if (hist.HasNow()) SampleJson(j.K("now"), hist.Now());
+        if (hist.HasNow()) SampleJson(j.K("now"), hist.Now(), withPose);
         j.K("aux") += '[';
         for (int a = 0; a < fe::kAux; ++a) {
             if (a) { o += ','; }
@@ -245,6 +253,7 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
         j.K("trail") += '[';
         first = true;
         for (const auto& t : deck.trail) {
+            if (!withPose) break;
             if (!full && t.ms <= from.trailMs) continue;
             if (!first) { o += ','; } first = false;
             o += '['; Int(o, t.ms); o += ','; Num(o, t.altDeg, 6); o += ','; Num(o, t.azDeg, 6); o += ']';
@@ -252,10 +261,10 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
         }
         o += ']';
         // The numbers of the moment.
-        Bool(j.K("poseValid"), deck.poseValid);
-        Num(j.K("alt"), deck.altDeg, 6);
-        Num(j.K("az"), deck.azDeg, 6);
-        Num(j.K("airmass"), deck.airmass, 4);
+        Bool(j.K("poseValid"), withPose && deck.poseValid);
+        Num(j.K("alt"), withPose ? (double)deck.altDeg : (double)NAN, 6);
+        Num(j.K("az"), withPose ? (double)deck.azDeg : (double)NAN, 6);
+        Num(j.K("airmass"), withPose ? (double)deck.airmass : (double)NAN, 4);
         Str(j.K("seeingNow"), deck.seeingNow);
         const ds::Capture& k = deck.cap;
         Obj cj(j.K("cap"));

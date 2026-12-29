@@ -685,6 +685,37 @@ int main(int argc, char** argv) {
             CHECK(deckjson::FeedToData(deckjson::FeedJson(h, TempUnit::F, d, 600, 60, {}, cy, yaw), dy, &got));
             CHECK(std::fabs(got - yaw) < 0.01f);
         }
+        // Phase 236 (the owner, 2026-12-28: "no coordinates or alt/az in
+        // captions"): the public reading carries no altitude, azimuth or
+        // airmass -- not the numbers of the moment, not the trail, not the
+        // history's altitude -- and the deck drawn from it has no pointer.
+        {
+            CHECK(d.poseValid && !d.trail.empty());   // the night has a pose to hide
+            deckjson::FeedCursor cp;
+            const std::string pub = deckjson::FeedJson(h, TempUnit::F, d, 600, 60, {}, cp, 0.0f, false);
+            deckjson::Value pv;
+            CHECK(deckjson::Parse(pub, pv));
+            CHECK(pv.Get("poseValid") && !pv.Get("poseValid")->b);
+            CHECK(pv.Get("alt") && pv.Get("alt")->type == deckjson::Value::Null);
+            CHECK(pv.Get("az") && pv.Get("az")->type == deckjson::Value::Null);
+            CHECK(pv.Get("airmass") && pv.Get("airmass")->type == deckjson::Value::Null);
+            CHECK(pv.Get("trail") && pv.Get("trail")->a.empty());
+            bool anyAlt = false;
+            for (const auto& p : pv.Get("pts")->a)
+                if (p.a.size() > 14 && p.a[14].type != deckjson::Value::Null) anyAlt = true;
+            CHECK(!anyAlt);
+            CHECK(pv.Get("now")->a.size() > 14 && pv.Get("now")->a[14].type == deckjson::Value::Null);
+            bool histHadAlt = false;
+            for (const auto& p : h.Points()) if (std::isfinite(p.altDeg)) histHadAlt = true;
+            CHECK(histHadAlt);   // so the null above is the scrub, not an empty history
+            deckscene::Data pd;
+            CHECK(deckjson::FeedToData(pub, pd));
+            CHECK(!pd.poseValid && pd.trail.empty() && !(pd.airmass > 0.0f));
+            // The rest of the deck still travels.
+            CHECK(pd.hist.size() == d.hist.size() && pd.cap.frames == d.cap.frames && pd.sharp.size() == d.sharp.size());
+            // The app's own deck keeps its pose (withPose defaults to true).
+            CHECK(full.find("\"alt\":null") == std::string::npos);
+        }
         // The header clock from the reading's own time and offset.
         CHECK(deckjson::ClockAt(1797732000000LL, -7 * 60) == L"19:00");
         // What the cloud refuses: not JSON, not an object, trailing junk, too deep.

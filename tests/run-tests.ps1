@@ -49,6 +49,7 @@ $Tests = @(
     @{ Name = "ws_server_loopback"; Sources = @("src\net\WebSocketServer.cpp", "src\net\APEXTelemetry.cpp"); Asan = $true }
     @{ Name = "preview_frame";     Sources = @("src\net\PreviewStreamer.cpp") }
     @{ Name = "live_publisher";    Sources = @() }   # 2026-12-26: the live view's publisher
+    @{ Name = "live_streaming";    Sources = @() }   # phase 236: PREFS > LIVE STREAMING
     @{ Name = "dashboard_launch";  Sources = @() }
     @{ Name = "telemetry_night";   Sources = @("src\net\APEXTelemetry.cpp") }
     @{ Name = "dock_geometry";     Sources = @() }

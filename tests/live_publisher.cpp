@@ -8,9 +8,10 @@
 //   3. The thread against a fake transport: off sends nothing, newest
 //      wins and nothing queues, the rate holds, metadata never leaves,
 //      the viewer count is read back, and Stop is immediate.
-//   1d. (2026-12-27) The viewer's live badge: red and "Live on
-//      RadukCapture.com" only while the relay takes pictures, grey and "no
-//      active live session on RadukCapture.com" otherwise.
+//   1d. (2026-12-27) The viewer's live badge: red and "Live on <site>"
+//      only while the relay takes pictures, grey and "no active live
+//      session on <site>" otherwise. Since phase 236 the site is the
+//      user's own from PREFS > LIVE STREAMING, not a fixed name.
 //   4. (2026-12-27) The deck reading: sent beside the pictures, newest
 //      wins, dropped while backing off, never after Stop; the site line
 //      carries only the public LiveSite* values, rounded.
@@ -100,12 +101,18 @@ int main() {
 
     printf("\n1d. The viewer's live badge\n");
     {
-        const auto off = MakeLiveBadge(false, 204, 10, 3);
-        Check(!off.live && off.text == L"no active live session on RadukCapture.com", "off: the grey light and the owner's words");
-        const auto on = MakeLiveBadge(true, 204, 10, 3);
-        Check(on.live && on.text == L"Live on RadukCapture.com  \u00B7  3 viewers", "live: the red light, the owner's words, the viewers");
-        Check(MakeLiveBadge(true, 204, 10, 1).text == L"Live on RadukCapture.com  \u00B7  1 viewer", "  one viewer");
-        Check(MakeLiveBadge(true, 204, 10, 0).text == L"Live on RadukCapture.com", "  nobody watching yet: no count");
+        // Phase 236: the site is the user's own, from PREFS, not a fixed name.
+        const std::wstring site = L"radukcapture.com/live";
+        const auto off = MakeLiveBadge(false, 204, 10, 3, site);
+        Check(!off.live && off.text == L"no active live session on radukcapture.com/live", "off: the grey light, the configured site");
+        const auto on = MakeLiveBadge(true, 204, 10, 3, site);
+        Check(on.live && on.text == L"Live on radukcapture.com/live  \u00B7  3 viewers", "live: the red light, the configured site, the viewers");
+        Check(MakeLiveBadge(true, 204, 10, 1, site).text == L"Live on radukcapture.com/live  \u00B7  1 viewer", "  one viewer");
+        Check(MakeLiveBadge(true, 204, 10, 0, site).text == L"Live on radukcapture.com/live", "  nobody watching yet: no count");
+        Check(MakeLiveBadge(true, 204, 10, 0, L"example.org").text == L"Live on example.org", "  anyone's own site");
+        Check(MakeLiveBadge(true, 204, 10, 0).text == L"Live now" &&
+              MakeLiveBadge(false, 0, 0, -1).text == L"no active live session", "  no site set: no site named");
+        Check(MakeLiveBadge(true, 204, 10, 0).text.find(L"RadukCapture.com") == std::wstring::npos, "  no built-in RadukCapture.com");
         Check(!MakeLiveBadge(true, 401, 0, -1).live, "a refused token is not live: grey");
         Check(!MakeLiveBadge(true, 0, 0, -1).live, "on but no answer yet is not live: grey");
         Check(!MakeLiveBadge(true, 0, 5, 2).live, "no answer after working is not live: grey");
@@ -218,21 +225,21 @@ int main() {
 
         LiveSite none;
         Check(LiveSiteJson(none).empty(), "no site name: no site line at all");
+        // Phase 236: a place name and a Bortle class, never coordinates
+        // (LiveSite has no field for them any more).
         LiveSite a;
-        a.name = "Anthem, AZ"; a.latDeg = 33.8560429; a.lonDeg = -112.1167467; a.elevM = 567.84; a.bortle = 6;
+        a.name = "Anthem, AZ"; a.bortle = 6;
         const std::string sj = LiveSiteJson(a);
-        Check(sj == "{\"name\":\"Anthem, AZ\",\"lat\":33.86,\"lon\":-112.12,\"elev_m\":570,\"bortle\":6}",
-              "the site: name, two decimal places, elevation to 10 m, Bortle", sj);
-        LiveSite exact = a;
-        exact.latDeg = 33.123456789; exact.name = "  \"Site\"\\\n ";
-        const std::string ej = LiveSiteJson(exact);
-        Check(ej.find("33.12,") != std::string::npos && ej.find("33.123") == std::string::npos,
-              "an exact position pasted in still leaves with two decimals", ej);
+        Check(sj == "{\"name\":\"Anthem, AZ\",\"bortle\":6}", "the site: a place name and Bortle, nothing else", sj);
+        Check(sj.find("lat") == std::string::npos && sj.find("lon") == std::string::npos &&
+              sj.find("elev") == std::string::npos, "  no latitude, longitude or elevation key at all", sj);
+        LiveSite odd = a;
+        odd.name = "  \"Site\"\\\n ";
+        const std::string ej = LiveSiteJson(odd);
         Check(ej.find("\"name\":\"Site\"") != std::string::npos, "  quotes, backslashes and control characters are dropped", ej);
-        LiveSite wild = a; wild.latDeg = 200; wild.bortle = 12;
+        LiveSite wild = a; wild.bortle = 12;
         const std::string wj = LiveSiteJson(wild);
-        Check(wj.find("lat") == std::string::npos && wj.find("bortle") == std::string::npos,
-              "an impossible latitude or Bortle class is left out", wj);
+        Check(wj.find("bortle") == std::string::npos, "an impossible Bortle class is left out", wj);
         const std::string full = MakeLiveTelemetryJson(1798344000, a, 7, 6, "{\"full\":false}");
         Check(full == std::string("{\"v\":3,\"seq\":7,\"base\":6,\"utc\":\"2026-12-27T04:00:00Z\",\"site\":") + sj +
                       ",\"feed\":{\"full\":false}}",

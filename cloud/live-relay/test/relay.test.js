@@ -335,16 +335,40 @@ test('the relay keeps the history within the app\'s caps', () => {
   assert.strictEqual(next.full, true);
 });
 
-test('only the allowed site keys reach a viewer, rounded', () => {
+test('only the place name and Bortle reach a viewer: no coordinates (236)', () => {
   const t = takeTelemetry(JSON.stringify({
     v: 3, seq: 1, base: 0, utc: 'yesterday', host: 'STARMACHINE', path: 'D:\\\\x',
     site: { name: 'Anthem, AZ<script>', lat: 33.8560429, lon: -112.1167467, elev_m: 567.84, bortle: 6, station: 'KDVT', street: 'x' },
   }));
   assert.deepStrictEqual(Object.keys(t).sort(), ['base', 'feed', 'seq', 'site', 'strip', 'utc']);
   assert.strictEqual(t.utc, null, 'a utc that is not ISO is dropped');
-  assert.deepStrictEqual(t.site, { name: 'Anthem, AZscript', lat: 33.86, lon: -112.12, elev_m: 570, bortle: 6 });
+  assert.deepStrictEqual(t.site, { name: 'Anthem, AZscript', bortle: 6 }, 'an older app\'s coordinates are dropped');
   assert.strictEqual(cleanSite({ name: '' }), null);
-  assert.deepStrictEqual(cleanSite({ name: 'X', lat: 200, bortle: 11, elev_m: 'high' }), { name: 'X' });
+  assert.deepStrictEqual(cleanSite({ name: 'X', lat: 20, lon: 30, bortle: 11, elev_m: 500 }), { name: 'X' });
+});
+
+test('TEST CONNECTION: /check takes the token and publishes nothing (236)', async () => {
+  const r = await start();
+  try {
+    const check = (token) => fetch(r.base + '/check', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    assert.strictEqual((await check('wrong')).status, 401);
+    const ok = await check(TOKEN);
+    assert.strictEqual(ok.status, 204);
+    assert.strictEqual(ok.headers.get('x-viewers'), '0');
+    assert.strictEqual(r.state.counts.published, 0, 'nothing published');
+    assert.strictEqual((await (await fetch(r.base + '/status.json')).json()).state, 'nothing');
+    // What the app falls back to on an older relay: an empty publish is
+    // refused after the token is checked (415), and nothing is kept.
+    assert.strictEqual((await publish(r.base, Buffer.alloc(0))).status, 415);
+    assert.strictEqual((await publish(r.base, Buffer.alloc(0), 'wrong')).status, 401);
+    assert.strictEqual(r.state.counts.published, 0);
+  } finally { await r.stop(); }
+});
+
+test('site origins come from SITE_ORIGINS only, https and no path (236)', () => {
+  assert.deepStrictEqual(config({}).siteOrigins, [], 'no built-in site');
+  assert.deepStrictEqual(config({ SITE_ORIGINS: 'https://example.com/, https://www.example.com:8443,http://x.com,https://a.com/live,javascript:1' }).siteOrigins,
+                         ['https://example.com', 'https://www.example.com:8443']);
 });
 
 test('the strip keeps only its own shape', () => {
@@ -370,7 +394,7 @@ test('the deck is drawn only while someone watches, and every viewer gets it', a
     assert.ok(d, 'the viewer gets the deck');
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(JSON.parse(calls[0]).full, true, 'the renderer gets the whole feed');
-    assert.deepStrictEqual(d.site, SITE);
+    assert.deepStrictEqual(d.site, { name: SITE.name, bortle: SITE.bortle }, 'no coordinates reach a viewer');
     assert.deepStrictEqual(d.strip, STRIP, 'the viewer\'s strip, planet name and all');
     assert.strictEqual(d.offsetMin, -420, 'the PC\'s offset, for the strip\'s clock');
     assert.strictEqual(Buffer.from(d.jpeg, 'base64').equals(SAMPLE), true);
