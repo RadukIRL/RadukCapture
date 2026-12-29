@@ -33,6 +33,12 @@
 // (their terms ask to be named), and a card with the next launch and a
 // live countdown.
 //
+// Phase 237.0 (sky/MapLayers.h): the legend also carries a box for each of
+// Flights, Satellites, Rockets and NEOs, and is drawn on the map to drive
+// from (Shift+M) as well. A box's row is in Scene::toggles for the map to
+// answer a click; a layer that is off is not drawn, and Rockets off takes
+// the launch card with it.
+//
 // gui/SkySceneD2D.h draws the list with Direct2D, every colour through
 // night vision. tests/sky_scene.cpp checks it and, with --dump, writes it
 // out for tools/sky_mockup.py, which is how docs/images/phase213 was drawn:
@@ -50,6 +56,7 @@
 
 #include "SkyChart.h"    // CompassDir: East right, as every other mark on the map
 #include "SkyGlyphs.h"
+#include "MapLayers.h"   // phase 237.0
 
 namespace raduk::sky::scene {
 
@@ -97,7 +104,7 @@ inline float TextWidth(const std::string& s, Font f, float fontPx) {
 struct Stop { float pos = 0; Rgba c; };
 
 struct Item {
-    enum class Type { Radial, Circle, Line, Glyph, Text, Panel };
+    enum class Type { Radial, Circle, Line, Glyph, Text, Panel, Check };   // Check: phase 237.0's layer box
     Type  type = Type::Circle;
     float x = 0, y = 0, r = 0;      // centre and radius; a line's start; a panel's corner
     float x2 = 0, y2 = 0;           // a line's end; a panel's width and height
@@ -121,12 +128,22 @@ struct Label { std::string text; float x = 0, y = 0; Rgba c; int priority = 3; }
 
 struct Box { float l = 0, t = 0, r = 0, b = 0; };
 
+// Phase 237.0: a legend row that turns a layer on or off when clicked.
+struct LayerToggle { Box box; MapLayer layer = MapLayer::Flights; };
+inline bool InBox(const Box& b, float x, float y) { return x >= b.l && x <= b.r && y >= b.t && y <= b.b; }
+// The layer whose row is at (x, y), or -1.
+inline int LayerToggleAt(const std::vector<LayerToggle>& t, float x, float y) {
+    for (const auto& r : t) if (InBox(r.box, x, y)) return (int)r.layer;
+    return -1;
+}
+
 struct Scene {
     std::vector<Item>  under;   // before the stars
     std::vector<Item>  over;    // after the planets
     std::vector<Item>  top;     // last of all: the compass letters, never hidden
     std::vector<Label> labels;
     std::vector<Box>   marks;   // where the glyphs are: labels keep off them too
+    std::vector<LayerToggle> toggles;   // phase 237.0: the legend's layer rows
 };
 
 // ── Palette ──────────────────────────────────────────────────
@@ -138,6 +155,7 @@ constexpr uint32_t Accent  = 0x8FA7C4;
 constexpr uint32_t Dim     = 0x8E9096;
 constexpr uint32_t Text    = 0xE2E2DF;
 constexpr uint32_t Amber   = 0xD9A441;
+constexpr uint32_t Neo     = 0xFF9E26;   // phase 237.0: the map's NEO orange (1.0, 0.62, 0.15)
 constexpr uint32_t Green   = 0x7DB38E;
 constexpr uint32_t Plane   = 0xF4EEE2;
 constexpr uint32_t Trail   = 0xDCE6F2;
@@ -194,6 +212,7 @@ struct Frame {
     double sunAltDeg = -30.0;
     float sunX = 0, sunY = 0;      // the Sun, or the rim below it, on screen
     bool  showcase = false;        // the wall map: legend and launch card
+    bool  legend = false;          // phase 237.0: the legend (with its layer boxes) on any map
     float statusH = 0;             // the status lines' height at the bottom
 };
 
@@ -246,6 +265,8 @@ struct Counts {
     bool flightsOn = false;
     std::string flightCredit;          // "adsb.fi"
     bool roadster = false; double roadsterAu = 0;
+    int neos = 0, neosUp = 0;          // phase 237.0: the legend's NEOs row
+    MapLayers layers;                  // phase 237.0: what is drawn, and the boxes' ticks
 };
 
 // ── Builders ─────────────────────────────────────────────────
@@ -353,6 +374,7 @@ inline void BuildOver(const Frame& f, const std::vector<PlaneMark>& planes, cons
 
     // Satellites first: they are the most and the smallest.
     for (const auto& t : sats) {
+        if (!n.layers.SatShown(t.rocket)) continue;   // phase 237.0
         if (!t.lit) {
             v.push_back(Circle(t.x, t.y, 1.8f * k, Hex(pal::SatDark, 0.55f), true));
             continue;
@@ -401,6 +423,7 @@ inline void BuildOver(const Frame& f, const std::vector<PlaneMark>& planes, cons
 
     // A launch near enough to see: on the horizon at the pad's bearing.
     for (const auto& L : launches) {
+        if (!n.layers.rockets) break;   // phase 237.0
         const float sc = f.fontPx * 0.95f;
         mark(L.x, L.y, sc * 0.9f);
         if (L.liftoff) v.push_back(Circle(L.x, L.y, sc * 2.2f, Hex(pal::Flame, 0.22f), true));
@@ -427,6 +450,7 @@ inline void BuildOver(const Frame& f, const std::vector<PlaneMark>& planes, cons
 
     // Aircraft last, on top: they are near and they matter to a recording.
     for (const auto& p : planes) {
+        if (!n.layers.flights) break;   // phase 237.0
         const size_t m = p.trail.size();
         for (size_t i = 1; i < m; ++i) {
             const float t = (float)i / (float)m;
@@ -456,48 +480,68 @@ inline void BuildOver(const Frame& f, const std::vector<PlaneMark>& planes, cons
                              p.nearScope ? Hex(pal::Amber) : Hex(0xFFF3DD, 0.95f), p.nearScope ? 0 : 1 });
     }
 
-    if (!f.showcase) return;
+    if (!f.showcase && !f.legend) return;
     const float pad = f.fontPx * 0.7f;
 
-    // The legend, lower left above the status lines.
+    // The legend, lower left above the status lines. Phase 237.0: a box at
+    // the start of each layer's row; the whole row is the click target.
+    // A layer that is off keeps its count, dimmed, so the box says what
+    // would come back.
     {
-        struct Row { Kind k; std::string t; Rgba b, p, d, a; };
-        char b0[64], b1[64], b2[64], b3[64];
-        if (n.flightsOn) std::snprintf(b0, sizeof(b0), "Aircraft  %d", n.planes);
-        else             std::snprintf(b0, sizeof(b0), "Aircraft  feed down");
+        struct Row { Kind k; std::string t; Rgba b, p, d, a; int layer; };   // layer -1: no box
+        char b0[64], b1[64], b2[64], b3[64], b4[64];
+        if (n.flightsOn) std::snprintf(b0, sizeof(b0), "Flights  %d", n.planes);
+        else             std::snprintf(b0, sizeof(b0), "Flights  feed down");
         std::snprintf(b1, sizeof(b1), "Satellites  %d (%d sunlit)", n.sats, n.satsLit);
-        std::snprintf(b2, sizeof(b2), "Rocket bodies  %d", n.rocketBodies);
-        if (n.roadster) std::snprintf(b3, sizeof(b3), "Tesla Roadster  %.2f AU", n.roadsterAu);
-        else            std::snprintf(b3, sizeof(b3), "Tesla Roadster  not yet fetched");
+        std::snprintf(b2, sizeof(b2), "Rockets  %d in orbit", n.rocketBodies);
+        std::snprintf(b3, sizeof(b3), "NEOs  %d (%d up)", n.neos, n.neosUp);
+        if (n.roadster) std::snprintf(b4, sizeof(b4), "Tesla Roadster  %.2f AU", n.roadsterAu);
+        else            std::snprintf(b4, sizeof(b4), "Tesla Roadster  not yet fetched");
         const std::vector<Row> rows = {
-            { Kind::Aircraft, b0, Hex(pal::Plane), none, none, none },
-            { Kind::Satellite, b1, Hex(pal::SatBody), Wing(false), none, none },
-            { Kind::RocketBody, b2, Hex(pal::Rocket), none, none, Hex(pal::RocketB) },
-            { Kind::Car, b3, Hex(pal::Car), Hex(pal::Glass), Hex(pal::Tyre), Hex(pal::Helmet) },
+            { Kind::Aircraft, b0, Hex(pal::Plane), none, none, none, (int)MapLayer::Flights },
+            { Kind::Satellite, b1, Hex(pal::SatBody), Wing(false), none, none, (int)MapLayer::Satellites },
+            { Kind::RocketBody, b2, Hex(pal::Rocket), none, none, Hex(pal::RocketB), (int)MapLayer::Rockets },
+            { Kind::Neo, b3, Hex(pal::Neo), none, none, none, (int)MapLayer::Neos },
+            { Kind::Car, b4, Hex(pal::Car), Hex(pal::Glass), Hex(pal::Tyre), Hex(pal::Helmet), -1 },
         };
         const float rowH = f.fontPx * 1.45f;
+        const float boxR = f.fontPx * 0.38f;
+        const float glyphX = pad + boxR * 2.0f + f.fontPx * 0.45f + f.fontPx * 0.7f;   // from the panel's left
+        const float textX = glyphX + f.fontPx * 1.1f;
         const std::string credit = n.flightCredit.empty() ? "" : "Aircraft data: " + n.flightCredit;
         float tw = 0;
         for (const auto& r : rows) tw = std::max(tw, TextWidth(r.t, Font::Label, f.fontPx));
-        tw = std::max(tw, TextWidth(credit, Font::Small, f.fontPx));
-        const float w = pad * 2 + f.fontPx * 2.0f + tw;
+        const float w = std::max(textX + tw + pad, pad * 2 + TextWidth(credit, Font::Small, f.fontPx));
         const float h = pad * 2 + rowH * rows.size() + (credit.empty() ? 0.0f : f.fontPx * 1.1f);
         const float x0 = pad, y0 = f.h - f.statusH - h - pad * 0.6f;
         v.push_back(Panel(x0, y0, w, h, Hex(0x121316, 0.86f), Hex(pal::Line, 0.95f)));
         for (size_t i = 0; i < rows.size(); ++i) {
             const auto& r = rows[i];
             const float gy = y0 + pad + rowH * (i + 0.5f);
-            v.push_back(Glyph(r.k, x0 + pad + f.fontPx * 0.7f, gy, f.fontPx * 0.62f,
+            const bool on = r.layer < 0 || n.layers.Shown((MapLayer)r.layer);
+            if (r.layer >= 0) {
+                Item c; c.type = Item::Type::Check;
+                c.x = x0 + pad + boxR; c.y = gy; c.r = boxR; c.w = 1.3f * k;
+                c.fill = on;
+                c.c = Hex(on ? pal::Text : pal::Dim, 0.95f);
+                c.body = Hex(0x0B0C0E, 0.9f);
+                v.push_back(c);
+                s.toggles.push_back({ { x0, gy - rowH * 0.5f, x0 + w, gy + rowH * 0.5f }, (MapLayer)r.layer });
+            }
+            const float ga = on ? 1.0f : 0.35f;
+            v.push_back(Glyph(r.k, x0 + glyphX, gy, f.fontPx * 0.62f,
                               r.k == Kind::Satellite ? 1.5708f : r.k == Kind::Aircraft ? 0.785f : 0.0f,
-                              r.b, r.p, r.d, r.a, none, outline, 0.8f));
-            v.push_back(Text(x0 + pad + f.fontPx * 1.8f, gy - f.fontPx * 0.62f, r.t, Font::Label, Hex(pal::Text, 0.92f)));
+                              Alpha(r.b, r.b.a * ga), Alpha(r.p, r.p.a * ga), Alpha(r.d, r.d.a * ga),
+                              Alpha(r.a, r.a.a * ga), none, Alpha(outline, outline.a * ga), 0.8f));
+            v.push_back(Text(x0 + textX, gy - f.fontPx * 0.62f, r.t, Font::Label,
+                             on ? Hex(pal::Text, 0.92f) : Hex(pal::Dim, 0.6f)));
         }
         if (!credit.empty())
             v.push_back(Text(x0 + pad, y0 + h - pad - f.fontPx * 0.95f, credit, Font::Small, Hex(pal::Dim, 0.9f)));
     }
 
-    // The next launch, upper right.
-    if (card.has) {
+    // The next launch, upper right: the wall map's, and a Rockets layer.
+    if (card.has && f.showcase && n.layers.rockets) {
         const float w = std::max({ TextWidth(card.countdown, Font::Hero, f.fontPx), TextWidth(card.name, Font::Label, f.fontPx),
                                    TextWidth(card.sub, Font::Small, f.fontPx), TextWidth(card.seen, Font::Small, f.fontPx),
                                    f.fontPx * 11.0f }) + pad * 2;

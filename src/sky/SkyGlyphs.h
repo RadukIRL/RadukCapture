@@ -41,7 +41,7 @@ struct Part {
     std::vector<P2> pts;   // closed, in order
 };
 
-enum class Kind { Aircraft, Satellite, RocketBody, Rocket, Car, Telescope };
+enum class Kind { Aircraft, Satellite, RocketBody, Rocket, Car, Telescope, Neo };   // Neo: phase 237.0's legend diamond
 
 inline const char* KindName(Kind k) {
     switch (k) {
@@ -51,6 +51,7 @@ inline const char* KindName(Kind k) {
     case Kind::Rocket:     return "rocket";
     case Kind::Car:        return "car";
     case Kind::Telescope:  return "telescope";
+    case Kind::Neo:        return "neo";
     }
     return "?";
 }
@@ -167,6 +168,8 @@ inline const std::vector<Part>& Parts(Kind k) {
     static const std::vector<Part> rk  = detail::MakeRocket(true);
     static const std::vector<Part> car = detail::MakeCar();
     static const std::vector<Part> tel = detail::MakeTelescope();
+    // Phase 237.0: the NEO's orange diamond, for the legend's NEOs row.
+    static const std::vector<Part> neo = { { Role::Body, { {0.0f, -1.0f}, {0.62f, 0.0f}, {0.0f, 1.0f}, {-0.62f, 0.0f} } } };
     switch (k) {
     case Kind::Aircraft:   return air;
     case Kind::Satellite:  return sat;
@@ -174,6 +177,7 @@ inline const std::vector<Part>& Parts(Kind k) {
     case Kind::Rocket:     return rk;
     case Kind::Car:        return car;
     case Kind::Telescope:  return tel;
+    case Kind::Neo:        return neo;
     }
     return air;
 }

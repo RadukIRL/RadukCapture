@@ -138,6 +138,7 @@
 #include "core/NeoDesk.h"         // phase 128: near-Earth objects on the map
 #include "core/SkyExtrasDesk.h"   // phase 213.0: launches and the Roadster on the wall map
 #include "sky/AircraftSky.h"      // phase 213.0: aircraft as seen from the site
+#include "sky/MapLayers.h"        // phase 237.0: the sky maps' Rockets, NEOs, Satellites and Flights
 #include "net/FlightWatch.h"       // phase 204.1: each aircraft's path through this sky
 #include "core/PhemuDesk.h"       // phase 141.0: Galilean mutual events
 #include "core/JupiterDesk.h"     // phase 137: moon and shadow transits, the Red Spot
@@ -2654,6 +2655,21 @@ static int RunApp(bool useEmulator) {
     for (auto* m : kMaps) { m->SetMount(mount); m->Hide(); }
     // Phase 213.0: the wall map carries the legend and the next-launch card.
     skyMap.SetShowcase(true);
+    // Phase 237.0: Rockets, NEOs, Satellites and Flights on or off
+    // (sky/MapLayers.h), from rig.ini [Rig]; all on when a key is missing.
+    // The map to drive from gets the legend and its boxes too. A click on
+    // a box, or PREFS, goes through applyMapLayers by the Settings window.
+    {
+        const raduk::sky::MapLayers layers = raduk::sky::LoadMapLayers([](const char* key) {
+            char v[16] = {};
+            GetPrivateProfileStringA("Rig", key, "", v, sizeof(v),
+                                     raduk::core::RigConfig::PublicIniPath().c_str());
+            return std::string(v);
+        });
+        for (auto* m : kMaps) m->SetLayers(layers);
+        Log("[MAPLAYERS] %s\n", raduk::sky::MapLayersText(layers).c_str());
+    }
+    skyMap2.SetLegend(true);
 
     // ── Phase 42: five-monitor workspace ──────────────────────
     // Detect how many screens there are, pick the layout profile for
@@ -13747,6 +13763,22 @@ static int RunApp(bool useEmulator) {
             raduk::core::SlewFrameKey(m));
         slog.System("Frame after a slew to a planet: %s", raduk::core::SlewFrameKey(m));
     });
+    // Phase 237.0: the sky maps' layers. One set for both maps and PREFS: a
+    // box in either map's legend or a button in PREFS lands here, is saved
+    // to rig.ini [Rig] and handed to the other two (a map or the window
+    // given the set it already has does nothing, so nothing loops).
+    auto applyMapLayers = [&](const raduk::sky::MapLayers& l) {
+        const std::string ini = raduk::core::RigConfig::PublicIniPath();
+        for (raduk::sky::MapLayer k : raduk::sky::kMapLayers)
+            WritePrivateProfileStringA("Rig", raduk::sky::MapLayerIniKey(k), l.Shown(k) ? "1" : "0", ini.c_str());
+        for (auto* m : kMaps) m->SetLayers(l);
+        settingsWin.SetMapLayers(l);
+        Log("[MAPLAYERS] %s (saved)\n", raduk::sky::MapLayersText(l).c_str());
+        slog.System("Sky map layers: %s", raduk::sky::MapLayersText(l).c_str());
+    };
+    settingsWin.SetMapLayers(skyMap.Layers());
+    settingsWin.SetMapLayersCallback(applyMapLayers);
+    for (auto* m : kMaps) m->SetLayersCallback(applyMapLayers);
     toolbar.SetPrefsCallback([&]() { settingsWin.Show(window.Handle()); });
     toolsWin.SetSelfTestCallback([&]() { skyRunWindow.Show(); });   // phase 195.0
     toolsWin.SetCollimateCallback([&]() {                            // phase 187.1
@@ -14377,6 +14409,41 @@ static int RunApp(bool useEmulator) {
                     if (_stricmp(profiles.Profiles()[i].name.c_str(), want.c_str()) == 0) idx = i;
                 if (!controls.LoadProfileIndex(idx))
                     g_scenario->ActionFailed("no profile called '" + want + "'");
+                break;
+            }
+            // Phase 237.0: a click on a layer's row in a map's legend
+            // ("MAP:LAYER Satellites" on M, "MAP2:LAYER Flights" on Shift+M),
+            // its button in PREFS ("PREFS MAP Rockets"), and what rig.ini
+            // holds now ("MAP:LAYERS RIGINI"). Each change logs [MAPLAYERS].
+            if (a.arg.rfind("MAP:LAYER ", 0) == 0 || a.arg.rfind("MAP2:LAYER ", 0) == 0) {
+                const bool second = a.arg[3] == '2';
+                raduk::gui::SkyMapWindow& m = second ? skyMap2 : skyMap;
+                const std::string name = a.arg.substr(second ? 11 : 10);
+                int which = -1;
+                for (raduk::sky::MapLayer l : raduk::sky::kMapLayers)
+                    if (_stricmp(raduk::sky::MapLayerName(l), name.c_str()) == 0) which = (int)l;
+                if (which < 0) { g_scenario->ActionFailed("no map layer called '" + name + "'"); break; }
+                if (!m.IsVisible()) m.Show();
+                UpdateWindow(m.Handle());   // paint now, so the legend's rows are where a click finds them
+                if (!m.ClickLayerRow((raduk::sky::MapLayer)which))
+                    g_scenario->ActionFailed("no legend row for " + name + " on the " + (second ? "second " : "") + "map");
+                break;
+            }
+            if (a.arg.rfind("PREFS MAP ", 0) == 0) {
+                settingsWin.Show(window.Handle());
+                if (!settingsWin.ScenarioMapLayer(a.arg.substr(10)))
+                    g_scenario->ActionFailed("no PREFS map layer called '" + a.arg.substr(10) + "'");
+                break;
+            }
+            if (a.arg == "MAP:LAYERS RIGINI") {
+                const raduk::sky::MapLayers onDisk = raduk::sky::LoadMapLayers([](const char* key) {
+                    char v[16] = {};
+                    GetPrivateProfileStringA("Rig", key, "", v, sizeof(v),
+                                             raduk::core::RigConfig::PublicIniPath().c_str());
+                    return std::string(v);
+                });
+                Log("[MAPLAYERS] rig.ini: %s; M map: %s; Shift+M map: %s\n", raduk::sky::MapLayersText(onDisk).c_str(),
+                    raduk::sky::MapLayersText(skyMap.Layers()).c_str(), raduk::sky::MapLayersText(skyMap2.Layers()).c_str());
                 break;
             }
             // Phase 128: what confirming FOLLOW on the map's first NEO does.
