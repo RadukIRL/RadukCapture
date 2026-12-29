@@ -3369,3 +3369,22 @@ the bench already showed, so the night only has to confirm it. The plan is
     each window nothing sits on top of something else and no label or
     button is cut off. Mount Control still shows RA, Dec, TRK and ALT/AZ
     beside its arrows.
+
+205. **AUTO LEVEL leaves a MANUAL heater alone, and AUTO's scale** (backlog
+    0.14, added 2026-12-29, indoors; on the bench by `dew_heater` sections 9 and 10 and in the
+    emulator by `dew-slider.scn`, not yet on the owner's controller). No
+    sky needed: the controller on 12 V, the dew ring on heater 1, USB-C
+    to StarMachine, the app open on DEW. Press MANUAL on heater 1 and set
+    POWER to 50. Then drag heater 1's AUTO LEVEL slider all the way down
+    and let go. Pass: the log has `[DEW] heater 1 AUTO LEVEL 1 kept for
+    the AUTO button; nothing sent: the heater stays MANUAL 50 %`, no
+    `[DEW] asked: heater 1 AUTO`, the panel still shows MANUAL 50 %, and
+    the supply amps do not rise. Then the scale, which the protocol notes
+    do not settle (item 173): press AUTO, set AUTO LEVEL to 1, wait a
+    minute and note the supply amps and the ring's watts; then 10, wait a
+    minute, note them again; then OFF. Each change logs a `[DEW] state:`
+    line with volts, amps, the over-current flag and both heaters' modes.
+    Send those `[DEW]` lines: they say whether 1 or 10 is the gentle end
+    and what AUTO draws against MANUAL 50 %, which goes into item 173's
+    record. A `[DEW] state:` line with `over current YES` is a fail to
+    report, with the lines around it.

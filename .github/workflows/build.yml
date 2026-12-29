@@ -258,6 +258,28 @@ jobs:
           }
           exit $rc
 
+      # Backlog 0.14 (2026-12-29): letting go of the dew heater's AUTO
+      # LEVEL slider on a MANUAL heater sends no AUTO, and on a heater in
+      # AUTO sends the new level. A gate: log lines against the emulator's
+      # stand-in 2x. Right after the builds, so it answers in minutes.
+      - name: Dew slider scenario
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 dew-slider
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "dew-slider*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Write-Host "== report"
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+              Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
+                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[DEW\]|\[SCENARIO\]' | ForEach-Object { $_.Line } }
+            }
+          }
+          exit $rc
+
       - name: Bench tests
         shell: pwsh
         run: ./tests/run-tests.ps1
