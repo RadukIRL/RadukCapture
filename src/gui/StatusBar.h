@@ -167,7 +167,7 @@ public:
     // the panel is not showing them (hidden with U, a zoom, a small window).
     // The focuser's MOVING stays here either way: it is a state, not a reading.
     void SetPanelCarries(bool focus, bool temps) { m_panelFocus = focus; m_panelTemps = temps; }
-    // Phase 236.0: the panel's MOUNT tab, while it is open, shows RA, Dec and
+    // Phase 238.0: the panel's MOUNT tab, while it is open, shows RA, Dec and
     // the tracking rate, so the strip leaves its mount field out; it carries
     // it again whenever another tab is open (or the panel is hidden).
     void SetPanelMount(bool on) { m_panelMount = on; }
@@ -388,7 +388,7 @@ private:
     bool        m_solar       = false;   // debt S4
     bool        m_panelFocus  = false;   // 207.0: the telemetry panel shows the position
     bool        m_panelTemps  = false;   // 207.0: ... and the CAM and FOC temperatures
-    bool        m_panelMount  = false;   // 236.0: the open MOUNT tab shows RA, Dec, TRK
+    bool        m_panelMount  = false;   // 238.0: the open MOUNT tab shows RA, Dec, TRK
     bool        m_dockFps     = false;   // 207.0b: the dock's FRAMES line shows FPS
     std::string m_flightsText;           // phase 204.0
     int         m_flightsLight = 0;

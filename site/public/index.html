@@ -74,7 +74,7 @@
     .then(function (r) { return r.json(); })
     .then(function (c) {
       var relay = String((c && c.relay) || '').replace(/\/+$/, '');
-      if (!/^https:\/\/[a-z0-9.-]+\.run\.app$/.test(relay)) return;
+      if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9._\/-]*)?$/i.test(relay)) return;
       poll(relay);
       setInterval(function () { poll(relay); }, 30000);
     })

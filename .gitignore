@@ -11,6 +11,13 @@ build_emu/
 logs/
 apex_data/
 rig.ini
+# Phase 236: live streaming settings (PREFS > LIVE STREAMING) and the
+# relay/site deploy settings. The token itself is only ever in Windows
+# Credential Manager, never in a file.
+live_streaming.ini
+relay.env
+site.env
+.env
 
 # IDE / local
 .vs/

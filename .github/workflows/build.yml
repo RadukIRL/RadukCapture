@@ -320,7 +320,7 @@ jobs:
           }
           exit $rc
 
-      # Phase 236.0 (backlog 1.12): every panel tab opens at a 1280x720
+      # Phase 238.0 (backlog 1.12): every panel tab opens at a 1280x720
       # screen's preview and the owner's, and logs "[VIEW] tab NAME fits": every control inside the
       # panel, none on another's pixels, no clipped text; the strip leaves RA
       # and DEC to the open MOUNT tab. A gate: it checks log lines.
@@ -338,7 +338,7 @@ jobs:
           }
           exit $rc
 
-      # Phase 236.1 (backlog 1.12): the other studio windows (GoTo, the maps,
+      # Phase 238.1 (backlog 1.12): the other studio windows (GoTo, the maps,
       # Help, AI, Tools, Databases, Mount Control) open together and each one
       # with controls logs "[VIEW] window TITLE fits". A gate on log lines.
       - name: Windows layout scenario

@@ -3,9 +3,14 @@
 # cloud/live-relay/setup.sh -- deploy the live view relay (LV1a)
 #
 # Run in Cloud Shell, from this folder, signed in as the project owner:
+#     cp relay.env.example relay.env     (once; fill in your project and site)
 #     bash setup.sh
 #
-# Creates, in project radukcapture (us-west1), only what the relay needs
+# Phase 236: nothing here names a project or a site. PROJECT, REGION,
+# SERVICE and SITE_ORIGINS come from relay.env (gitignored) or the
+# environment, so anyone can run a relay for their own website.
+#
+# Creates, in your project and region, only what the relay needs
 # (docs/LIVE-VIEW-SPEC.md 4.4): a runtime service account, two secrets
 # (the publish token and a viewer key, random, never printed in full
 # unless you ask), read access to those two secrets for that account and
@@ -17,12 +22,19 @@
 # ============================================================
 set -euo pipefail
 
-PROJECT="${PROJECT:-radukcapture}"
-REGION="${REGION:-us-west1}"
-SERVICE="live-relay"
-SA_NAME="live-relay-runtime"
-SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck disable=SC1091
+[[ -f "${HERE}/relay.env" ]] && set -a && . "${HERE}/relay.env" && set +a
+PROJECT="${PROJECT:-}"
+REGION="${REGION:-us-west1}"
+SERVICE="${SERVICE:-live-relay}"
+SITE_ORIGINS="${SITE_ORIGINS:-}"
+if [[ -z "${PROJECT}" || "${PROJECT}" == "my-project-id" || -z "${SITE_ORIGINS}" || "${SITE_ORIGINS}" == *example.com* ]]; then
+  echo "Stopped: set PROJECT and SITE_ORIGINS in ${HERE}/relay.env first (cp relay.env.example relay.env)."
+  exit 1
+fi
+SA_NAME="${SERVICE}-runtime"
+SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
 PUBLIC=0
 [[ "${1:-}" == "--public" ]] && PUBLIC=1
 
@@ -71,20 +83,20 @@ gcloud run deploy "${SERVICE}" --source "${HERE}" --region "${REGION}" \
   --max-instances 1 --min-instances 0 --concurrency 1000 --timeout 3600 \
   --cpu 1 --memory 256Mi \
   --allow-unauthenticated \
-  --set-env-vars "MAX_VIEWERS=25,MAX_PER_ADDRESS=3,MAX_FPS=2" \
+  --set-env-vars "^|^MAX_VIEWERS=25|MAX_PER_ADDRESS=3|MAX_FPS=2|SITE_ORIGINS=${SITE_ORIGINS}" \
   --update-secrets "${SECRETS}" ${CLEAR} --quiet
 
 URL="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --format='value(status.url)')"
 
-echo "== Smoke test: one sample picture"
+echo "== Smoke test: the token check (publishes nothing)"
 CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
   -H "Authorization: Bearer $(gcloud secrets versions access latest --secret live-publish-token)" \
-  -H 'Content-Type: image/jpeg' --data-binary @"${HERE}/test/fixtures/sample.jpg" "${URL}/publish")"
-echo "   publish answered ${CODE} (204 is right)"
+  "${URL}/check")"
+echo "   check answered ${CODE} (204 is right)"
 
 echo
 echo "Relay:        ${URL}"
-echo "Publish URL:  ${URL}/publish   (goes in rig.ini on StarMachine, see README.md)"
+echo "Site origins: ${SITE_ORIGINS}"
 if [[ "${PUBLIC}" == 0 ]]; then
   echo "Viewer link:  ${URL}/?key=\$(gcloud secrets versions access latest --secret live-viewer-key)"
   echo "              run that line's \$(...) part to see the key; share the link only with people you choose"
@@ -92,7 +104,10 @@ else
   echo "Viewer link:  ${URL}/   (public)"
 fi
 echo
-echo "For StarMachine, copy the whole next line into cmd (it stores the publish token):"
-echo "cmdkey /generic:RadukCapture/LiveView/relay /user:relay /pass:$(gcloud secrets versions access latest --secret live-publish-token)"
+echo "In RadukCapture: PREFS > LIVE STREAMING"
+echo "  Relay address:  ${URL}"
+echo "  Publish token:  paste the output of the next line (shown only when you run it):"
+echo "                  gcloud secrets versions access latest --secret live-publish-token"
+echo "  then SAVE and TEST CONNECTION. The token goes to Windows Credential Manager only."
 echo
 echo "Why a publish was refused, if it was: gcloud run services logs read ${SERVICE} --region ${REGION} --limit 30"

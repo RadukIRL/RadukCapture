@@ -278,7 +278,7 @@ are today's tabs; Deep Sky's FOCUS and DEW are today's.
 
 ### 4.4 The panel's tabs under the contract (phase 207.1)
 
-*Built in part as phase 236.0 (2026-12-28): every control and readout on
+*Built in part as phase 238.0 (2026-12-28): every control and readout on
 the five tabs classified with one home (`core/TabLayout.h`, printed in
 [the contract](View-Layout-Contract.md)), the repeats of the view's
 readings dropped, the strip leaving RA and DEC to the open MOUNT tab, and
@@ -364,7 +364,7 @@ presenter strip's buttons are clicked, not typed into *(inferred from
 
 ### 4.7 The other studio windows under the contract
 
-*Built as phase 236.1 (2026-12-29): the table below, with each window's
+*Built as phase 238.1 (2026-12-29): the table below, with each window's
 readings placed, is `core/TabLayout.h`'s `WindowTable()`, printed in
 [the contract](View-Layout-Contract.md); `windows.scn` measures every
 window with controls.*
@@ -1051,7 +1051,7 @@ for real when its item is built:
 | Check | Kind | Proves | Backlog |
 |---|---|---|---|
 | `view-roi.scn` with the presenter strip on | scenario (exists, extended) | The preview's regions still fit with the strip's 64 px gone, at 1262 x 1000 and at 760 x 650 | 2.5 |
-| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` *(built as `tabs.scn`, 236.0, Planetary's five tabs at the 1280x720 screen's preview (760x650) and the owner's (1262x1000))* | 207.1 |
+| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` *(built as `tabs.scn`, 238.0, Planetary's five tabs at the 1280x720 screen's preview (760x650) and the owner's (1262x1000))* | 207.1 |
 | A mode-switch scenario | scenario | Switching keeps devices, target, record and placement; switching is refused while recording, with its reason | 4.1 |
 | A wall-states scenario | scenario | Each of W-1 to W-11 renders with its badge, at 1920 x 1080 and at 3840 x 2160 | 2.3 |
 | A wall-faults scenario | scenario, 157's fault table | Every injected fault puts its caption-table text on the wall, and no fault text | 2.3 |

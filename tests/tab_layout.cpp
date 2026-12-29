@@ -1,4 +1,4 @@
-// tab_layout: phase 236.0 (roadmap 207.1, backlog 1.12). The panel's tabs
+// tab_layout: phase 238.0 (roadmap 207.1, backlog 1.12). The panel's tabs
 // under the view layout contract (core/TabLayout.h): every control and
 // readout has one home, the readings the main view shows are left off the
 // tabs, and the check that tests/scenarios/tabs.scn runs on each open tab
@@ -34,7 +34,7 @@ int main() {
         for (const Entry& e : Table()) tabs.insert(e.tab);
         for (const char* t : { "ALL", "CAMERA", "FOCUS", "MOUNT", "OUTPUT", "DEW" }) CHECK(tabs.count(t) == 1);
         CHECK(tabs.size() == 6);
-        // The repeats 236.0 dropped stay dropped, each with its home named.
+        // The repeats 238.0 dropped stay dropped, each with its home named.
         const Entry* align = Find("CAMERA", "RGB ALIGN's shift");
         CHECK(align && !align->onTab && align->home == Home::ToolRow);
         const Entry* temp = Find("FOCUS", "The focuser's temperature");
@@ -73,7 +73,7 @@ int main() {
         CHECK(Check(v, 543).Fits());
     }
     // Two labels with words on the same pixels: the MOUNT tab's acquisition
-    // line and SKYMAP LOCKED before 236.0.
+    // line and SKYMAP LOCKED before 238.0.
     {
         std::vector<Box> v = { B(7, "static", "PLANET LOCK ACTIVE", 110, 200, 417, 221),
                                B(8, "static", "SKYMAP LOCKED", 110, 200, 313, 221) };
@@ -118,7 +118,7 @@ int main() {
         CHECK(r.controls == 1);
     }
 
-    // ── 236.1: the other windows ──
+    // ── 238.1: the other windows ──
     {
         std::set<std::string> wins;
         for (const WindowEntry& e : WindowTable()) {
