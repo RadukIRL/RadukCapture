@@ -5,11 +5,15 @@
 # scene: WEATHER:SHOW opens the deck with it alone (as Shift+W does), and
 # its REFRESH asks the app's own weather source for a new reading, the same
 # refresh Browser mode's button sends. Then the whole deck, six panels.
+# The site is set (Anthem's centre, as windows.scn), so the app does not
+# stop at startup to ask for one.
 
 name    Weather: the Telemetry deck's WEATHER and its refresh
 timeout 90
 
 rig     WeatherSource=internal
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
 
 expect 30  [SCENARIO] Weather
 wait   3
