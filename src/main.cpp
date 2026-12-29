@@ -7903,6 +7903,51 @@ static int RunApp(bool useEmulator) {
     }
     // Backlog 1.3 (2026-12-28): the focuser never moves during a recording.
     autofocus.SetRecordingProbe([&capturer]() { return capturer.IsRecording(); });
+    // Phase 239.0: the Focus tab's V-curve (core/VCurve.h, display only).
+    // The CFZ from a measured step size when CALIBRATE FOCUS has made one,
+    // else the derived 4.06 um, labelled so; the bursts the run took, for
+    // each planetary step's band-mean; the newest run on record at start.
+    namespace vcv = raduk::core::vcurve;
+    auto vcurveCfz = [&]() {
+        const raduk::core::AutofocusParams& P = autofocus.RunParams();
+        const bool measured = P.umPerStep > 0 && P.umPerStepSource == "CALIBRATE FOCUS";
+        const auto& rig = raduk::core::RigConfig::Get();
+        return vcv::CfzFor(rig.Train().FocalRatio(rig.apertureMm),
+                           measured ? P.umPerStep : raduk::core::optics::kUmPerStep, measured);
+    };
+    auto vcurveBursts = [&]() {
+        std::vector<vcv::Burst> out;
+        for (const auto& b : autofocus.LastBursts()) out.push_back({ b.pos, b.scores, b.seconds, b.peakMax });
+        return out;
+    };
+    auto vcurveFromRecord = [&]() {
+        const std::string rigTag = useEmulator ? "emulator" : "hardware";
+        vcv::View v = vcv::LastFromHistory(readFocusHistory(), rigTag, FocusTrainNow());
+        // The fine-tunes' probes are in telemetry.db (the history line has
+        // none). It records the real sky only, so the emulator reads it not.
+        if (!useEmulator) {
+            raduk::core::telemetry::SqliteReader rd(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
+            std::string why;
+            if (rd.Open(why)) {
+                raduk::core::telemetry::Rows dec, pts;
+                rd.Rows("SELECT d.refine_id, d.kind, d.pos_before, d.pos_after, d.fit_pos, d.fit_sigma, d.decision, "
+                        "d.target, d.t_utc_ms FROM focus_decision d WHERE d.kind IN ('refine','nudge') AND EXISTS "
+                        "(SELECT 1 FROM focus_point p WHERE p.refine_id = d.refine_id) ORDER BY d.t_utc_ms DESC LIMIT 1", dec);
+                if (!dec.empty() && dec[0].size() >= 9) {
+                    std::string id;
+                    for (char c : dec[0][0]) if (std::isdigit((unsigned char)c) || c == '-') id += c;   // "1798363688-155186"
+                    rd.Rows("SELECT pos, score, spread, kept, why, direction, peak FROM focus_point WHERE refine_id = '" +
+                            id + "' ORDER BY id", pts);
+                    v = vcv::Newer(v, vcv::FromRows(dec[0], pts, true, rigTag));
+                }
+            } else {
+                Log("[VCURVE] telemetry.db not read (%s): the history alone\n", why.c_str());
+            }
+        }
+        if (v.valid) vcv::SetCfz(v, vcurveCfz());
+        return v;
+    };
+
     autofocus.SetOnComplete([&](raduk::core::AFResult result) {
         // Phase 155.4: every autofocus result, on the sweep's own thread.
         {
@@ -8007,6 +8052,45 @@ static int RunApp(bool useEmulator) {
                 const std::string swJson = fh::SweepJson(sw);
                 appendFocusLine(swJson);
                 tel::Emit(tel::FocusSweepRow(sw, swJson, tel::SessionId()));   // phase 196.1
+            }
+            // Phase 239.0: this run's curve on the Focus tab. Display only.
+            {
+                const auto& rr = autofocus.LastRefine();
+                const auto& ar = autofocus.LastApproach();
+                const std::string rigTag = useEmulator ? "emulator" : "hardware";
+                vcv::View v;
+                if (rr.ran && !rr.points.empty()) {
+                    std::vector<vcv::Probe> pr;
+                    for (const auto& p : rr.points) {
+                        vcv::Probe q;
+                        q.pos = p.pos; q.score = p.score; q.spread = p.spread; q.dir = p.dir;
+                        q.peak = p.peak > 0 ? (int)std::lround(p.peak) : -1; q.kept = p.kept;
+                        pr.push_back(q);
+                    }
+                    v = vcv::FromProbes(pr, rr.start, rr.baseScore, NAN, result.bestPosition, rr.fitPos, rr.fitSigma,
+                                        rr.decision, rr.nudge, sw.at.target, sw.unixSec, false, rigTag);
+                } else if (ar.ran && !ar.points.empty()) {
+                    std::vector<vcv::HfdPoint> hp;
+                    for (const auto& p : ar.points) {
+                        vcv::HfdPoint q;
+                        q.pos = p.pos; q.dir = p.dir; q.hfd = p.hfd; q.sigma = p.sigma; q.ok = p.ok;
+                        q.peak = p.peak > 0 ? (int)std::lround(p.peak) : -1;
+                        hp.push_back(q);
+                    }
+                    v = vcv::FromApproach(hp, ar.start, ar.handover, ar.fitPos, ar.fitSigma, ar.decision,
+                                          sw.at.target, sw.unixSec, false, rigTag);
+                } else {
+                    raduk::core::replay::J j;
+                    if (raduk::core::replay::Reader(fh::SweepJson(sw)).Parse(j)) v = vcv::FromSweepLine(j, false);
+                }
+                vcv::ApplyBursts(v, vcurveBursts());
+                if (v.valid) {
+                    vcv::SetCfz(v, vcurveCfz());
+                    Log("[VCURVE] %s, %d points (%d from a burst's band-mean): %s; %s%s%s\n", vcv::KindName(v.kind),
+                        (int)v.pts.size(), v.banded, v.fitLine.text.c_str(), v.shape.text.c_str(),
+                        v.shape.clean ? "" : ", ", v.shape.flag.c_str());
+                    controls.SetVCurve(std::move(v));
+                }
             }
             // Phase 198.3: REFINE's probes and the REFINE / keeper decision,
             // each with why, keyed to this sweep row.
@@ -8129,6 +8213,15 @@ static int RunApp(bool useEmulator) {
         if (core.afCtl.RefineMode()) core.afCtl.StartFineTune();
         else startAutofocus();
     };
+
+    // Phase 239.0: the newest run on record, until this session runs one.
+    {
+        vcv::View v = vcurveFromRecord();
+        Log("[VCURVE] at start: %s\n", v.valid ? (std::string(vcv::KindName(v.kind)) + ", " + v.target + ", " +
+                                                  std::to_string(v.pts.size()) + " points").c_str()
+                                                : "no run with points on record");
+        controls.SetVCurve(std::move(v));
+    }
 
     // Button callback — toggles start/abort
     // Phase 139.3's NOT NOW / press-twice lives in the controller.

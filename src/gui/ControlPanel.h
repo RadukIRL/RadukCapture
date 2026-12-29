@@ -31,6 +31,8 @@
 #include "../core/UsbTelemetry.h" // 2026-12-23: the USB block drawn
 #include "../core/DewView.h"      // 2026-12-23: the DEW tab
 #include "../core/StorageView.h"  // 2026-12-23: the storage picture on OUTPUT
+#include "../core/VCurve.h"       // phase 239.0: the Focus tab's V-curve
+#include <mutex>
 #include "Tooltips.h"   // phase 181.1
 
 #pragma comment(lib, "comctl32.lib")
@@ -943,6 +945,23 @@ private:
     bool m_ramRecording = false;
     int m_usbPercent = 80;
 
+    // ── Phase 239.0: the V-curve under AUTO FOCUS ───────────────
+    // The last autofocus run, drawn (gui/VCurvePanel.h). Display only.
+    // SetVCurve may come from the autofocus thread: the view is behind a
+    // lock and the panel is only asked to repaint.
+public:
+    void SetVCurve(raduk::core::vcurve::View v) {
+        { std::lock_guard<std::mutex> lk(m_vcurveMutex); m_vcurve = std::move(v); }
+        if (HWND h = m_vcurvePanel) InvalidateRect(h, nullptr, FALSE);
+    }
+    raduk::core::vcurve::View VCurve() const { std::lock_guard<std::mutex> lk(m_vcurveMutex); return m_vcurve; }
+private:
+    HWND m_vcurvePanel = nullptr;
+    static constexpr int kVCurveMinH = 380;   // below this it scrolls rather than squeeze
+    mutable std::mutex m_vcurveMutex;
+    raduk::core::vcurve::View m_vcurve;
+    void DrawVCurvePanel(const DRAWITEMSTRUCT* dis);
+
     // ── DEW tab (2026-12-23) ─────────────────────────────────────
     HWND m_dewPanel = nullptr;
     raduk::core::dew::Picture m_dewPic;
@@ -1177,6 +1196,7 @@ private:
         ID_DEW_AGGR_1, ID_DEW_AGGR_2,
         ID_DEW_12V,
         ID_STORAGE_PANEL = 1951, // 2026-12-23: the drawn storage picture under NOTES
+        ID_VCURVE_PANEL = 1952,  // phase 239.0: the V-curve on the Focus tab
     };
 
     // ── Callbacks ─────────────────────────────────────────────
