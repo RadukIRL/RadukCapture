@@ -117,7 +117,18 @@ in `docs/images/phase213` from the same code.
 | Satellites, rocket bodies | CelesTrak visual group (phase 130) | glyph along the 30 s path; ISS gold |
 | Launches | Launch Library 2 (`net/LaunchFeed.h`, `core/SkyExtrasDesk.h`) | every 30 min (15/h allowed keyless); on the horizon within 1,200 km and 48 h, LIFTOFF for 15 min |
 | Tesla Roadster | JPL Horizons -143205 (`core/SkyExtrasDesk.h`) | JPL solution #11, fitted to 2018 Feb 8 - Mar 19 positions, no published uncertainty; a marker |
-| Legend, NEXT LAUNCH card | the wall map only (`SetShowcase`) | adsb.fi credited by name |
+| Legend, NEXT LAUNCH card | legend on both maps (`SetShowcase`, `SetLegend`, phase 237.0); card on the wall map only | adsb.fi credited by name |
+
+**Layer switches (phase 237.0).** `src/sky/MapLayers.h` holds four on/off
+switches: Rockets (rocket bodies, launches, the launch card), NEOs,
+Satellites and Flights. The legend draws a box at the start of each row
+and returns the row's rectangle in `Scene::toggles`; `SkyMapWindow` turns
+a click there into `ToggleLayer`, and `main.cpp` saves the set to
+`rig.ini` `[Rig]` (`MapRockets`, `MapNeos`, `MapSatellites`,
+`MapFlights`) and hands it to the other map and to PREFS' SKY MAP LAYERS.
+A layer that is off is left out of `m_objects` and the scene, so it is
+neither drawn, clickable nor hoverable, but it is still counted. Gated by
+`tests/sky_scene.cpp` section 10 and the `map-layers` scenario.
 
 Glyphs (`sky/SkyGlyphs.h`) are unit-box polygons with colour roles, built
 once as path geometries and drawn through a transform. Aircraft, the car

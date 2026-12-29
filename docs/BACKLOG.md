@@ -170,10 +170,15 @@ warn, or restore the best position, approaching it from the side the
 backlash measurement says; and compare bursts before and after with a noise
 threshold, so a change smaller than the noise is not called better.
 
-**The night metrics (1.20)** *(proposed)*: every clear night records how
+**The night metrics (1.20)** *(235.0 built 2026-12-28)*: every clear night records how
 long the ROI held the planet, each lock loss and reacquire, and focus
 repeatability and the gain each autofocus gave, into `telemetry.db`, so the
-February nights can be compared with December's.
+February nights can be compared with December's. Every one of those events
+was already written to `telemetry.db` as it happened (`lock_event`,
+`track_sample`, `focus_sweep`, `run`), so 235.0 records nothing new: it
+reads them per night (`core/NightMetrics.h`) and shows them in TOOLS >
+NIGHT METRICS, with every REPORT carrying `night_metrics.md`. The ROI
+follower is not logged on its own, so the ROI's hold is PLANET LOCK's hold.
 
 **The jolt recovery (0.9)** *(proposed)*. The case, from the owner's log of
 2026-12-27 (`D:\RadukCapture\logs\known_good_20261227_0243.txt` on
@@ -324,7 +329,7 @@ helpers working for him, and outside people help as testers (the owner,
 | 0.14 | FD-2 | **Bug:** releasing the dew heater's AUTO LEVEL slider always sends AUTO, so pulling it down switches a MANUAL heater into AUTO, which draws more (`HandleDewScroll` in `src/gui/ControlPanel.cpp`; checked on `master`). Fix: the slider only stores its value unless that heater is already in AUTO; verify AUTO's scale direction and draw on the real controller (the protocol is UNVERIFIED, item 173); log the controller's volts, amps, over-current flag and reported state to telemetry and show them on the website (2.23); a test that releasing the AUTO slider on a MANUAL heater sends no AUTO | the owner, 2026-12-27: "When I turned down the settings it turned up the amps" | P0, next release | — | — | bench, rig | S |
 | 1.19 | PL-6, PL-2, PL-3 | Mars readiness: target profile, small-ROI high-rate capture, tracking and autofocus for a disc about 14 arcseconds across | Phase 232; the owner's order, 2026-12-26, started 2026-12-27 *(232.0 built: Mars's face on the object panel and in the emulator; 232.1 built: the frame, exposure and gain for a 14" disc; 232.2: focus, finding and following measured on the bench)* | P0 before February 19, 2027 | 0.2 (`TargetProfile.h`) | AZ, EAF | emu, sky | M |
 | 1.19a | PL-3, PL-6 | Auto exposure aims for the frame rate: the shortest exposure the band and the camera's read-out allow, gain filling the frame to 350, then exposure; no clip loop (the owner at the scope, 2026-12-27 3:39 AM: "going for high FPS as a goal") *(234.0 built 2026-12-28: sky checks 198 and 199)* | Phase 234 (after 170.0; 164 waits on item 199) | P0 before February | — | — | bench, sky | S |
-| 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | **Candidate**; the owner's order, 2026-12-26 | P1 | — | — | bench, sky | S |
+| 1.20 | PL-2, PL-3, FD-8 | Tracking and autofocus metrics every clear night: ROI hold time, lock loss, reacquire, focus repeatability and gain | Phase 235; the owner's order, 2026-12-26 *(235.0 built 2026-12-28: TOOLS > NIGHT METRICS and `night_metrics.md` in every REPORT, read from what `telemetry.db` already records; clear-night item 201, indoors)* | P1 | — | — | bench, sky | S |
 | 1.21 | PL-1 | Exposure-midpoint timestamps checked against an independent clock | 191 | P1 | 191's hardware, chosen with the owner | — | rig | S |
 | 1.22 | FD-7 | One generated status source for every doc that states status | 180 | P2 | — | — | bench | S |
 | 1.23 | PL-3 | **The V-curve on the Focus tab** *(built 2026-12-28, phase 238.0; display only)*: the last autofocus run drawn under AUTO FOCUS, by measured position (the count drifts). HFD sweeps fitted y = √(y0² + ((x − x0)/a)²) with x0, y0 and the wing slope, amber when the steps sit off it; planetary steps fitted B + A/(1 + ((z − z0)/w)²) with z0, w and A/B, amber under A/B 0.10; each planetary step the band-mean of its burst (85th–95th, 75th–90th under 80 frames) with that band's spread as the bar and its burst length in seconds; OUT and IN in two colours; clipped steps marked; depth against noise, width at half depth, and amber for anything not one clean dip; the CFZ (±2·λ·N², 550 nm) from the derived 4.06 µm a step until CALIBRATE FOCUS measures one. Checked against every run on StarMachine (`tools/vcurve_check.cpp`: 33 runs with points, Nov 23 to Dec 27) | the owner, 2026-12-28 | P1 | — | — | bench, emu, sky | M |
@@ -556,6 +561,7 @@ is not live. The order below builds the protections for those three first.
 | 2.17 | PL-9 | Raw frame, live stack and final image side by side | RC3 | P2 | 2.1 | — | emu | S |
 | 2.18 | PO-13 | Visitor questions routed to the presenter; assistant drafts only after approval | RC11 | P2 | 2.5, 2.9 | — | bench, emu | M |
 | 2.19 | PO-19, PO-24 | **Design the site `radukcapture.com`**: the owner's landing page, with software details, the gallery and the live view as sub pages ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md) 7.5, LV-14, LV-15). A design item; building it is the spec's phase LV5 | **Candidate**; the owner, 2026-12-26: "add this to the Backlog as something that we need to design" | P1 *(proposed)* | — | — | written | S |
+| 2.24 | PO-27, LV-10 | **Live streaming setup in PREFS** *(built 2026-12-28, phase 236.0)*: a LIVE STREAMING section in PREFS, off on a fresh install; the relay and site addresses typed there, so anyone can point it at their own site and relay (radukcapture.com and the Cloud Run relay are no longer wired in); the token pasted once like an OBS stream key and kept only in Windows Credential Manager; settings in a gitignored `live_streaming.ini`; SAVE and TEST CONNECTION (the relay's new `/check`, which publishes nothing); the relay's allowed site origins and the site's relay address from gitignored `relay.env`/`site.env`. SHARE stays off at every start; the site line is a place name and Bortle class only, and the deck feed leaves out altitude, azimuth and the sky track | the owner, 2026-12-28 | P1 | 2.19 | — | bench, emu, rig | M |
 
 **Why this order.** 2.1 and 2.2 are the two seams every audience surface
 reads, so they come first. The wall (2.3) follows, with its fallback built

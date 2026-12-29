@@ -88,6 +88,26 @@
 #include "net/LivePublisher.h"
 #include "net/LiveRelayTransport.h"
 #include "net/LiveTelemetry.h"      // 2026-12-27: the deck on the live page
+#include "core/LiveStreaming.h"     // phase 236: PREFS > LIVE STREAMING
+// Phase 236: the live view token lives in Windows Credential Manager and only
+// the hardware build can reach it (LV-10). The emulator gets the same calls,
+// answering "no token", so the panels and the code paths are one.
+#ifndef RADUK_EMULATOR
+#include "net/LiveCredential.h"
+namespace livetok {
+inline std::string Read() { return raduk::net::ReadLiveToken(); }
+inline bool Has() { return raduk::net::HasLiveToken(); }
+inline bool Store(const std::string& t, std::string& why) { return raduk::net::StoreLiveToken(t, why); }
+inline bool Forget() { return raduk::net::DeleteLiveToken(); }
+}
+#else
+namespace livetok {
+inline std::string Read() { return {}; }
+inline bool Has() { return false; }
+inline bool Store(const std::string&, std::string& why) { why = "the emulator never stores a token"; return false; }
+inline bool Forget() { return true; }
+}
+#endif
 #include "core/DeckJson.h"
 #include "net/LeobenClient.h"     // weather and sky from Leoben, on the home network
 #include "net/FlightClient.h"     // phase 204.0: aircraft near the site, direct (never Leoben)
@@ -138,6 +158,7 @@
 #include "core/NeoDesk.h"         // phase 128: near-Earth objects on the map
 #include "core/SkyExtrasDesk.h"   // phase 213.0: launches and the Roadster on the wall map
 #include "sky/AircraftSky.h"      // phase 213.0: aircraft as seen from the site
+#include "sky/MapLayers.h"        // phase 237.0: the sky maps' Rockets, NEOs, Satellites and Flights
 #include "net/FlightWatch.h"       // phase 204.1: each aircraft's path through this sky
 #include "core/PhemuDesk.h"       // phase 141.0: Galilean mutual events
 #include "core/JupiterDesk.h"     // phase 137: moon and shadow transits, the Red Spot
@@ -246,6 +267,7 @@
 #include <tuple>
 #include "app/RecChecklistView.h"     // phase 220.0: E, the checklist before REC
 #include "app/RigModelView.h"         // phase 205.0: TOOLS > RIG MODEL
+#include "app/NightMetricsView.h"     // phase 235.0: TOOLS > NIGHT METRICS (backlog 1.20)
 #include "core/SeeingMonitor.h"
 #include "core/SeeingTally.h"     // phase 138: forecast against the measured sky
 #include "core/AutoExposureAssistant.h"
@@ -2653,6 +2675,21 @@ static int RunApp(bool useEmulator) {
     for (auto* m : kMaps) { m->SetMount(mount); m->Hide(); }
     // Phase 213.0: the wall map carries the legend and the next-launch card.
     skyMap.SetShowcase(true);
+    // Phase 237.0: Rockets, NEOs, Satellites and Flights on or off
+    // (sky/MapLayers.h), from rig.ini [Rig]; all on when a key is missing.
+    // The map to drive from gets the legend and its boxes too. A click on
+    // a box, or PREFS, goes through applyMapLayers by the Settings window.
+    {
+        const raduk::sky::MapLayers layers = raduk::sky::LoadMapLayers([](const char* key) {
+            char v[16] = {};
+            GetPrivateProfileStringA("Rig", key, "", v, sizeof(v),
+                                     raduk::core::RigConfig::PublicIniPath().c_str());
+            return std::string(v);
+        });
+        for (auto* m : kMaps) m->SetLayers(layers);
+        Log("[MAPLAYERS] %s\n", raduk::sky::MapLayersText(layers).c_str());
+    }
+    skyMap2.SetLegend(true);
 
     // ── Phase 42: five-monitor workspace ──────────────────────
     // Detect how many screens there are, pick the layout profile for
@@ -5682,6 +5719,33 @@ static int RunApp(bool useEmulator) {
     uint64_t                       liveFeedSeq = 0;
     bool                           liveFeedInFlight = false;
     uint64_t                       liveFeedDoneAt = 0, liveFeedOkAt = 0;
+    // Phase 236: PREFS > LIVE STREAMING. The settings live in
+    // live_streaming.ini beside rig.ini (RADUK_LIVE_INI overrides, for a
+    // scenario's sandbox); the token in Credential Manager, hardware build
+    // only. A fresh install has neither, so the live view is off and SHARE
+    // cannot turn on. A setup made by hand before this phase (rig.ini
+    // LivePublishUrl and a cmdkey token) is carried over once.
+    namespace ls = raduk::core::livestream;
+    const std::string liveIniPath = [] {
+        char env[MAX_PATH] = {};
+        if (GetEnvironmentVariableA("RADUK_LIVE_INI", env, MAX_PATH) > 0) return std::string(env);
+        std::string p = RigConfig::PublicIniPath();
+        const size_t slash = p.find_last_of("\\/");
+        return (slash == std::string::npos ? std::string() : p.substr(0, slash + 1)) + "live_streaming.ini";
+    }();
+    ls::Config liveCfg;
+    if (!ls::LoadFile(liveIniPath, liveCfg)) {
+        const auto& rc0 = RigConfig::Get();
+        liveCfg = ls::ImportFromRig(rc0.livePublishUrl, rc0.liveSiteName, rc0.liveSiteBortle);
+        if (!liveCfg.relay.empty()) {
+            ls::SaveFile(liveIniPath, liveCfg);
+            Log("[LIVE] carried the rig.ini live view setup into %s (PREFS > LIVE STREAMING)\n", liveIniPath.c_str());
+        }
+    }
+    auto liveTokenStored = [&]() -> bool { return !useEmulator && livetok::Has(); };
+    Log("[LIVE] live streaming %s, relay %s, token %s; SHARE off\n",
+        liveCfg.enabled ? "on" : "off", ls::ParseRelay(liveCfg.relay).ok ? "set" : "not set",
+        liveTokenStored() ? "stored" : "not stored");
     previewStreamer.SetTap([&livePublisher](const std::vector<uint8_t>& j) { livePublisher.Offer(j); });
     struct LiveTapOff {
         raduk::net::PreviewStreamer& ps; raduk::net::LivePublisher& lp; raduk::net::LiveRelayTransport& tr;
@@ -5704,27 +5768,35 @@ static int RunApp(bool useEmulator) {
         liveViewers.Observe(livePublisher.Counts(), (int64_t)std::time(nullptr));
         Log("%s", raduk::net::ViewerSummaryLine(liveViewers).c_str());
     };
-    window.SetLiveViewHandler([&]() {
+    // SHARE: Ctrl+Shift+L, and the scenario runner's "press SHARE".
+    std::function<void()> liveToggle = [&]() {
         if (livePublisher.Active()) {
             liveStop("turned off");
             notifBar.NotifyInfo(L"Live view off: nothing is being shared.");
             return;
         }
-        if (useEmulator) {
-            notifBar.NotifyWarn(L"Live view: not in the emulator. It shares only the hardware build's picture.");
-            return;
-        }
-        const std::string url = RigConfig::Get().livePublishUrl;
-        if (url.empty()) {
-            notifBar.NotifyWarn(L"Live view: set LivePublishUrl in rig.ini first (cloud/live-relay/README.md).");
-            return;
+        // Phase 236: SHARE turns on only once PREFS > LIVE STREAMING is set
+        // up (on, a relay, a stored token), and never in the emulator.
+        {
+            const std::string refusal = ls::ShareRefusal(liveCfg, liveTokenStored(), useEmulator);
+            if (!refusal.empty()) {
+                Log("[LIVE] SHARE refused: %s\n", refusal.c_str());
+                notifBar.NotifyWarn(L"Live view: " + std::wstring(refusal.begin(), refusal.end()) + L".");
+                return;
+            }
         }
         std::string why;
-        if (!liveTransport.Open(std::wstring(url.begin(), url.end()), raduk::net::ReadLiveToken(), why)) {
-            Log("[LIVE] cannot start: %s\n", why.c_str());
-            notifBar.NotifyWarn(L"Live view: " + std::wstring(why.begin(), why.end()));
-            return;
+        {
+            std::string token = livetok::Read();   // empty in the emulator, which ShareRefusal stopped already
+            const bool opened = liveTransport.Open(liveCfg.relay, token, why);
+            SecureZeroMemory(token.data(), token.size());
+            if (!opened) {
+                Log("[LIVE] cannot start: %s\n", why.c_str());
+                notifBar.NotifyWarn(L"Live view: " + std::wstring(why.begin(), why.end()));
+                return;
+            }
         }
+        livePublisher.SetBudgetBytes(ls::BudgetBytes(liveCfg.uploadMbps));
         liveDropBase = liveDropsNow();
         liveFailSeen = 0;
         liveStatusTold = -1;
@@ -5739,10 +5811,12 @@ static int RunApp(bool useEmulator) {
         }, [&liveTransport](const std::string& json) {
             return liveTransport.PostTelemetry(json);
         });
-        Log("[LIVE] on: one picture a second to the relay; Ctrl+Shift+L turns it off\n");
+        Log("[LIVE] on: one picture a second to the relay (upload limit %.1f Mbit/s); Ctrl+Shift+L turns it off\n",
+            ls::ClampUpload(liveCfg.uploadMbps));
         notifBar.NotifyInfo(L"Live view on: sharing this picture once a second. "
                             L"Ctrl+Shift+L turns it off; a dropped frame turns it off too.");
-    });
+    };
+    window.SetLiveViewHandler([&]() { liveToggle(); });
 
     preview.SetPresentSink(
         [&](const uint8_t* rgba, int fw, int fh) {
@@ -9701,6 +9775,26 @@ static int RunApp(bool useEmulator) {
     rigModelWindow.SetButtonCallback([&](const std::string& id) {
         if (rigModel.Press(id)) Log("[RIGMODEL] %s\n", id.c_str());
         rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));
+    });
+    // Phase 235.0 (backlog 1.20): the night metrics (TOOLS > NIGHT
+    // METRICS...). Read-only, like the rig model: telemetry.db on a read-only
+    // connection of its own, off the UI thread; each night's hold, lock
+    // losses and how they came back, locked error, and autofocus runs, gain
+    // and repeatability. Nothing in the app acts on it.
+    raduk::gui::LinesWindow nightMetricsWindow;
+    nightMetricsWindow.Create(window.Handle(), L"RadukNightMetrics", L"Night metrics", 440, 240, 820, 640);
+    raduk::app::NightMetricsPanel::Io nightMetricsIo;
+    nightMetricsIo.read = [](raduk::core::nightmetrics::Inputs& in, std::string& why) {
+        raduk::core::telemetry::SqliteReader reader(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
+        if (!reader.Open(why)) return false;
+        return raduk::core::nightmetrics::Load(reader.AsQuery(), in, why);
+    };
+    nightMetricsIo.spawn = rigModelIo.spawn;
+    nightMetricsIo.clock = rigModelIo.clock;
+    raduk::app::NightMetricsPanel nightMetrics(nightMetricsIo);
+    nightMetricsWindow.SetButtonCallback([&](const std::string& id) {
+        if (nightMetrics.Press(id)) Log("[NIGHTMETRICS] %s\n", id.c_str());
+        nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));
     });
     // Phase 195.0: the sky self-test is the same run with a shape
     // (core/SelfTest.h): "hour", "night" or "one:<test>" from the window or
@@ -13700,6 +13794,16 @@ static int RunApp(bool useEmulator) {
                     : "# Rig model\n\ntelemetry.db could not be read: " + rmWhy + "\n";
                 if (writeAll(dir + "\\rig_model.md", md)) st.files.push_back("rig_model.md");
             }
+            {   // Phase 235.0 (backlog 1.20): the night metrics, a row a night, in Celsius.
+                namespace nmet = raduk::core::nightmetrics;
+                raduk::core::telemetry::SqliteReader nmReader(raduk::core::Paths::TelemetryDir() + "\\telemetry.db");
+                std::string nmWhy;
+                nmet::Inputs nmIn;
+                const std::string md = nmReader.Open(nmWhy) && nmet::Load(nmReader.AsQuery(), nmIn, nmWhy)
+                    ? nmet::ReportMarkdown(nmet::Compute(nmIn))
+                    : "# Night metrics\n\ntelemetry.db could not be read: " + nmWhy + "\n";
+                if (writeAll(dir + "\\night_metrics.md", md)) st.files.push_back("night_metrics.md");
+            }
             {
                 const std::string morning = st.stamp.substr(0, 8);
                 WIN32_FIND_DATAA fd{};
@@ -13809,6 +13913,115 @@ static int RunApp(bool useEmulator) {
             raduk::core::SlewFrameKey(m));
         slog.System("Frame after a slew to a planet: %s", raduk::core::SlewFrameKey(m));
     });
+    // Phase 236: LIVE STREAMING. SAVE checks the form; a pasted token goes
+    // straight to Credential Manager (hardware build only) and is wiped
+    // from memory; the rest is written to live_streaming.ini. A change
+    // that pulls the ground from under a running share (turned off, the
+    // token cleared or replaced, another relay) stops SHARE first.
+    settingsWin.SetLiveState(liveCfg, liveTokenStored(), useEmulator);
+    settingsWin.SetLiveSaveCallback([&](raduk::gui::SettingsWindow::LiveForm& f, std::wstring& said) -> bool {
+        auto W = [](const std::string& s) { return std::wstring(s.begin(), s.end()); };
+        ls::Config next = f.cfg;
+        next.relay = ls::Trim(next.relay);
+        next.site = ls::Trim(next.site);
+        next.uploadMbps = ls::ClampUpload(next.uploadMbps);
+        next.placeName = ls::CleanLine(next.placeName, 40);
+        if (next.bortle < 1 || next.bortle > 9) next.bortle = 0;
+        // The relay may be left empty while off; when given it must parse.
+        if (!next.relay.empty() || next.enabled) {
+            const auto r = ls::ParseRelay(next.relay);
+            if (!r.ok) { said = L"Not saved: " + W(r.why) + L"."; return false; }
+        }
+        const std::string siteWhy = ls::SiteProblem(next.site);
+        if (!siteWhy.empty()) { said = L"Not saved: " + W(siteWhy) + L"."; return false; }
+        const std::string token = ls::TidyToken(f.newToken);
+        if (!token.empty()) {
+            const std::string tokWhy = ls::TokenProblem(token);
+            if (!tokWhy.empty()) { said = L"Not saved: " + W(tokWhy) + L"."; return false; }
+        }
+        const bool relayChanged = ls::ParseRelay(next.relay).publishUrl != ls::ParseRelay(liveCfg.relay).publishUrl;
+        if (relayChanged || !token.empty() || f.clearToken) {   // the old test said nothing about these
+            next.lastTest.clear(); next.lastTestUnix = 0; next.lastTestOk = false;
+        }
+        if (livePublisher.Active() && (!next.enabled || relayChanged || !token.empty() || f.clearToken)) {
+            liveStop("live streaming settings changed");
+            notifBar.NotifyInfo(L"Live view off: the live streaming settings changed. Ctrl+Shift+L turns it back on.");
+        }
+        std::wstring tokenSaid;
+        if (useEmulator) {
+            if (!token.empty() || f.clearToken) tokenSaid = L" The emulator never stores a token.";
+        } else if (f.clearToken && token.empty()) {
+            if (!livetok::Forget()) { said = L"Not saved: Windows would not forget the token."; return false; }
+            tokenSaid = L" The stored token is forgotten.";
+            Log("[LIVE] the publish token was cleared in PREFS\n");
+        } else if (!token.empty()) {
+            std::string why;
+            if (!livetok::Store(token, why)) { said = L"Not saved: " + W(why) + L"."; return false; }
+            tokenSaid = L" The token is in Windows Credential Manager.";
+            Log("[LIVE] a new publish token was stored in Credential Manager from PREFS\n");
+        }
+        if (!ls::SaveFile(liveIniPath, next)) {
+            said = L"Not saved: could not write " + W(liveIniPath) + L".";
+            return false;
+        }
+        liveCfg = next;
+        const bool stored = liveTokenStored();
+        settingsWin.SetLiveState(liveCfg, stored, useEmulator);
+        Log("[LIVE] PREFS saved: live streaming %s, relay %s, site %s, upload %.1f Mbit/s, token %s\n",
+            liveCfg.enabled ? "on" : "off", ls::ParseRelay(liveCfg.relay).ok ? "set" : "not set",
+            ls::SiteDisplay(liveCfg.site).empty() ? "not set" : ls::SiteDisplay(liveCfg.site).c_str(),
+            liveCfg.uploadMbps, stored ? "stored" : "not stored");
+        const std::string refusal = ls::ShareRefusal(liveCfg, stored, useEmulator);
+        said = L"Saved." + tokenSaid + (refusal.empty() ? L" SHARE (Ctrl+Shift+L) can be turned on." : L" SHARE stays off: " + W(refusal) + L".");
+        return true;
+    });
+    settingsWin.SetLiveTestCallback([&]() {
+        if (useEmulator) { settingsWin.PostLiveTestResult(false, L"not in the emulator"); return; }
+        const auto r = ls::ParseRelay(liveCfg.relay);
+        if (!r.ok) { settingsWin.PostLiveTestResult(false, L"save a relay address first (" + std::wstring(r.why.begin(), r.why.end()) + L")"); return; }
+        std::string token = livetok::Read();
+        if (token.empty()) { settingsWin.PostLiveTestResult(false, L"no token stored: paste it and press SAVE first"); return; }
+        Log("[LIVE] TEST CONNECTION to the saved relay (nothing is published)\n");
+        // Off the UI thread: the relay may take seconds to wake. Its own
+        // transport, so a running share is not disturbed.
+        std::thread([relay = liveCfg.relay, token = std::move(token)]() mutable {
+            raduk::net::LiveRelayTransport t;
+            std::string why;
+            const bool opened = t.Open(relay, token, why);
+            SecureZeroMemory(token.data(), token.size());
+            if (!opened) { settingsWin.PostLiveTestResult(false, std::wstring(why.begin(), why.end())); return; }
+            int checkStatus = 0, legacyStatus = -1, ms = 0;
+            t.Check(checkStatus, legacyStatus, ms);
+            const auto v = ls::JudgeTest(checkStatus, legacyStatus, ms);
+            Log("[LIVE] TEST CONNECTION: %s (check %d, publish probe %d)\n", v.text.c_str(), checkStatus, legacyStatus);
+            settingsWin.PostLiveTestResult(v.ok, std::wstring(v.text.begin(), v.text.end()));
+        }).detach();
+    });
+    settingsWin.SetLiveTestDoneCallback([&](bool ok, const std::wstring& text) {
+        std::string t;
+        for (wchar_t c : text) t += (c > 0 && c < 0x7f) ? (char)c : '?';
+        liveCfg.lastTest = (ok ? "" : "failed: ") + t;
+        liveCfg.lastTestOk = ok;
+        liveCfg.lastTestUnix = (int64_t)std::time(nullptr);
+        ls::SaveFile(liveIniPath, liveCfg);
+    });
+
+    // Phase 237.0: the sky maps' layers. One set for both maps and PREFS: a
+    // box in either map's legend or a button in PREFS lands here, is saved
+    // to rig.ini [Rig] and handed to the other two (a map or the window
+    // given the set it already has does nothing, so nothing loops).
+    auto applyMapLayers = [&](const raduk::sky::MapLayers& l) {
+        const std::string ini = raduk::core::RigConfig::PublicIniPath();
+        for (raduk::sky::MapLayer k : raduk::sky::kMapLayers)
+            WritePrivateProfileStringA("Rig", raduk::sky::MapLayerIniKey(k), l.Shown(k) ? "1" : "0", ini.c_str());
+        for (auto* m : kMaps) m->SetLayers(l);
+        settingsWin.SetMapLayers(l);
+        Log("[MAPLAYERS] %s (saved)\n", raduk::sky::MapLayersText(l).c_str());
+        slog.System("Sky map layers: %s", raduk::sky::MapLayersText(l).c_str());
+    };
+    settingsWin.SetMapLayers(skyMap.Layers());
+    settingsWin.SetMapLayersCallback(applyMapLayers);
+    for (auto* m : kMaps) m->SetLayersCallback(applyMapLayers);
     toolbar.SetPrefsCallback([&]() { settingsWin.Show(window.Handle()); });
     toolsWin.SetSelfTestCallback([&]() { skyRunWindow.Show(); });   // phase 195.0
     toolsWin.SetCollimateCallback([&]() {                            // phase 187.1
@@ -13819,6 +14032,11 @@ static int RunApp(bool useEmulator) {
         if (rigModel.State().step == raduk::app::RigModelState::Step::Idle) rigModel.Press("REFRESH");
         rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));
         rigModelWindow.Show();
+    });
+    toolsWin.SetNightMetricsCallback([&]() {                         // phase 235.0
+        if (nightMetrics.State().step == raduk::app::NightMetricsState::Step::Idle) nightMetrics.Press("REFRESH");
+        nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));
+        nightMetricsWindow.Show();
     });
     toolbar.SetDbCallback([&]() {                                    // phase 206.0
         if (!dbVault.Busy()) dbVault.Press("REFRESH");
@@ -14388,6 +14606,21 @@ static int RunApp(bool useEmulator) {
             }
             // Phase 186.1b: Ctrl+Shift+K, which a posted key cannot carry.
             if (a.arg == "RETRO SAVE") { saveRetro(); break; }
+            // Phase 236: SHARE (Ctrl+Shift+L), and PREFS > LIVE STREAMING's
+            // own controls: "PREFS LIVE OPEN", "PREFS LIVE RELAY=...",
+            // "PREFS LIVE SAVE" (SettingsWindow::ScenarioLive). Each logs
+            // the section's state and status line for `expect`.
+            if (a.arg == "SHARE") { liveToggle(); break; }
+            if (a.arg.rfind("PREFS LIVE ", 0) == 0) {
+                const std::string cmd = a.arg.substr(11);
+                if (cmd == "OPEN") settingsWin.Show(window.Handle());
+                else if (!settingsWin.ScenarioLive(cmd)) { g_scenario->ActionFailed("no PREFS LIVE command '" + cmd + "'"); break; }
+                std::string st, line;
+                for (wchar_t c : settingsWin.LiveStateText()) st += (c > 0 && c < 0x7f) ? (char)c : '?';
+                for (wchar_t c : settingsWin.LiveStatusText()) line += (c > 0 && c < 0x7f) ? (char)c : '?';
+                Log("[LIVE] PREFS %s: state %s; status: %s\n", cmd.c_str(), st.c_str(), line.c_str());
+                break;
+            }
             // Phase 208.0: MOUNT CONTROL's LOCATE (which chases after a loss).
             if (a.arg == "LOCATE") { doLocate(); break; }
             // 2026-12-23: the CAMERA tab scrolled to the drawn USB block.
@@ -14434,6 +14667,41 @@ static int RunApp(bool useEmulator) {
                     if (_stricmp(profiles.Profiles()[i].name.c_str(), want.c_str()) == 0) idx = i;
                 if (!controls.LoadProfileIndex(idx))
                     g_scenario->ActionFailed("no profile called '" + want + "'");
+                break;
+            }
+            // Phase 237.0: a click on a layer's row in a map's legend
+            // ("MAP:LAYER Satellites" on M, "MAP2:LAYER Flights" on Shift+M),
+            // its button in PREFS ("PREFS MAP Rockets"), and what rig.ini
+            // holds now ("MAP:LAYERS RIGINI"). Each change logs [MAPLAYERS].
+            if (a.arg.rfind("MAP:LAYER ", 0) == 0 || a.arg.rfind("MAP2:LAYER ", 0) == 0) {
+                const bool second = a.arg[3] == '2';
+                raduk::gui::SkyMapWindow& m = second ? skyMap2 : skyMap;
+                const std::string name = a.arg.substr(second ? 11 : 10);
+                int which = -1;
+                for (raduk::sky::MapLayer l : raduk::sky::kMapLayers)
+                    if (_stricmp(raduk::sky::MapLayerName(l), name.c_str()) == 0) which = (int)l;
+                if (which < 0) { g_scenario->ActionFailed("no map layer called '" + name + "'"); break; }
+                if (!m.IsVisible()) m.Show();
+                UpdateWindow(m.Handle());   // paint now, so the legend's rows are where a click finds them
+                if (!m.ClickLayerRow((raduk::sky::MapLayer)which))
+                    g_scenario->ActionFailed("no legend row for " + name + " on the " + (second ? "second " : "") + "map");
+                break;
+            }
+            if (a.arg.rfind("PREFS MAP ", 0) == 0) {
+                settingsWin.Show(window.Handle());
+                if (!settingsWin.ScenarioMapLayer(a.arg.substr(10)))
+                    g_scenario->ActionFailed("no PREFS map layer called '" + a.arg.substr(10) + "'");
+                break;
+            }
+            if (a.arg == "MAP:LAYERS RIGINI") {
+                const raduk::sky::MapLayers onDisk = raduk::sky::LoadMapLayers([](const char* key) {
+                    char v[16] = {};
+                    GetPrivateProfileStringA("Rig", key, "", v, sizeof(v),
+                                             raduk::core::RigConfig::PublicIniPath().c_str());
+                    return std::string(v);
+                });
+                Log("[MAPLAYERS] rig.ini: %s; M map: %s; Shift+M map: %s\n", raduk::sky::MapLayersText(onDisk).c_str(),
+                    raduk::sky::MapLayersText(skyMap.Layers()).c_str(), raduk::sky::MapLayersText(skyMap2.Layers()).c_str());
                 break;
             }
             // Phase 128: what confirming FOLLOW on the map's first NEO does.
@@ -15281,18 +15549,19 @@ static int RunApp(bool useEmulator) {
                 std::chrono::steady_clock::now() - liveTelAt >= std::chrono::seconds(5)) {
                 liveTelAt = std::chrono::steady_clock::now();
                 const auto& rc = RigConfig::Get();
+                // Phase 236: the place name and Bortle class from PREFS, and
+                // the deck's feed with no altitude, azimuth or airmass
+                // (withPose false): nothing that locates the site.
                 raduk::net::LiveSite site;
-                site.name = rc.liveSiteName;
-                site.latDeg = rc.liveSiteLatDeg;
-                site.lonDeg = rc.liveSiteLonDeg;
-                site.elevM = rc.liveSiteElevM;
-                site.bortle = rc.liveSiteBortle;
+                site.name = liveCfg.placeName;
+                site.bortle = liveCfg.bortle;
                 const auto snap = deck.Snapshot();
                 const std::string feed = raduk::core::deckjson::FeedJson(
                     tempWindow.HistoryCopy(), raduk::core::CurrentTempUnit(), snap.data,
                     snap.secSeq, snap.histSeq, liveFeedSent, liveFeedPending,
                     raduk::core::deckscene::SkyYawFor(raduk::core::deckscene::SkyStandBearing(
-                        rc.deckSkyBearingDeg, rc.observerBearingDeg)));
+                        rc.deckSkyBearingDeg, rc.observerBearingDeg)),
+                    /*withPose=*/false);
                 liveFeedPending.seq = ++liveFeedSeq;
                 liveFeedDoneAt = livePublisher.TelemetrySent() + livePublisher.TelemetryFailed() +
                                  livePublisher.TelemetryDropped();
@@ -15319,8 +15588,11 @@ static int RunApp(bool useEmulator) {
             statusBar.SetLiveView(li.text, li.light);
             // 2026-12-27: and the viewer's live badge, always shown: red while
             // the live page is live, grey while it is not.
+            // Phase 236: "Live on <the site address from PREFS>".
+            const std::string siteShown = ls::SiteDisplay(liveCfg.site);
             const auto lb = raduk::net::MakeLiveBadge(livePublisher.Active(), livePublisher.LastStatus(),
-                                                      livePublisher.Sent(), livePublisher.Viewers());
+                                                      livePublisher.Sent(), livePublisher.Viewers(),
+                                                      std::wstring(siteShown.begin(), siteShown.end()));
             preview.SetLiveBadge(lb.live, lb.text);
         }
 
@@ -17682,6 +17954,7 @@ static int RunApp(bool useEmulator) {
                 if (collimateWindow.IsVisible()) collimateWindow.Update(raduk::app::BuildCollimationView(collimate));   // phase 187.1
                 if (recCheckWindow.IsVisible()) refreshRecCheck();   // phase 220.0
                 if (rigModelWindow.IsVisible()) rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));   // phase 205.0
+                if (nightMetricsWindow.IsVisible()) nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));   // phase 235.0
                 // Phase 166.1: the weather window, from the same reading the
                 // Status row and Dash use.
                 {

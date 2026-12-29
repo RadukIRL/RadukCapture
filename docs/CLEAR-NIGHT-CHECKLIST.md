@@ -3316,3 +3316,34 @@ the bench already showed, so the night only has to confirm it. The plan is
     sequence, note the keeper's last position, then press AUTO FOCUS. Pass
     (backlog 1.3's acceptance): the button's verdict is good or a single
     zone, so the keeper's focus was within about a zone of a fresh check.
+
+201. **NIGHT METRICS reads StarMachine's own nights, indoors** (phase
+    235.0, backlog 1.20, added 2026-12-28; on the bench by
+    `night_metrics` and `night_metrics_view`). No sky needed. Open TOOLS >
+    NIGHT METRICS... on StarMachine. Pass: the nights of 2026-12-26 and
+    2026-12-27 are listed with a hold time, losses and autofocus runs, and
+    the emulator's nights are not. On 2026-12-27, the jolt that took
+    Jupiter out of the box at 02:08:55 (`known_good_20261227_0243.txt`)
+    shows as a lock loss locked again after about 9 minutes (the log has
+    the lock back at 02:17:53), or as one not recovered if the lock was
+    never restarted that session. Then send a REPORT. Pass: the bundle
+    holds `night_metrics.md` with a row for each of those nights. After
+    the next clear night, open it again. Pass: that night appears at the
+    top without restarting the app's history.
+
+202. **The sky maps' layer boxes, indoors** (phase 237.0, added 2026-12-28;
+    on the bench by `sky_scene` section 10 and the `map-layers` scenario).
+    No sky needed: a map with satellites and NEOs up is enough, aircraft
+    if any are overhead. Open both maps (`M` and `Shift+M`). Pass: each has
+    the legend at the lower left with a ticked box on the Flights,
+    Satellites, Rockets and NEOs rows. Click the Satellites row on `M`.
+    Pass: the satellites leave both maps, rocket bodies stay, the row goes
+    dim with an empty box on both maps, and PREFS shows Satellites without
+    its check mark. Click PREFS' Satellites. Pass: they come back on both
+    maps. Turn Rockets off on `Shift+M`. Pass: rocket bodies, any launch on
+    the horizon and the NEXT LAUNCH card on `M` go. Turn NEOs and Flights
+    off, close and restart the app. Pass: they are still off (rig.ini
+    `[Rig]` `MapNeos=0`, `MapFlights=0`), and the log's first
+    `[MAPLAYERS]` line says so. With Flights off and an aircraft near the
+    scope, the preview's aircraft warning still shows. Turn all four back
+    on. Send the log's `[MAPLAYERS]` lines.

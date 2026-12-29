@@ -26,7 +26,8 @@ relay draws it in the cloud with the app's deck code and sends the picture
 with its words; `public/deck.js` puts the words over it in the app's fonts
 (`public/fonts`, copies of `assets/fonts` kept identical by
 `tools/deck_sync.py --check`, under the SIL Open Font License in the same
-folder). Under it, the site line from rig.ini's `LiveSite*` keys. See
+folder). Under it, the site line: the place name and Bortle class from
+PREFS > LIVE STREAMING, never coordinates. See
 `CONTRIBUTING.md`: the panels on the site and in the app stay the same.
 
 ## The gallery on /gallery (2026-12-28)
@@ -37,7 +38,14 @@ folder). Under it, the site line from rig.ini's `LiveSite*` keys. See
 redeploy. The bucket's address is in `public/gallery-config.json`. Thumbnails
 open a web-size copy with its caption, a full-size link and the image's
 AstroBin page. When the Cloud Storage budget guard closes the bucket, the page
-says the gallery is paused. Buckets, access and the guard: `cloud/storage/`.
+says the gallery is paused.
+
+An entry of kind `video` (an MP4 animation published from Elminster) shows its
+still `files.thumb` in the grid like any other; opened, it plays
+`files.web` muted on a loop over `files.poster`, with its length from
+`duration_s` and a "Download the MP4" link to `files.full`. The page's
+Content-Security-Policy allows media from `storage.googleapis.com` for this
+(`media-src` in `firebase.json`). Buckets, access and the guard: `cloud/storage/`.
 
 `/gallery?planet=Jupiter` opens one planet's gallery (any `target` in the
 manifest works); the home page's planet photos link there, and its last link

@@ -45,8 +45,12 @@ match.
 ## Other rules
 
 - Never commit a token, password or key. The repository is public.
-- Nothing public may show the observing site's real coordinates. The live
-  page's site line comes only from rig.ini's `LiveSite*` keys, which hold
-  public values (a town's center), never `SiteLatDeg`/`SiteLonDeg`.
+- Nothing public may show the observing site's coordinates, or the
+  target's altitude and azimuth. The live page's site line is only the place
+  name and Bortle class typed in PREFS > LIVE STREAMING, and the live deck
+  feed is built without the pose (`FeedJson(..., withPose=false)`).
+- Live streaming settings live in `live_streaming.ini` and the token in
+  Windows Credential Manager; both, and `relay.env`/`site.env`, stay out of
+  the repository.
 - Capture comes first: nothing new on the capture thread, and the live view
   turns itself off on a dropped frame.
