@@ -5,9 +5,13 @@
 # button unless the heater is already in AUTO. "DEW 1 SLIDE AUTO n" puts
 # the slider at n and lets go of it, the same path a drag takes.
 # The emulator's stand-in 2x answers over its AUX link; each press shows in
-# the controller's own next poll.
+# the controller's own next poll. The site is set, so the app does not
+# stop at startup to ask for one. A gate: it checks log lines.
 name    DEW slider: AUTO LEVEL never switches a MANUAL heater to AUTO
 timeout 150
+
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
 
 expect 30  [DEW] connected: Smart DewHeater 2x on EMU, firmware 1.1.1270
 expect 10  [DEW] state: supply

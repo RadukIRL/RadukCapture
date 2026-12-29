@@ -275,7 +275,11 @@ jobs:
               Write-Host "== report"
               Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
               Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue |
-                Select-Object -First 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[DEW\]|\[SCENARIO\]' | ForEach-Object { $_.Line } }
+                Select-Object -First 1 | ForEach-Object {
+                  Select-String -Path $_.FullName -Pattern '\[DEW\]|\[SCENARIO\]' | ForEach-Object { $_.Line }
+                  Write-Host "== last 60 lines"
+                  Get-Content $_.FullName -Tail 60
+                }
             }
           }
           exit $rc
