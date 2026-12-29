@@ -13,12 +13,19 @@
 //       unplugged unit are refused or not found; no port, no probe.
 //    7. The stand-in's night: AUTO keeps the ring clear of the dew point.
 //    8. The picture: tones, the strip, and the one line of advice.
+//    9. 0.14: letting go of a slider. AUTO LEVEL on a MANUAL (or OFF)
+//       heater sends nothing, only keeps the level; on a heater in AUTO it
+//       sends AUTO; POWER still sends MANUAL or OFF. Then the same through
+//       the stand-in: a MANUAL heater stays MANUAL and draws what it drew.
+//   10. 0.14: the controller's supply, over-current flag and modes for
+//       telemetry and the log, and when a change is logged at once.
 // ============================================================
 
 #include "core/DewHeaterAux.h"
 #include "core/DewHeaterSim.h"
 #include "core/DewHeaterLink.h"
 #include "core/DewView.h"
+#include "core/DewTelemetry.h"
 
 #include <chrono>
 #include <cmath>
@@ -260,6 +267,120 @@ int main() {
         Check(!p.connected && p.linkTone == Tone::Bad && p.advice.find("keeps heating") != std::string::npos, "lost: it keeps heating, check the cable");
         Snapshot look; look.why = "no USB serial port";
         Check(Build(look).linkText.find("not found: no USB") == 0 && Build(look).advice.empty(), "not found: no advice, just why");
+    }
+
+
+    printf("9. letting go of a slider (0.14)\n");
+    {
+        Snapshot s;
+        s.link = Snapshot::Link::Connected; s.port = "COM7"; s.firmware = "1.1.1270";
+        s.input = { true, 12.4, 1.0, 0, false };
+        s.heater[0] = DecodeHeater({ 1, 0, 0x99, 0x02, 0x58, 0 });   // MANUAL 60 %
+        s.heater[1] = DecodeHeater({ 2, 0, 0, 0, 0, 0 });            // OFF
+        const Picture manual = Build(s);
+        Check(manual.heater[0].modeText == "MANUAL 60 %" && manual.heater[1].modeText == "OFF", "set-up: heater 1 MANUAL 60 %, heater 2 OFF",
+              manual.heater[0].modeText + " / " + manual.heater[1].modeText);
+
+        for (int pos : { 1, 3, 10 }) {
+            const SliderAction a = SliderRelease(Slider::AutoLevel, 0, pos, manual);
+            Check(!a.send, "AUTO LEVEL " + std::to_string(pos) + " let go on a MANUAL heater sends no AUTO");
+            Check(a.note.find("stays MANUAL 60 %") != std::string::npos && a.note.find("kept for the AUTO button") != std::string::npos,
+                  "and the log says the level is kept and the heater stays MANUAL", a.note);
+        }
+        const SliderAction off = SliderRelease(Slider::AutoLevel, 1, 2, manual);
+        Check(!off.send && off.note.find("stays OFF") != std::string::npos, "AUTO LEVEL on an OFF heater sends nothing either", off.note);
+
+        Snapshot sa = s;
+        sa.heater[0] = DecodeHeater({ 1, 1, 0x80, 0x02, 0x58, 5 });  // AUTO 5
+        const SliderAction a3 = SliderRelease(Slider::AutoLevel, 0, 3, Build(sa));
+        Check(a3.send && a3.cmd.kind == Command::Kind::Auto && a3.cmd.heater == 0 && a3.cmd.value == 3,
+              "AUTO LEVEL on a heater already in AUTO sends AUTO at the new level", Describe(a3.cmd));
+        Check(SliderRelease(Slider::AutoLevel, 0, 0, Build(sa)).cmd.value == 1, "and never AUTO 0, which keeps heating");
+
+        Snapshot ss = s; ss.heater[0] = DecodeHeater({ 1, 0xFF, 0, 0, 0, 0 });
+        Check(!SliderRelease(Slider::AutoLevel, 0, 4, Build(ss)).send, "a SHORTED heater gets no AUTO");
+        Snapshot lost; lost.link = Snapshot::Link::Lost;
+        const SliderAction al = SliderRelease(Slider::AutoLevel, 0, 4, Build(lost));
+        Check(!al.send && al.note.find("no controller connected") != std::string::npos, "no controller: nothing sent, and said", al.note);
+        const SliderAction none = SliderRelease(Slider::AutoLevel, 0, 4, Picture());
+        Check(!none.send, "before the first poll: nothing sent");
+
+        const SliderAction p30 = SliderRelease(Slider::Power, 0, 30, manual);
+        Check(p30.send && p30.cmd.kind == Command::Kind::Manual && p30.cmd.value == 30, "POWER still sends MANUAL at its percent", Describe(p30.cmd));
+        const SliderAction p0 = SliderRelease(Slider::Power, 1, 0, manual);
+        Check(p0.send && p0.cmd.kind == Command::Kind::Off, "POWER at 0 still sends OFF", Describe(p0.cmd));
+        Check(SliderRelease(Slider::Power, 0, 20, Build(sa)).cmd.kind == Command::Kind::Manual, "POWER on an AUTO heater asks for MANUAL, as it did");
+
+        // Through the stand-in: what reaches the controller after the let-go.
+        auto sim = std::make_shared<Sim>(SimTransport::Now());
+        Link link([sim] { return std::unique_ptr<Transport>(new SimTransport(sim)); },
+                  [] { return std::vector<std::string>{ "COM9" }; }, true);
+        link.Start();
+        Check(WaitUntil([&] { return link.Get().Connected() && link.Get().polls >= 1; }, 3000), "stand-in connects");
+        link.Send({ Command::Kind::Manual, 0, 60 });
+        Check(WaitUntil([&] { return link.Get().heater[0].Percent() == 60 && link.Get().heater[0].mode == Mode::Manual; }, 1500),
+              "stand-in heater 1 at MANUAL 60 %");
+        const int levelBefore = sim->Level(0);
+        const SliderAction down = SliderRelease(Slider::AutoLevel, 0, 1, Build(link.Get()));
+        if (down.send) link.Send(down.cmd);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2600));   // a full poll after
+        const Snapshot after = link.Get();
+        Check(!sim->Auto(0) && after.heater[0].mode == Mode::Manual && sim->Level(0) == levelBefore,
+              "the controller never saw AUTO: still MANUAL at the same level", std::to_string(sim->Level(0)));
+        link.Send({ Command::Kind::Auto, 0, 6 });
+        Check(WaitUntil([&] { return link.Get().heater[0].mode == Mode::Auto && link.Get().heater[0].aggression == 6; }, 1500),
+              "pressing AUTO still switches it");
+        const SliderAction up = SliderRelease(Slider::AutoLevel, 0, 2, Build(link.Get()));
+        Check(up.send, "and then the slider sends");
+        link.Send(up.cmd);
+        Check(WaitUntil([&] { return link.Get().heater[0].aggression == 2; }, 1500), "AUTO 2 lands");
+        link.Stop();
+    }
+
+    printf("10. supply and modes for telemetry (0.14)\n");
+    {
+        Snapshot s;
+        s.link = Snapshot::Link::Connected; s.port = "COM7";
+        s.input = { true, 12.31, 1.42, 3, false };
+        s.heater[0] = DecodeHeater({ 1, 0, 0x99, 0x02, 0xC6, 0 });   // MANUAL 60 %, 7.1 W
+        s.heater[1] = DecodeHeater({ 2, 1, 0x40, 0x01, 0x2C, 5 });   // AUTO 5, 3.0 W
+        const auto rows = ControllerSamples(s);
+        auto find = [&](const std::string& q, double& v, std::string& u) {
+            for (const auto& r : rows) if (r.quantity == q) { v = r.value; u = r.unit; return true; }
+            return false;
+        };
+        double v = 0; std::string u;
+        Check(find("dew_controller_volts", v, u) && std::fabs(v - 12.31) < 1e-9 && u == "V", "volts");
+        Check(find("dew_controller_amps", v, u) && std::fabs(v - 1.42) < 1e-9 && u == "A", "amps");
+        Check(find("dew_controller_overcurrent", v, u) && v == 0 && u == "0/1", "over-current flag, clear");
+        Check(find("dew_controller_voltage_status", v, u) && v == 3, "raw voltage status kept");
+        Check(find("dew_heater_1_mode", v, u) && v == 0 && find("dew_heater_2_mode", v, u) && v == 1, "modes: 1 MANUAL, 2 AUTO");
+        Check(!find("dew_heater_1_auto_level", v, u) && find("dew_heater_2_auto_level", v, u) && v == 5, "AUTO level only for the heater in AUTO");
+        Snapshot sh = s; sh.heater[0] = DecodeHeater({ 1, 0xFF, 0, 0, 0, 0 });
+        { const auto r2 = ControllerSamples(sh); bool two = false;
+          for (const auto& r : r2) if (r.quantity == "dew_heater_1_mode" && r.value == 2) two = true;
+          Check(two, "SHORTED is mode 2"); }
+        Snapshot lost = s; lost.link = Snapshot::Link::Lost;
+        Check(ControllerSamples(lost).empty(), "a lost controller writes nothing");
+
+        const std::string line = StateLine(s);
+        Check(line.find("supply 12.31 V 1.42 A, over current NO") == 0 && line.find("heater 1 MANUAL 60 % 7.1 W") != std::string::npos &&
+              line.find("heater 2 AUTO 5 3.0 W") != std::string::npos, "the state line", line);
+
+        ControllerWatch w;
+        Check(w.Changed(s), "the first connected reading is logged");
+        Check(!w.Changed(s), "the same again is not");
+        Snapshot oc = s; oc.input.overCurrent = true; oc.input.amps = 4.9;
+        Check(w.Changed(oc) && StateLine(oc).find("over current YES") != std::string::npos, "an over-current trip is logged at once");
+        Check(!w.Changed(oc), "once");
+        Check(w.Changed(s), "and its clearing");
+        Snapshot amps = s; amps.input.amps = 1.9; amps.input.volts = 12.2;
+        Check(!w.Changed(amps), "a new amps reading alone waits for the minute row");
+        Snapshot toAuto = s; toAuto.heater[0] = DecodeHeater({ 1, 1, 0x80, 0x02, 0x58, 1 });
+        Check(w.Changed(toAuto), "MANUAL to AUTO is logged at once");
+        Snapshot toOff = toAuto; toOff.heater[0] = DecodeHeater({ 1, 0, 0, 0, 0, 0 });
+        Check(w.Changed(toOff), "AUTO to OFF is logged at once");
+        Check(!w.Changed(lost) && w.Changed(toOff), "a reconnect is logged again");
     }
 
     printf(g_fail ? "\nFAILED: %d\n" : "\nALL PASS\n", g_fail);
