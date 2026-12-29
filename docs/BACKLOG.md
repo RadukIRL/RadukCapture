@@ -562,6 +562,7 @@ is not live. The order below builds the protections for those three first.
 | 2.18 | PO-13 | Visitor questions routed to the presenter; assistant drafts only after approval | RC11 | P2 | 2.5, 2.9 | — | bench, emu | M |
 | 2.19 | PO-19, PO-24 | **Design the site `radukcapture.com`**: the owner's landing page, with software details, the gallery and the live view as sub pages ([`LIVE-VIEW-SPEC.md`](LIVE-VIEW-SPEC.md) 7.5, LV-14, LV-15). A design item; building it is the spec's phase LV5 | **Candidate**; the owner, 2026-12-26: "add this to the Backlog as something that we need to design" | P1 *(proposed)* | — | — | written | S |
 | 2.24 | PO-27, LV-10 | **Live streaming setup in PREFS** *(built 2026-12-28, phase 236.0)*: a LIVE STREAMING section in PREFS, off on a fresh install; the relay and site addresses typed there, so anyone can point it at their own site and relay (radukcapture.com and the Cloud Run relay are no longer wired in); the token pasted once like an OBS stream key and kept only in Windows Credential Manager; settings in a gitignored `live_streaming.ini`; SAVE and TEST CONNECTION (the relay's new `/check`, which publishes nothing); the relay's allowed site origins and the site's relay address from gitignored `relay.env`/`site.env`. SHARE stays off at every start; the site line is a place name and Bortle class only, and the deck feed leaves out altitude, azimuth and the sky track | the owner, 2026-12-28 | P1 | 2.19 | — | bench, emu, rig | M |
+| 2.25 | PO-24, PX6 | **Signed-in comments on gallery pictures, and being found** *(planned 2026-12-29, phase 244; proposed, normal order, no date gate)*: text-only comments on `/gallery` pictures by visitors signed in with Google (Firebase Auth), kept in Firestore (us-west1) under security rules: anyone reads approved comments, only signed-in users write, every comment starts waiting, length and rate limits in the rules; the owner approves from `/admin`, reached from a **Comments (n waiting)** link on the site; no load balancer, no upload bucket, no Cloud Run; a `/privacy` note; the CSP opened only for Auth and Firestore. With it, a page per picture with link-preview tags, a sitemap, and links from AstroBin and YouTube. Expected cost $0 ([`Phase244-Plan-Gallery-Comments.md`](Phase244-Plan-Gallery-Comments.md)) | **Proposed**; the owner, 2026-12-29: "I want to bring more visitors and allow more engagement on my website", then "Plan the simpler design" | P2 *(proposed)* | PX6 amended (C-1) | — | bench, site | M |
 
 **Why this order.** 2.1 and 2.2 are the two seams every audience surface
 reads, so they come first. The wall (2.3) follows, with its fallback built
@@ -653,6 +654,16 @@ rehearsal improve a public night; they do not make it honest.
   step, as the owner agreed, so the site has one source from then on. The
   site stays on Firebase Hosting however the imaging and hosting roles fall
   (live view spec 4.7); no home machine serves it.
+
+- **Gallery comments (2.25)** *(proposed)*: as phase 244's plan: the
+  rules tests (`cloud/comments/test/rules.test.js`, Firestore emulator), the
+  Playwright spec with zero CSP violations and no email in the page,
+  `tools/site_check.py` and the page generator's self-test pass in CI; on
+  radukcapture.com the owner comments from a second Google account, approves
+  it from `/admin` reached from the header link, sees it signed out, and
+  deletes it with **Delete my comments and sign-in**; `/live` still streams;
+  a signed-out gallery visit sets no cookie or storage; the first month's
+  bill shows Firestore and Auth at $0.
 
 ### Web telemetry views (Candidate, after the current architecture work)
 

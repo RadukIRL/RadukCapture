@@ -675,6 +675,10 @@ much better. Paths are right."
 - **Static files only** *(proposed)*: no server code, no accounts, no
   forms, so the site adds nothing to defend. The only dynamic piece is
   `/live`'s stream, which goes to the relay.
+  *Phase 244 (planned 2026-12-29, backlog 2.25) proposes one exception for
+  `/gallery`: opt-in Google sign-in for commenters, with nothing loaded or
+  kept for anyone who does not sign in. It waits on the owner's answer to
+  its decision C-1; until then this rule stands.*
 - **The same privacy rule** as the live view (section 8): no site
   coordinates in any image or caption, every image without metadata. App
   details come from the README and wiki, which already follow the
