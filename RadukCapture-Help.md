@@ -1153,7 +1153,28 @@ terms ask to be named), and at the upper right a **NEXT LAUNCH** card:
 the rocket and mission, the provider and pad, a live countdown (amber in
 the last hour) and whether it can be seen from here ("watch low in the W
 after liftoff", or "too far to see from here"). The map you drive from
-(`Shift+M`) shows the marks but not the legend or the card.
+(`Shift+M`) has the legend too (phase 237.0), but not the card.
+
+**Turning layers off** (phase 237.0). Each legend row for **Flights**,
+**Satellites**, **Rockets** and **NEOs** starts with a small box, ticked
+while that layer is drawn. Click anywhere on the row to turn the layer
+off; click again to bring it back. The hand cursor and a tip show over a
+row. A layer that is off is not drawn, cannot be clicked or hovered, and
+its row stays in the legend with its count, dimmed and unticked, so you
+can see what would come back. One set serves both maps and PREFS: a box
+clicked on `M` changes `Shift+M` and the **SKY MAP LAYERS** buttons in
+Settings too, and it is kept for the next start.
+
+- **Rockets** covers spent rocket stages in orbit, a launch on the horizon
+  and the wall map's NEXT LAUNCH card.
+- **Satellites** covers everything else in the satellite list, sunlit or
+  in Earth's shadow.
+- **Flights** covers the aircraft, their trails and labels. The feed keeps
+  running, so the preview's warning of an aircraft near the scope works
+  with the map's Flights off.
+- **NEOs** covers the orange diamonds. The count line under the map keeps
+  counting all of them.
+- The Tesla Roadster's row has no box.
 
 **What it costs.** The map redraws once a second as before, every 2 s
 while recording, and twice as seldom again after a draw that took over
@@ -3280,7 +3301,7 @@ The Status window keeps its one-line WX row, and Browser mode's weather card mir
 
 ### Settings (PREFS on the rail)
 
-**PREFS** on the left rail (the gear, above REPORT) opens **Settings**: choices that hold for the whole app. There are three: the temperature unit, the recording safety stop and the frame after a slew to a planet.
+**PREFS** on the left rail (the gear, above REPORT) opens **Settings**: choices that hold for the whole app. There are four: the temperature unit, the recording safety stop, the frame after a slew to a planet and the sky map layers.
 
 - **Fahrenheit (°F)** or **Celsius (°C)**. The one in use has a check mark. **Fahrenheit is the default.**
 - Every temperature on screen follows it, one unit at a time: the status bar (CAM and FOC), the focus and temperature panel at the lower right (its words, the temperature range and each line's reading), the `Shift+T` window (its header lines, the TEMP lane's range and the focus-against-temperature line), the weather window, STATUS's AIR row and Browser mode.
@@ -3302,6 +3323,12 @@ The Status window keeps its one-line WX row, and Browser mode's weather card mir
 - **Profile ROI**: a GoTo sets the profile's frame straight away, as before.
 - The Moon, the Sun, stars and deep-sky objects keep their profiles' frames either way, an ALIGN never changes it, and a GoTo during a recording never opens the full frame.
 - It is saved in `rig.ini` as `SlewFrame` under `[Rig]` (`Full` or `ProfileROI`) and applies from the next GoTo. The log says `[SETTINGS] frame after a slew to a planet: Full` at start and on a change, and `[SLEWFRAME]` lines on each GoTo and narrowing.
+
+**SKY MAP LAYERS** (phase 237.0): which moving things the sky maps draw. Not yet tried on the rig.
+
+- Four buttons, **Rockets**, **NEOs**, **Satellites** and **Flights**, each with a check mark while that layer is drawn. Click one to turn the layer off or on. **All four are on by default.**
+- They are the same switches as the boxes in each sky map's legend (see "Putting the Sky Map on its own screen"): a click here changes both maps (`M` and `Shift+M`) at once, and a box clicked on a map changes the button here.
+- Each takes effect at once and is saved in `rig.ini` under `[Rig]` as `MapRockets`, `MapNeos`, `MapSatellites` and `MapFlights` (`1` on, `0` off). A key that is missing, blank or not understood reads as on, so a hand edit can never hide a layer by mistake. The log says `[MAPLAYERS] Rockets on, NEOs on, Satellites off, Flights on` at start and `... (saved)` on a change.
 
 ### Databases (DB on the rail)
 
@@ -5256,6 +5283,10 @@ are drawn rather than made of controls.
 - `settings.cachestop_up` **+ 5%**: raises the recording safety stop by 5% (up to 100%, the whole cache). 95% is the default. More: Settings (PREFS on the rail)
 - `settings.slew_full` **Full**: a GoTo to a planet opens the whole sensor, so a GoTo that misses still has the planet in view; the profile's frame comes back on the planet once PLANET LOCK locks. The default. More: Settings (PREFS on the rail)
 - `settings.slew_profile_roi` **Profile ROI**: a GoTo to a planet sets the planet profile's frame straight away, as before phase 217. More: Settings (PREFS on the rail)
+- `settings.map_rockets` **Rockets**: draws rocket bodies in orbit, a launch on the horizon and the wall map's launch card on the sky maps while ticked; click to turn them off or on. More: Settings (PREFS on the rail)
+- `settings.map_neos` **NEOs**: draws the near-Earth objects (orange diamonds) on the sky maps while ticked; click to turn them off or on. More: Settings (PREFS on the rail)
+- `settings.map_satellites` **Satellites**: draws the satellites on the sky maps while ticked (rocket bodies are under Rockets); click to turn them off or on. More: Settings (PREFS on the rail)
+- `settings.map_flights` **Flights**: draws the aircraft and their contrails on the sky maps while ticked; click to turn them off or on. The warning of an aircraft near the scope keeps working either way. More: Settings (PREFS on the rail)
 
 ### REPORT
 

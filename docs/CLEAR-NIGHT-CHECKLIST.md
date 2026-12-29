@@ -3331,7 +3331,24 @@ the bench already showed, so the night only has to confirm it. The plan is
     the next clear night, open it again. Pass: that night appears at the
     top without restarting the app's history.
 
-202. **The panel's tabs, each reading once, indoors** (phase 236.0,
+202. **The sky maps' layer boxes, indoors** (phase 237.0, added 2026-12-28;
+    on the bench by `sky_scene` section 10 and the `map-layers` scenario).
+    No sky needed: a map with satellites and NEOs up is enough, aircraft
+    if any are overhead. Open both maps (`M` and `Shift+M`). Pass: each has
+    the legend at the lower left with a ticked box on the Flights,
+    Satellites, Rockets and NEOs rows. Click the Satellites row on `M`.
+    Pass: the satellites leave both maps, rocket bodies stay, the row goes
+    dim with an empty box on both maps, and PREFS shows Satellites without
+    its check mark. Click PREFS' Satellites. Pass: they come back on both
+    maps. Turn Rockets off on `Shift+M`. Pass: rocket bodies, any launch on
+    the horizon and the NEXT LAUNCH card on `M` go. Turn NEOs and Flights
+    off, close and restart the app. Pass: they are still off (rig.ini
+    `[Rig]` `MapNeos=0`, `MapFlights=0`), and the log's first
+    `[MAPLAYERS]` line says so. With Flights off and an aircraft near the
+    scope, the preview's aircraft warning still shows. Turn all four back
+    on. Send the log's `[MAPLAYERS]` lines.
+
+203. **The panel's tabs, each reading once, indoors** (phase 236.0,
     backlog 1.12, added 2026-12-28; on the bench by `tab_layout` and in the
     emulator by `tabs.scn`). No sky needed. On StarMachine, open each tab at
     your usual window size. Pass: nothing on any tab sits on top of

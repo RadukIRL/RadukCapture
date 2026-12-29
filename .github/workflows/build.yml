@@ -32,7 +32,9 @@ jobs:
     # 150, not 120: by 2026-12-25 (287 suites) the bench alone took 96
     # minutes and a passing run 118, and PR 468 passed every gate and was
     # cancelled at 120:00 in the retro scenarios, as were two master runs.
-    timeout-minutes: 150
+    # 180, not 150: on 2026-12-28 master's 48cf849c and PR 530 passed every
+    # gate and were cancelled at 150:00 in the transit scenario (not a gate).
+    timeout-minutes: 180
     steps:
       # Full history: PATCH is counted from master's first-parent commits
       # (src/Version.h, CMakeLists.txt). A depth-1 clone would build as
@@ -227,6 +229,34 @@ jobs:
         run: |
           cmake -S . -B build
           cmake --build build --config Release
+
+      # Phase 237.0: the sky maps' layer boxes -- a click on a legend row on
+      # either map and the same switch in PREFS change both maps and PREFS,
+      # and land in rig.ini. A gate: log lines, not pictures. Right after the
+      # builds, so it answers in minutes rather than after the bench tests.
+      - name: Map layers scenario
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          ./tests/run-scenarios.ps1 map-layers
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) {
+            $box = Get-ChildItem test_runs -Directory -Filter "map-layers_*" -ErrorAction SilentlyContinue |
+                   Sort-Object CreationTime | Select-Object -Last 1
+            if ($box) {
+              Write-Host "== report"
+              Get-Content (Join-Path $box.FullName "report.txt") -ErrorAction SilentlyContinue
+            }
+            $logs = @(Get-Item "raduk_log.txt" -ErrorAction SilentlyContinue)
+            if ($box) { $logs += @(Get-ChildItem $box.FullName -Recurse -Filter "raduk_log.txt" -ErrorAction SilentlyContinue) }
+            foreach ($l in $logs) {
+              Write-Host "== $($l.FullName): scenario and map lines"
+              Select-String -Path $l.FullName -Pattern '\[MAPLAYERS\]|\[SCENARIO\]|\[SKYMAP\]|\[SETTINGS\]' | ForEach-Object { $_.Line }
+              Write-Host "== $($l.FullName): last 80 lines"
+              Get-Content $l.FullName -Tail 80
+            }
+          }
+          exit $rc
 
       - name: Bench tests
         shell: pwsh
