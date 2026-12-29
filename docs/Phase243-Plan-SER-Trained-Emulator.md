@@ -1,180 +1,179 @@
-# Phase 243 plan: the emulator trained on the owner's own SERs, starting with Jupiter
+# Phase 243 plan: the emulator trained on the owner's own SERs, focus first, Jupiter first
 
-Planned 2026-12-29. Not built. Proposed, not queued (backlog 1.31).
+Planned 2026-12-29, revised the same day with the owner's answers. Not built. Proposed, not queued (backlog 1.31).
 
-The owner, 2026-12-29:
+The owner, 2026-12-29, the request:
 
 > Plan a phase to improve the Emulator with real SER files. Start with Jupiter. The idea is for the Emulator to change what it is emulating to something more realistic. When you launch in Emulator mode, add an additional button called "SER training" where we could continue and train that emulator on more SERs. Eventually this will lead to being able to test better.
+
+And his correction to the first draft, with his answers to three questions put to him (how a SER gets its focus label, what "perfect focus" means, how seeing is handled):
+
+> SER is examples of what imaging looks like depending on the focus setting. It should be VERY useful and not a trap at all. It takes from Emulation to reality of what the image truly looks like depending on the focus condition. From there.... the emulator can build a "perfect focus" emulation.
+
+> 1 - lets use the SERs. We will even take SERs of an out of scope to in focus so we can use it to train.
+> 2. Yes and its linked to the machine learning model. so the emulator and the machine learning model for the focuser start to work together. I can then take specific SERs for training where I start entirely out of focus, and then go to focus, and use autofocus.
+> 3. the emulator will allow the user to pick from the main screen the type of focus they want to emulate. We can then use the data logged in the database to determine the night type. We start with perfect viewing while we set this up and then later phases add in view modulation.
 
 Claim labels in this plan: **measured** (worked out from the tree, a test or a REPORT in the repository), **recalled** (from memory or published figures, not checked tonight), **inferred** (reasoning, not yet measured).
 
 ## Bottom line
 
-"Training" here means **measuring** what a real Jupiter recording shows and keeping those measurements in a small profile the emulator draws from, not fitting a neural network. A SER gives four things the analytic emulator invents today: how Jupiter actually looks through this rig (a reference image stacked from the recording's best frames), how the sensor's noise grows with gain and signal, how the seeing moves and blurs the planet from frame to frame and over seconds, and how the camera's frames are timed. The emulator then renders from those instead of from its hand-tuned constants, while staying closed-loop: the mount, the focuser, gain and exposure, the region and the fault injection all still change what the next frame looks like, which is what autofocus, auto exposure, tracking and CHASE need to be tested against. A second mode replays a real SER's own frames for the parts of the app that only read frames. The SER files stay on StarMachine; only kilobytes of profile are kept, and the SER can be deleted after training.
+Each SER is a labelled example of what Jupiter really looks like through this rig at one focus condition. The emulator learns from those examples how the image changes as focus moves, from fully out of focus to the sharpest the rig has captured, and replaces the formula it uses today (`FocusOptics`' derived blur per step) with that measured response. From the sharpest examples it builds a "perfect focus" Jupiter, and as the emulated focuser moves it renders the image the way the real optics showed it at that distance from focus.
 
-The SER TRAINING button sits on the rail of the emulator build only, opens a window that lists every SER trained on (when it was captured, when it was trained, what it gave), and is where more SERs are added and where the emulator's mode is chosen.
+The owner records dedicated training SERs that start entirely out of focus, come in to focus, and then run AUTO FOCUS. Those runs teach the emulator and the focuser's learning model (the rig model, TOOLS > RIG MODEL, backlog 1.1a) from the same recordings, so the two work together: the emulator becomes the place the focus model is tried before a sky night, against focus behaviour learned from the sky.
 
-## What "trained" means, and the alternatives steelmanned
+The focus condition to emulate is picked on the main screen of the emulator build. Seeing is held perfect while this is set up; later stages add seeing by night type, from what telemetry.db logged on real nights.
 
-| Approach | For it | Against it | Here |
+The SER TRAINING button sits on the emulator build's rail and in TOOLS. Its window lists every SER trained on (when captured, when trained, what it gave) and is where more are added. Only kilobytes of profile are kept; the SER can be deleted after training.
+
+## What a SER teaches the emulator
+
+| # | Lesson | How it is read | Used for |
 |---|---|---|---|
-| **Replay only**: play the SER's frames through the emulated camera | The most realistic pixels possible, cheap to build | Open loop: the frames cannot respond to a focus move, a guide pulse or an exposure change, so it cannot test autofocus, AE or tracking, the three things that most need it | 243.2, for what only reads frames, with the mount, focus and exposure laid over it where that is honest |
-| **A generative model** (a network that learns to produce Jupiter frames) | Could produce endless variety | Needs far more recordings than one rig makes in a season, cannot be checked by a round trip, and fails in ways nobody can see; a test rig that invents detail is worse than one that is plainly simple | Not planned |
-| **A measured profile** (this plan): reference image, sensor noise model, seeing statistics, frame timing | Every number can be checked by training on a synthetic SER with known values and getting them back; each recording's contribution is listed and can be removed | Seeing is reduced to statistics, so a frame from TRAINED mode is never a frame the sky made; Jupiter's rotation needs several recordings (243.4) | 243.0 and 243.1 |
+| F1 | **The image at each focus condition** | Every frame scored with the app's own planet sharpness (`SerScan`, `FocusMetric`). Within each stretch of steady focus, the band-mean of the best frames (85th to 95th percentile, 239.0's rule for a burst) is that condition's score, and its best frames stacked are that condition's image | The emulator's appearance at each distance from focus |
+| F2 | **The focus label** | From the SER itself: each condition's score against the recording's sharpest (the owner's answer 1). Where the focuser's position was logged for the frames (`eaf_move` and `focus_point` rows, or a training run's own record), the position relative to the run's best is kept as a second label. Never an absolute EAF count, which drifts (the owner, 2026-12-27) | Placing each example on the focus curve |
+| F3 | **The focus response** | Score against relative position, fitted with 239.0's planetary curve (B + A/(1 + ((z - z0)/w)^2)): the width, depth and shape of the real dip, the steps from best to each condition, and the critical focus zone measured instead of derived | The blur per step that `FocusOptics` derives today (0.223"/px, 4.06 µm a step), replaced in TRAINED mode by the measured one |
+| F4 | **Perfect focus** | The sharpest stack across every trained SER, at its central meridian and capture time: the sharpest Jupiter this rig has captured (the owner's answer 2, the pick put to him) | The image at the true focus position |
+| F5 | **Far out of focus** | The training runs' first frames: the out-of-focus disc, its size and its secondary shadow (the donut) as this C8 shows it | The image when the focuser is far off, where AUTO FOCUS starts its search |
+| S1 | Frame timing | The trailer's intervals per frame format, gaps over 1.5x the median | Frame period; checked against `FrameRateFloor` (234.0) |
+| S2 | Sensor noise and light | Background bias and sigma, the signal dependence from consecutive registered frames, light per millisecond at the run's gain (from its `run` row or `_quality.txt`) | Fresh noise and exposure for the gain and exposure the app sets now, so AE clips where the sky would |
+| S3 | Plate scale | The disc's radius in pixels against the ephemeris radius | Shown beside the assumed 0.223"/px |
+| N1 to N5 *(later stages)* | Tip-tilt, jolts, per-frame blur, local warping, transparency | As in the stages for night types below | Seeing by night type (243.5) |
 
-## The trap: a recording is the app's output, not only the sky
+A SER recorded at one focus position teaches F1, F4, S1 to S3 for that condition. A training SER teaches the whole curve. A SER with no target in it trains S1 and S2 only.
 
-A SER is what the sky did **after** the app's own guiding, auto exposure and focus acted on it. Trained naively, the emulator would learn the app's own behaviour as if it were the sky, and then grade the app against itself. Each measurement below is chosen to separate the two:
+Two engineering rules keep each lesson to what it shows. Noise is never copied from a recording, because it belongs to the gain and exposure used that night, so S2 fits the sensor and TRAINED mode makes noise for the current settings. And within a recording, focus is read from the best frames of each steady stretch, so seeing's moment-to-moment blur does not move the focus curve; with seeing held perfect in the first stages, the remaining seeing shows only as how far the best frames fall short of F4 **(inferred** that the best-frames band is enough on an average night; 243.0's synthetic test checks it with known seeing added).
 
-- **Noise is never copied.** On 2026-12-05 AE walked a Saturn run's gain from 296 to 570 (REPORT 20261205_234022, **measured**), the fault phase 234 addresses (gated on the bench, not yet on the sky). A recording made that way is noisy because of the app, not the sky. The trainer fits the sensor's noise against gain and signal, and TRAINED mode makes fresh noise for the gain and exposure the app sets now.
-- **Motion in a SER is the residual after guiding.** It is kept as seeing wander and jolts. A drift rate is only learned where telemetry's `track_sample` and `mount_cmd` rows for the same run let the guide corrections be added back; otherwise the profile says "no open-loop drift learned" and the emulator keeps today's drift setting rather than inventing one.
-- **A recording slightly out of focus is not bad seeing.** Blur is measured relative to the recording's own sharpest frames, so a constant defocus sits in the reference image and not in the seeing spread. The reference used for rendering is the sharpest one across all trained SERs **(inferred** that this is enough; 243.0's synthetic round trip with a defocused SER checks it).
-- **Exposure and gain are inputs, not features.** They come from the run's own `run` row (via `ser_record`) or its `_quality.txt`, and the light is stored as a rate (signal per millisecond at a gain), so AE in TRAINED mode clips where the sky would clip.
+## Training SERs: out of focus, to focus, then AUTO FOCUS
+
+The owner's answer 2: "I can then take specific SERs for training where I start entirely out of focus, and then go to focus, and use autofocus."
+
+One training run is one recording in three parts, each logged with the focuser's position per frame (from `eaf_move`'s timestamps against the frames' own), tagged in telemetry as a focus training run (`run_tag` kind `focus-training`):
+
+1. **Out of focus.** The focuser starts far enough out that the disc is a donut.
+2. **In to focus and past.** Stepped through focus and a little beyond, a short burst at each step so each step has a best-frames band (243.1's assisted run), or by hand, which is labelled by sharpness alone.
+3. **AUTO FOCUS.** The app's own autofocus runs from where step 2 left it, and its run is kept as usual (`focus_sweep`, `focus_point`, the V-curve). The same recording then holds the real focus curve and what AUTO FOCUS did with it.
+
+The emulator learns F1 to F5 from parts 1 and 2. The focus model learns from part 3 against parts 1 and 2: where AUTO FOCUS landed against where the recording shows best focus was. That pairing is what links the two.
+
+On the hardware build this is a FOCUS TRAINING RUN... entry in TOOLS (243.1): it asks for the start offset and step size (defaults from the focus calibration, 161.3), moves the focuser through `FocuserGuard`'s limits as every move does, records, then starts AUTO FOCUS. It changes nothing in tracking, AE, or autofocus itself.
+
+## The emulator and the focus model working together
+
+- **The emulator learns the focus response from the sky** (F3). In TRAINED mode, AUTO FOCUS, REFINE, the keeper and the V-curve meet the real dip's width and depth, not a derived one.
+- **The focus model reads the same training runs** (243.3). The rig model's focus terms (1.1a) gain a second input beside the AUTO FOCUS button's verdicts: each training run's measured best against where AUTO FOCUS landed, and the measured critical focus zone in place of the derived one. Read with SELECT only; labelled "from training runs" so it is weighed apart from sky verdicts.
+- **The emulator is where a focus model change is tried first.** A new autofocus rule runs the emulator's AF scenarios against each trained focus response before it reaches the sky, as `FocusReplay` (174.2) already does against recorded sweeps. A rule that lands farther from the learned best on any of them is a regression.
+- **The SER TRAINING window shows the comparison**: for each training run, where AUTO FOCUS landed against the recording's best, in steps and in focus zones.
+
+## The focus condition, picked on the main screen
+
+The owner's answer 3: "the emulator will allow the user to pick from the main screen the type of focus they want to emulate."
+
+In the emulator build, a FOCUS picker sits on the main view's emulator strip beside `[EMULATOR]`, always visible, never in a menu, with the same choice in the SER TRAINING window. The choices proposed (D2):
+
+- **PERFECT**: the emulated focuser starts at the learned best, showing F4.
+- **SOFT**: starts just outside the measured critical focus zone, where the keeper's drift judgement works.
+- **OUT**: starts where a training run's search began; AUTO FOCUS has to find the dip.
+- **DONUT**: starts at the far-out condition, F5.
+- **A TRAINING RUN**: one recorded run's own focus curve, to test against that night's optics exactly.
+
+The choice sets where focus starts and which focus response is used; the emulated focuser still moves the image from there, closed loop, as today. It is remembered in a gitignored `emu.ini`, and scenarios set it with `EMU:FOCUS` so CI never depends on a machine's choice.
+
+**Night type** joins the picker in 243.5. Seeing stays perfect until then ("We start with perfect viewing while we set this up").
 
 ## What is already here (audit, master `f0253c4`)
 
 | Piece | Where | What it gives this phase |
 |---|---|---|
-| The analytic emulator: angular sizes (phase 91), closed loop on the mount's pointing error (52), defocus from `FocusOptics` (73, 0.223"/px), skewed per-frame seeing blur, hash noise, peak target, faults (157.0) | `core/CameraEmulator.h` (2,181 lines), `GenerateFrames` | The pipeline TRAINED mode slots into. Everything that is closed loop stays; only what the pixels look like changes |
-| Any SER read back: unclosed files, 8 to 16 bit, both byte orders, the timestamp trailer | `core/SerReader.h`, `tests/ser_reader.cpp` | The trainer's reader and REPLAY's source, unchanged |
-| A score for every frame: target found, planet HFD | `core/SerScan.h`, `core/TargetFinder.h`, `core/FocusMetric.h` | Which frames are the best, which have no target |
-| Registration and a global best-frames stack | `core/StackReplay.h`, `core/QuickLookStacker.h` (183.0, 183.2) | The reference image |
-| One sharpness definition, Bayer-safe | `core/Sharpness.h` (76) | The blur measurement, in the units the live app uses |
-| The seeing figure and the shake detector (named frequencies) | `core/SeeingFeed.h`, `core/SeeingRun.h` (188) | Tip-tilt in arcseconds; shake peaks to keep |
-| Each run's settings and each frame's sharpness and centroid, kept after the file | telemetry.db `run` (gain, exposure_ms, width, height, bit_depth), `frame` (sharpness, cx, cy), `ser_record`, `track_sample`, `mount_cmd` | Gain and exposure for each SER; open-loop drift where it exists. Read with SELECT only |
-| The camera's frame-rate ceiling | `core/FrameRateFloor.h` (234.0) | Checked against what the SER's timestamps show |
-| Jupiter's central meridians at any moment | `sky/JupiterEvents.h` `CentralMeridians` (137) | The longitude facing us in each reference image |
-| 78 emulator scenarios and the runner | `tests/run-scenarios.ps1`, `tests/scenarios/*.scn` (125) | Where TRAINED mode gets tested |
-| The rail and the TOOLS window | `gui/ToolbarLayout.h` `kRailItems`, `gui/ToolsWindow.h` | The button's home and a second way in |
+| The analytic emulator, closed loop on the mount (52), defocus from the focuser position (73), faults (157.0) | `core/CameraEmulator.h`, `GenerateFrames` | The pipeline TRAINED mode slots into; only the pixels and the focus response change |
+| The derived focus figures: 0.223"/px, blur per step, the CFZ | `core/FocusOptics.h` | What F3 replaces in TRAINED mode, and what it is compared with |
+| Any SER read back | `core/SerReader.h` | The trainer's reader, unchanged |
+| A score for every frame | `core/SerScan.h`, `core/FocusMetric.h`, `core/Sharpness.h` | F1 and F2 in the units the live app uses |
+| The V-curve fit and its burst band-mean | `core/VCurve.h` (239.0), `tools/vcurve_check.cpp` | F3's fit, shared, not repeated |
+| Registration and best-frames stacking | `core/StackReplay.h`, `core/QuickLookStacker.h` | F1, F4 and F5's images |
+| Focuser moves and autofocus runs, timed | telemetry.db `eaf_move`, `focus_sweep`, `focus_point`, `focus_decision`, `run`, `run_tag` | F2's second label; the training run's record |
+| The rig model and the focus history replay | `core/RigModel.h` (205.0), `core/FocusReplay.h` (174.2) | Where the training runs feed the focus model, and the regression pattern |
+| Focuser limits | `core/FocuserGuard.h` | The assisted training run moves inside them |
+| 78 emulator scenarios | `tests/run-scenarios.ps1` | Where TRAINED mode is tested |
+| The rail and TOOLS | `gui/ToolbarLayout.h`, `gui/ToolsWindow.h` | The button's home and a second way in |
 
-**Nothing replays a SER into the emulator today** (searched docs and `src/`): the replays that exist (`StackReplay`, `FocusReplay`, `SerScan`) feed analysis code, not the camera.
-
-## What the trainer measures from a Jupiter SER
-
-Read from the header, the timestamp trailer and four blocks of 500 contiguous frames spread through the file (D6), so a 20 GB recording costs about 2,000 frame reads, not all of them. Contiguous blocks, because the time statistics need neighbouring frames.
-
-| # | Quantity | How | Used for |
-|---|---|---|---|
-| T1 | Frame timing | Intervals from the trailer: median per frame format, gaps over 1.5x the median (`DropLedger`'s rule) | The emulator's frame period per format; checked against `FrameRateFloor` |
-| T2 | Disc size and plate scale | Disc radius in pixels against the ephemeris radius at the capture time | Reported beside the 0.223"/px the emulator and `FocusOptics` assume. A mismatch is shown, not applied (D9) |
-| T3 | Reference image | The best 5% of frames by `SerScan` score, debayered, registered to a tenth of a pixel, averaged, not sharpened; cropped to the disc plus a margin, 16-bit, at most 512 px; with its central meridian (System II) and capture time | What Jupiter looks like: belts, limb darkening and colour balance all come with it |
-| T4 | Sensor noise | Bias and temporal sigma of the background outside the disc; the signal dependence from consecutive registered frames' differences in the disc's smoothest zones, giving read noise and the signal per electron at the run's gain | One sensor model, pooled across every SER by gain and bit depth (the sensor does not change between nights) |
-| T5 | Light | The disc's mean per channel per millisecond of exposure at the run's gain | AE: the frame fills and clips where the sky's would |
-| T6 | Tip-tilt | The disc centroid per frame minus a 2 s running median: RMS in arcseconds, autocorrelation time, the shake detector's peaks | The wander the emulator applies on top of the mount's error |
-| T7 | Slow motion and jolts | The running median itself: steps over 5 px within 100 ms are jolts (frame and size kept); drift only from `track_sample` and `mount_cmd` (see the trap) | Jolts for the CHASE and lock-loss scenarios; drift only when honest |
-| T8 | Blur | For each frame, the Gaussian width that brings the reference's sharpness down to the frame's (a lookup built once by blurring the reference); its percentiles, autocorrelation time and the share of lucky frames | The per-frame seeing blur, replacing today's fixed skew |
-| T9 | Local distortion | Each frame's shift on a 4x4 tile grid against the reference after the global registration: RMS and correlation time | The boiling: a smooth warp that changes from frame to frame |
-| T10 | Transparency | The disc's total light per frame: spread and correlation time | Thin cloud and haze flicker |
-
-A SER with no target in it (the 50 noise-only Jupiter SERs found in the SER scan are the example) trains T1 and T4 only, and the window says so.
+Nothing replays or learns from a SER into the emulator today (searched docs and `src/`).
 
 ## The profile and the ledger
 
-Kept in `Paths::Data()\emu_training\` (gitignored, local to the machine that trained; D2):
+Kept in `Paths::Data()\emu_training\` (gitignored, local to the machine that trained):
 
-- `ledger.jsonl`: one line per SER trained: file name, folder, size, a fingerprint (size, header, and a hash of the first and last frame), capture start and end from the header, frames read, gain and exposure and where they came from (`run` row, sidecar, or unknown), the target, the trainer's version, when it was trained, and T1 to T10 for that recording.
-- `refs\<fingerprint>.png`: that recording's reference image (T3), a few hundred kilobytes at most.
-- `jupiter.profile.json`: what the emulator reads. **Always rebuilt from the ledger**, never edited, so the same ledger gives the same profile byte for byte.
+- `ledger.jsonl`: one line per SER: name, folder, size, a fingerprint (size, header, a hash of the first and last frame), capture times, frames read, gain and exposure and where they came from, whether it is a training run, the trainer's version, when trained, and what it gave (F1 to F5, S1 to S3).
+- `conditions\<fingerprint>\`: each focus condition's stacked image (16-bit PNG, the disc plus a margin, at most 512 px) and score.
+- `jupiter.profile.json`: what the emulator reads, always rebuilt from the ledger.
 
-How the profile is built from the ledger (D3): the sensor model (T4, T5) is pooled across recordings; the sky is kept **as a library of conditions, one per recording** (T6 to T10), named by date and seeing ("2026-12-12, 1.4\" median"), with BEST, MEDIAN and WORST picked from them; the reference (T3) is the sharpest. Averaging seeing across nights would make a night that never happened.
-
-Invariants, each with a bench check:
-
-1. A SER is opened read-only and nothing is written beside it. telemetry.db is read with SELECT only. The emulator still never writes telemetry (`main.cpp`'s rule).
-2. The profile is a pure function of the ledger. Removing a SER from training is deleting its line and rebuilding; the SER file need not exist any more.
-3. The same SER trained twice is one entry (the fingerprint), reported as "already trained".
-4. Nothing about where the rig is goes into a profile: no coordinates, no altitude or azimuth, no observer or telescope strings from the SER header. Paths stay in the local ledger only.
-5. A profile from a newer trainer is read by an older build without crashing (unknown fields kept, a version field checked).
-
-## How the emulator uses it
-
-Three modes, chosen in the window and remembered in a gitignored `emu.ini`; scenarios set theirs explicitly so CI never depends on what a machine has trained:
-
-- **ANALYTIC**: today's renderer, unchanged, and the default for any target with no profile.
-- **TRAINED**: for each frame: the reference image scaled to the apparent size the ephemeris gives now (94.2's push) and the plate scale; defocus from the focuser position as now, combined with this frame's seeing blur drawn from the condition's T8 statistics (an autocorrelated draw, so lucky moments last as long as they did); the T9 warp; the T6 wander plus the mount's pointing error (the closed loop of phase 52) plus any T7 jolt; light from T5 at the gain and exposure the app has set; shot and read noise from T4; bias, quantisation to 8 or 16 bit, clipping; re-mosaiced RGGB; paced at T1's period or the exposure, whichever is longer. Region, faults (157.0) and collimation keep working.
-- **REPLAY** (243.2): a chosen SER's own frames, paced by its timestamps and looped (each loop logged, so a scenario can ignore the seam), shifted by the emulated mount's error, blurred further for defocus, and scaled for gain and exposure against the recorded settings with clipping. It cannot sharpen, recover clipped light or remove noise, and the window says so beside the mode.
-
-Jupiter turns about 36 degrees an hour **(recalled)**. With one reference the surface is fixed at that recording's meridian, as `SetFreezeSurface` already freezes it during autofocus. A turning globe built from several recordings is 243.4 and shares phase 215's map work.
-
-Speed: TRAINED adds a separable blur, a bilinear warp and noise per frame. Proposed budget 2 ms for a 640x480 frame on StarMachine, read from the emulator's existing `RenderMs` **(inferred** from the operation count, not measured). At the full sensor it runs below the camera's rate, as ANALYTIC already does, and logs it.
+Invariants, each with a bench check: SERs opened read-only, nothing written beside them; telemetry.db read with SELECT only, and the emulator still never writes it; the profile is a pure function of the ledger, so removing a SER rebuilds it and the file need not exist any more; the same SER twice is one entry; no coordinates, altitude, azimuth or SER header strings in a profile; an older build reads a newer profile without crashing.
 
 ## The SER TRAINING button and window
 
-- **On the rail, emulator build only**, under HW OFF, opening the window. The hardware build has no such button (a bench check, so it can never appear on the rig). Also in TOOLS as SER TRAINING..., so there are two ways in. The rail is 64 px and "SER TRAINING" needs about 96 (D1).
-- **The window** (title SER TRAINING):
-  - EMULATING: the mode, target and condition now, e.g. "TRAINED: Jupiter from 3 SERs, condition 2026-12-12 (1.4\")". The same words follow `[EMULATOR]` in the main window's title.
-  - The trained SERs, newest first: name, captured, frames read, gain and exposure (or "unknown"), median seeing, trained at, and what it gave (reference, noise, seeing, timing, or noise only).
-  - ADD SERS... (several at once, starting in the last folder used) and ADD FOLDER... (every SER under it, Jupiter by the header's or the run's target), with progress, the time left and CANCEL. Training runs on a worker thread, never the window thread, and does not stop the camera. When it finishes the profile is rebuilt and the generator restarts on it.
-  - REMOVE (from training, never the file).
-  - MODE: ANALYTIC, TRAINED, REPLAY; CONDITION: BEST, MEDIAN, WORST or one recording; for REPLAY, which SER.
-  - One line of what the mode cannot do, and the plate scale check (T2).
-- **Log lines** `[EMUTRAIN] trained NAME: 2000 frames, seeing 1.4" median, gain 250 from run`, `[EMUTRAIN] NAME has no target: noise only`, `[EMU] emulating Jupiter TRAINED, condition ...`.
-- **Scenario presses**: `EMU:MODE`, `EMU:CONDITION`, `EMU:PROFILE path` (CI points at the committed fixture), `EMU:TRAIN path`.
-- **Command line**, for scripts and for StarMachine: `RadukCapture.exe --tool ser_train <file.ser>` (trains into the same folder) and `--tool emu_ser <profile> <out.ser> <frames>` (writes a synthetic SER from a profile, for the tests).
+- **On the rail, emulator build only**, under HW OFF; the hardware build has none (a bench check). Also TOOLS > SER TRAINING.... The rail is 64 px and "SER TRAINING" needs about 96 (D1).
+- **The window**: what is emulated now ("TRAINED Jupiter, FOCUS OUT, seeing perfect, from 4 SERs"); the trained SERs with captured, trained, gain and exposure, and what each gave (focus curve, conditions, perfect focus, noise); for training runs, where AUTO FOCUS landed against the recording's best; the learned focus response drawn against `FocusOptics`' derived one; ADD SERS..., ADD FOLDER..., REMOVE (from training, never the file), with progress and CANCEL on a worker thread; MODE (ANALYTIC, TRAINED, later REPLAY); the FOCUS choice; the plate scale check.
+- **Log lines**: `[EMUTRAIN] trained NAME: training run, 14 conditions, best at +0 steps, CFZ 38 steps`; `[EMU] emulating Jupiter TRAINED, focus OUT, seeing perfect`.
+- **Scenario presses**: `EMU:MODE`, `EMU:FOCUS`, `EMU:PROFILE path`, `EMU:TRAIN path`. **Command line**: `--tool ser_train <file.ser>`, `--tool emu_ser <profile> <out.ser> <frames>` (a synthetic SER, for tests).
 
 ## Stages
 
-| Stage | What it builds | Size |
-|---|---|---|
-| **243.0** | The trainer (T1 to T10, pure: `core/SerTrainer.h`), the ledger and profile (`core/EmuProfile.h`), the window with ADD, REMOVE and the list, the rail and TOOLS entries, `--tool ser_train` and `--tool emu_ser`. The emulator still renders ANALYTIC; the window shows what each SER taught | M |
-| **243.1** | TRAINED mode for Jupiter (`core/EmuSynth.h`, pure; `CameraEmulator` picks the source per mode), conditions, the title line, the scenario presses | M |
-| **243.2** | REPLAY mode (`core/SerReplaySource.h`): pacing, looping, the mount, focus and exposure laid over | S |
-| **243.3** | The existing autofocus, AE, tracking, CHASE, seeing and recording scenarios run again in TRAINED mode against the fixture; their figures recorded as baselines; the CI gate added once baselines exist (D8) | S |
-| 243.4 *(later, its own yes)* | Saturn, Mars and the Moon; a turning Jupiter from several SERs with phase 215's map; the defocus response learned from V-curve records once backlog 1.28 records them | M |
+| Stage | What it builds | Build | Size |
+|---|---|---|---|
+| **243.0** | The trainer (F1 to F5, S1 to S3; `core/SerTrainer.h`, pure), the ledger and profile (`core/EmuProfile.h`), the SER TRAINING window, rail and TOOLS entries, the two tools. Works on the SERs already recorded; the emulator still renders ANALYTIC | emulator | M |
+| **243.1** | FOCUS TRAINING RUN on the hardware build: out of focus, stepped in and past, then AUTO FOCUS, one recording, positions per frame, tagged | hardware | S |
+| **243.2** | TRAINED Jupiter with seeing perfect: the perfect-focus image blurred by the learned focus response as the emulated focuser moves; the FOCUS picker on the main screen; noise, light and timing from S1 and S2 | emulator | M |
+| **243.3** | The emulator and the focus model together: the rig model reads training runs; AF scenarios in TRAINED mode at each focus condition, figures recorded as baselines; a focus rule change tried against every trained response | both | M |
+| **243.4** | REPLAY of a SER's own frames, with the mount and focus laid over | emulator | S |
+| **243.5** *(later)* | Night types: the seeing logged on real nights (telemetry `seeing`, the observation records) sorted into types; tip-tilt, jolts, per-frame blur, warping and transparency (N1 to N5) learned per night; a NIGHT choice beside FOCUS on the main screen; PERFECT stays the default | emulator | M |
+| 243.6 *(later, its own yes)* | Saturn, Mars and the Moon; a turning Jupiter from several SERs with phase 215's map | emulator | M |
 
 ## Tests
 
-Bench, pure, in `tests/` and `run-tests.ps1`:
-
-- `tests/emu_profile.cpp`: the ledger and profile round trip; the rebuild is byte-for-byte; remove and re-add; dedupe; unknown fields; no coordinate, altitude or header string survives into a profile (a planted one is caught).
-- `tests/ser_trainer.cpp`, **the round trip**: a synthetic SER written with known values (noise and signal per electron, tip-tilt RMS and correlation time, blur percentiles, warp RMS, a jolt at a known frame, channel balance, a frame period with two gaps) is trained, and every value comes back inside a stated tolerance (proposed: noise 10%, tip-tilt 15%, correlation times 25%, the jolt on its frame, the gaps exactly). Also: a target-less SER trains noise only; a constant defocus lands in the reference, not the seeing (the trap); unknown gain leaves T4 and T5 out; an unclosed SER (header count 0) trains from its size, as `SerReader` reads it.
-- `tests/emu_synth.cpp`, **the consistency invariant**: frames synthesised from a profile and trained again give back that profile inside the same tolerances. Light doubles with exposure until it clips at 255 or 65535; noise rises with gain as T4 says; the mount error moves the disc by the same pixels as ANALYTIC; defocus at the true focus position adds nothing. And the render budget, measured and logged (gated loosely on CI, where runners vary).
-- `tests/ser_replay.cpp`: pacing from timestamps, the loop and its log line, region crop and pad, 8-bit to 16-bit, the mount shift, the added defocus.
-
-Fixtures: **no real SER in the repository**. The synthetic SERs are written by the tests at run time. One profile trained from a real Jupiter SER (its JSON and reference PNG, about 100 KB, stripped as invariant 4 says) is committed under `tests/data/emu_training/` so the scenarios run against real-looking input (D4).
-
-Emulator scenarios: `ser-training.scn` (writes a synthetic SER with `--tool emu_ser`, trains on it through the window, checks the ledger line and the EMULATING line, switches to TRAINED and back); 243.3's runs of `autofocus.scn`, `autofocus-finetune.scn`, `vcurve.scn`, `chase-*.scn`, `guide-*.scn`, `seeing-arcsec.scn`, `recording.scn` and `retro-record.scn` with `EMU:PROFILE` pointed at the fixture. CI already runs 150 to 180 minutes (**measured**, `build.yml`'s job limit notes), so only `ser-training` joins the gate in 243.0; the trained reruns join one at a time once each is under a few minutes.
+- `tests/ser_trainer.cpp`, **the round trip**: a synthetic training SER written with a known focus curve (width, depth, best position), known noise, and known seeing added, is trained, and the curve comes back inside stated tolerances (proposed: best position within a quarter of the CFZ, width within 15%, noise within 10%). Also: a SER at one focus gives one condition; manual runs with no positions are labelled by sharpness alone; a target-less SER trains noise only; an unclosed SER trains from its size.
+- `tests/emu_synth.cpp`, **consistency**: a synthetic sweep rendered from a profile and trained again gives back that profile's focus response; at the true position the image is F4; light doubles with exposure until it clips; the mount moves the disc as in ANALYTIC.
+- `tests/emu_profile.cpp`: the ledger rebuild byte for byte, remove and re-add, dedupe, unknown fields, no coordinate or header string reaches a profile.
+- `tests/focus_training_run.cpp` (243.1): the run's sequence and its limits against `FocuserGuard`, positions matched to frames by time, the tag.
+- Scenarios: `ser-training.scn` (trains a synthetic SER through the window, picks each FOCUS choice from the main screen); 243.3's `autofocus.scn`, `autofocus-finetune.scn` and `vcurve.scn` in TRAINED mode at OUT and DONUT. No real SER goes in the repository; one profile trained from a real training run (about 100 KB, stripped) is committed under `tests/data/emu_training/` for CI (D4). CI already runs 150 to 180 minutes (**measured**, `build.yml`), so only `ser-training` joins the gate in 243.0.
 
 ## Acceptance: the phase is done when
 
-1. The emulator build shows SER TRAINING on the rail and in TOOLS; the hardware build shows neither (bench check).
-2. On StarMachine the owner trains on three real Jupiter SERs from D:, E: or S: through the window, and each is listed with what it gave; one recording of 10 GB or more trains in under 5 minutes *(proposed)*.
-3. With TRAINED chosen, the emulator's Jupiter is the owner's Jupiter: the owner compares it with the same SER in PLAY and says whether it looks like the sky did. This is the check nobody else can do.
+1. The emulator build shows SER TRAINING on the rail and in TOOLS, and the FOCUS picker on the main screen; the hardware build shows neither (bench check).
+2. On StarMachine the owner records one FOCUS TRAINING RUN on Jupiter, trains on it and on two earlier Jupiter SERs, and each is listed with what it gave.
+3. With TRAINED and PERFECT chosen, the owner compares the emulator's Jupiter with the sharpest of those SERs in PLAY; with OUT chosen, he runs AUTO FOCUS in the emulator and compares its walk with the training run's. Only he can judge either.
 4. The round trip and consistency tests pass on CI.
-5. Autofocus, AE, tracking and CHASE scenarios run in TRAINED mode with their figures recorded (243.3).
-6. Removing a SER from training, or deleting the file, changes the profile as the ledger says and nothing else.
-7. Nothing in the hardware build's capture path changed (the layer check, 229.0, holds; the trainer is pure and its UI is emulator-only).
+5. The rig model shows the training run's AUTO FOCUS landing against the recording's best (243.3).
+6. Nothing in the hardware build's tracking, AE or autofocus changed; 243.1 only sequences existing moves and AUTO FOCUS.
 
 ## Open decisions, each with my pick
 
+Settled by the owner 2026-12-29: focus labels come from the SERs, with dedicated training SERs (answer 1); perfect focus is the sharpest the rig has captured, and it is linked to the focuser's learning model (answer 2); the focus type is picked on the main screen, seeing is perfect first, and night types come later from the database (answer 3).
+
 | # | Decision | Options | My pick and why |
 |---|---|---|---|
-| D1 | The button's label on the 64 px rail | (a) "SER" over "TRAIN" on two lines, tooltip and window "SER TRAINING"; (b) "TRAIN"; (c) only in TOOLS | **(a)**: it keeps your name for it; the window and tooltip carry the full words. If the rail cannot take two lines, (b) with the same tooltip |
-| D2 | Where the profile and ledger live | (a) `Paths::Data()\emu_training\`, local and gitignored; (b) in the repository | **(a)**: training is per machine and the paths are local. Elminster and StarMachine each train their own unless you copy the folder |
-| D3 | Seeing: a library of conditions or one average | (a) library, BEST, MEDIAN, WORST and each night; (b) averaged | **(a)**: an average night never happened; testing autofocus on your worst night is the point |
-| D4 | Commit one profile trained from a real SER for CI | (a) yes, JSON and a 512 px reference, stripped of paths, header strings, altitude and azimuth; (b) synthetic only | **(a)**: CI's scenarios then see your Jupiter. It is your own image, at a size smaller than what you post to AstroBin |
-| D5 | Order of TRAINED and REPLAY | (a) TRAINED first (243.1), REPLAY after (243.2); (b) REPLAY first | **(a)**: REPLAY is cheaper but cannot test autofocus, AE or tracking, which is what "test better" needs most |
-| D6 | How much of each SER to read | (a) four blocks of 500 contiguous frames; (b) the whole file | **(a)** by default, with a DEEP option that reads all of it; whether 2,000 frames give stable statistics is checked in 243.0 against a whole-file run **(inferred)** |
-| D7 | Whether TRAINED becomes the default once a target has a profile | (a) yes, with ANALYTIC one click away; (b) stay ANALYTIC until chosen | **(a)**: that is "change what it is emulating to something more realistic". Scenarios pin their mode, so CI is unaffected |
-| D8 | When trained scenarios gate a merge | (a) record figures first, gate after ten runs at the baseline minus a margin, on your yes; (b) gate at once on proposed thresholds | **(a)**: a threshold set before any run would be a guess |
-| D9 | If the measured plate scale differs from 0.223"/px | (a) show it in the window and file a backlog note; (b) change `FocusOptics` and the emulator to the measured figure | **(a)**: the step-to-blur figure behind autofocus depends on it (`FocusOptics.h`), so a change goes through its own review, not a side effect of training |
+| D1 | The button's label on the 64 px rail | (a) "SER" over "TRAIN" on two lines, with "SER TRAINING" on the tooltip and window; (b) "TRAIN" | **(a)**: it keeps your name for it. (b) only if the rail cannot draw two lines |
+| D2 | The FOCUS choices on the main screen | (a) PERFECT, SOFT, OUT, DONUT, and any training run; (b) PERFECT and OUT only at first | **(a)**: each matches a moment autofocus has to handle, from the keeper's drift (SOFT) to the first search (DONUT) |
+| D3 | The training run on the hardware build | (a) assisted: TOOLS > FOCUS TRAINING RUN... steps the focuser and starts AUTO FOCUS; (b) by hand only, labelled by sharpness | **(a)** with (b) also accepted: assisted runs log every step's position against its frames and repeat the same way each night |
+| D4 | Commit one profile trained from a real training run for CI | (a) yes, about 100 KB, no paths, header strings, altitude or azimuth; (b) synthetic only | **(a)**: CI's autofocus scenarios then meet your real focus curve |
+| D5 | The learned focus response against `FocusOptics` | (a) TRAINED mode uses the learned one; the window shows both; `FocusOptics` itself changes only through its own review; (b) replace `FocusOptics` everywhere | **(a)**: the live autofocus depends on `FocusOptics` today, and a change there should be its own decision |
+| D6 | How much of each SER to read | (a) all frames of a training run, four blocks of 500 of any other; (b) all of every file | **(a)**: a training run is short and every step matters; a long recording at one focus needs only a sample |
+| D7 | TRAINED as the default once a profile exists | (a) yes, ANALYTIC a click away; (b) stay ANALYTIC until chosen | **(a)**: that is "change what it is emulating to something more realistic"; scenarios pin their mode |
+| D8 | When the trained AF scenarios gate a merge | (a) record figures first, gate after ten runs, on your yes; (b) gate at once | **(a)**: a threshold before any run would be a guess |
 
 ## Not here
 
-- Saturn, Mars and the Moon (243.4).
-- Any neural network or generated detail.
-- Uploading SERs anywhere. Training is local; the SER management interface with cost visibility (the owner, 2026-12-28) is a separate item.
-- SERs from FireCapture or SharpCap with their settings: accepted for the reference, seeing and timing, with gain and exposure "unknown" (no hand entry in 243.0).
-- The defocus response learned from real sweeps: it needs backlog 1.28's per-step records first.
+- Seeing variation before 243.5.
+- Any neural network or generated detail: the emulator only shows what the rig recorded.
+- Uploading SERs anywhere; the SER management interface with cost visibility (the owner, 2026-12-28) is a separate item.
+- Changing autofocus, tracking or AE themselves.
 
 ## What I could not check
 
-- None of the owner's SERs: they are on StarMachine. Every figure about his recordings here is from REPORTs and logs already in the repository.
-- Whether the rail can draw a two-line label (D1).
-- The render budget, the 2,000-frame sufficiency and the training time are **inferred**; 243.0 and 243.1 measure them.
+- None of the owner's SERs: they are on StarMachine. Whether an existing SER already holds a focus sweep with logged positions is checked when 243.0 runs.
+- Whether the rail can draw a two-line label (D1), and room on the emulator strip for the picker.
+- Training time and render speed are **inferred**; 243.0 and 243.2 measure them.
 
-## Items this phase will owe (indoors, numbered when built)
+## Items this phase will owe (numbered when built)
 
-- Train on three Jupiter SERs on StarMachine through SER TRAINING; each listed with what it gave; the training time of the largest.
-- TRAINED Jupiter beside the same SER in PLAY: does it look like the sky did.
-- AUTO FOCUS and AE in TRAINED mode at the WORST condition: what they do, logged for 243.3's baselines.
+- On a clear night: one FOCUS TRAINING RUN on Jupiter.
+- Indoors on StarMachine: train on it and two earlier SERs; TRAINED Jupiter at PERFECT beside the sharpest SER in PLAY; AUTO FOCUS in the emulator from OUT, compared with the training run's.

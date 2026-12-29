@@ -133,7 +133,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | 135 | Recording that survives the disk and the process | Written, untested |  | written 5 |
 | 134 | Panels that dock together | Written, untested |  | written 7 |
 | 133 | Field proof for the 2026-11-07 night | Written, untested |  | written 4 |
-| 243 | The emulator trained on real SERs, Jupiter first (backlog 1.31) | Planned |  | - |
+| 243 | The emulator trained on real SERs, focus first, Jupiter first (backlog 1.31) | Planned |  | - |
 | 164 | Does the night choose the exposure? | Planned |  | - |
 | 160 | Player One cameras | Planned |  | - |
 | 158 | Focus through the night | Planned |  | - |
