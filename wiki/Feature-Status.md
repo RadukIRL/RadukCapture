@@ -12,7 +12,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | Rig-tested | 1 |
 | Emulator-tested | 78 |
 | Written, untested | 29 |
-| Planned | 13 |
+| Planned | 14 |
 
 **NEW** means changed since the last sky night's build (3.3.197).
 
@@ -133,6 +133,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | 135 | Recording that survives the disk and the process | Written, untested |  | written 5 |
 | 134 | Panels that dock together | Written, untested |  | written 7 |
 | 133 | Field proof for the 2026-11-07 night | Written, untested |  | written 4 |
+| 243 | The emulator trained on real SERs, focus first, Jupiter first (backlog 1.31) | Planned |  | - |
 | 242 | RadukCaptureAI: escalation to the model you choose (backlog 4.8) | Planned |  | - |
 | 241 | RadukCaptureAI: the model you choose (backlog 4.7) | Planned |  | - |
 | 164 | Does the night choose the exposure? | Planned |  | - |
