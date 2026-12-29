@@ -9,7 +9,8 @@ handle and will then escalate it to the model that the user has set in
 preferences. If no escalation model is set; then the AI will respond with the
 message that it can't help, but escalation model setup is available."
 
-Status: `PLANNED` 2026-12-29, proposed, not queued (backlog 4.7 and 4.8).
+Status: `PLANNED` 2026-12-29, proposed, not queued (backlog 4.7 and 4.8). All eight
+design decisions are settled ([Decisions](#decisions)).
 Planning only; no code yet. **Phase 241** is the model choice: the rename, the
 provider layer, the PREFS section and the Claude setup. **Phase 242** is
 escalation: when the local model fails out, the chosen model answers, then
@@ -98,7 +99,7 @@ Read from the code, not yet observed on StarMachine. Five ways:
 F1 is the clean trigger: the app wrote the sentence, so it can recognise it.
 F2 and F3 are typed errors. F4 is a bug in its own right and is fixed in
 241.1 whether or not escalation is ever turned on. F5 is the hard one
-([AI-2](#open-decisions-each-with-its-pick)).
+([AI-2](#decisions)).
 
 ## Phase 241: the model you choose
 
@@ -237,7 +238,7 @@ beside it.
   normalising case, quotes, dashes and spaces, and also when the model adds a
   few words around it), F2, F3 and F4.
 - **F5, unsure, is logged and not acted on** until a set of real answers shows
-  the phrases can be told apart from good answers ([AI-2](#open-decisions-each-with-its-pick)).
+  the phrases can be told apart from good answers ([AI-2](#decisions)).
   Each candidate is written to the log as `[AI] unsure (not escalated): ...`.
 - **Safety questions never fail out to the network by wording alone.** A
   question `LooksLikeSafety` keeps its forced safety section locally. If it
@@ -278,7 +279,7 @@ escalation off and finds the line and the button.
 - **The preview** opens before each send: the exact text, its size in tokens
   (estimated, then the real count after), the estimated cost, the model it
   goes to, and SEND and CANCEL. Every time, by default
-  ([AI-3](#open-decisions-each-with-its-pick)).
+  ([AI-3](#decisions)).
 - **Done when** `tests/ai_scrub.cpp` plants one of each kind of secret,
   coordinate, path and address in the session state, the logs and the
   question, and none survives; and the scenario shows the preview with the
@@ -313,13 +314,13 @@ On a fail-out with escalation on, inside RadukCapture on StarMachine:
    hardware command.
 4. **The escalated prompt** keeps the forced safety section and the family
    rule, and lifts the local scope rule, because the local rule exists for a
-   3B model's limits ([AI-4](#open-decisions-each-with-its-pick)).
+   3B model's limits ([AI-4](#decisions)).
 5. **Recording:** a question asked during a recording may escalate (it is
    network, not the capture PC's CPU); the judgement and issue (242.5) wait
    until the recording ends.
 6. **Offline** or over the limit: no send, and the panel says which.
 7. If Ollama itself is down (F2, F3), the question escalates the same way,
-   with nothing to judge ([AI-1](#open-decisions-each-with-its-pick)).
+   with nothing to judge ([AI-1](#decisions)).
 
 **Done when** the emulator scenario (242.6) runs the whole path with a fake
 provider, and the bench test for hardware paths passes.
@@ -347,7 +348,7 @@ provider, and the bench test for hardware paths passes.
   the title and body filled in) and DELETE. The owner's decision.
 - **Failed sends** keep their draft and retry like REPORT's outbox.
 - **Repeats:** the same question pattern within 30 days comments on the open
-  issue instead of opening another ([AI-7](#open-decisions-each-with-its-pick)).
+  issue instead of opening another ([AI-7](#decisions)).
 - **Done when** a bench test builds the issue body from a fake exchange with
   planted secrets and none survives, the draft path writes the file when no
   token is set, and one real issue is opened from StarMachine.
@@ -375,9 +376,12 @@ provider, and the bench test for hardware paths passes.
 no escalation with a coordinate, key, path or address in what was sent
 (checked from the ledger and the issues).
 
-## Open decisions, each with its pick
+## Decisions
 
-| # | Decision | Options | Pick |
+The owner, 2026-12-29, on the seven choices below: "Merge, use the picks". Each is
+decided as picked.
+
+| # | Decision | Options | Decided |
 |---|---|---|---|
 | AI-1 | Ollama down or erroring (F2, F3) | (a) escalate the question, with no judgement or issue since the local model never answered; (b) show the error only | **(a).** He still gets an answer, and an issue about a stopped server would teach the local model nothing |
 | AI-2 | Unsure answers (F5) | (a) logged only until real answers show the phrases are reliable, then acted on; (b) escalate on them from the start | **(a).** A false match costs money and a public issue; the log shows how often they happen first |
@@ -386,7 +390,7 @@ no escalation with a coordinate, key, path or address in what was sent
 | AI-5 | Where it sits in the order | (a) 241.0 and 241.1's empty-answer fix any time, the rest after the February order (Jupiter Feb 11, Mars Feb 19); (b) all after February; (c) ahead of February's items | **(a).** The rename and the silent-answer fix are small and useful now; nothing else here helps a February night |
 | AI-6 | The judgement | (a) a second request after the answer is shown; (b) folded into the answer's request | **(a).** He is not kept waiting, and it can wait for a recording to end |
 | AI-7 | Repeated questions | (a) comment on the open issue with the same pattern; (b) a new issue each time | **(a).** Keeps the repository's issues readable once others use it |
-| Decided | Issues without a token | Auto-open with a token; local draft without one | The owner, 2026-12-29: "local draft if you don't have the key" |
+| AI-8 | Issues without a token | Auto-open with a token; local draft without one | The owner, 2026-12-29: "local draft if you don't have the key" |
 
 ## Versioning
 

@@ -863,7 +863,7 @@ phase 2 ([BD-2](#decisions-this-backlog-asks-for)).
   what is next, from state that already exists, in every discipline.
 - **FD-11 (4.6).** As phase 152's plan; a bench test that no assistant path
   reaches a hardware command without the operator's confirmation (D8).
-- **4.7 and 4.8, RadukCaptureAI** *(proposed order, decision AI-5 in the
+- **4.7 and 4.8, RadukCaptureAI** *(order decided 2026-12-29, AI-5 in the
   plan)*: the rename (241.0) and the fix for silent empty answers (part of
   241.1) may go at any time; the rest comes after the February order
   (Jupiter Feb 11, Mars Feb 19), not ahead of it, and ahead of the rest of
