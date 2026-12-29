@@ -98,7 +98,7 @@ inline constexpr Tip kTips[] = {
     {"panel.dew", "Dew heater: the dew point, the air and each ring on one strip (green keeps the glass dry), each heater's mode, watts and power, the supply, and the one thing to do.", "DEW HEATER"},
     {"panel.dew_12v", "12 V OUTPUT: switches the controller's 12 V jack on or off.", "DEW HEATER"},
     {"panel.dew_auto", "AUTO: the controller holds the ring above the dew point by itself, at the AUTO LEVEL. Use it with a ring and its thermistor.", "DEW HEATER"},
-    {"panel.dew_auto_level", "AUTO LEVEL: how hard AUTO works, 1 gentle to 10 strongest, sent when you let go; puts it in AUTO.", "DEW HEATER"},
+    {"panel.dew_auto_level", "AUTO LEVEL: how hard AUTO works, 1 gentle to 10 strongest; changes a heater already in AUTO when you let go, otherwise only kept for the AUTO button.", "DEW HEATER"},
     {"panel.dew_manual", "MANUAL: this heater at the POWER slider's fixed power.", "DEW HEATER"},
     {"panel.dew_off", "OFF: this heater to zero (sent as MANUAL 0: AUTO at its lowest still heats).", "DEW HEATER"},
     {"panel.dew_power", "POWER: this heater's fixed power, sent when you let go; puts it in MANUAL.", "DEW HEATER"},
