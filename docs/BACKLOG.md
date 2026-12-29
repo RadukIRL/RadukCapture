@@ -864,10 +864,8 @@ phase 2 ([BD-2](#decisions-this-backlog-asks-for)).
 - **FD-11 (4.6).** As phase 152's plan; a bench test that no assistant path
   reaches a hardware command without the operator's confirmation (D8).
 - **4.7 and 4.8, RadukCaptureAI** *(order decided 2026-12-29, AI-5 in the
-  plan)*: the rename (241.0) and the fix for silent empty answers (part of
-  241.1) may go at any time; the rest comes after the February order
-  (Jupiter Feb 11, Mars Feb 19), not ahead of it, and ahead of the rest of
-  phase 4. Accepted as the plan's 242.6 says: the bench tests and emulator
+  plan)*: in the backlog in its normal order, with no date gate (the
+  owner: "it really just should be in the backlog"). Accepted as the plan's 242.6 says: the bench tests and emulator
   scenarios with a fake provider, one real escalation and one real issue from
   StarMachine, and a week of use with nothing sent that the scrub should have
   removed. 4.6's hardware-path test covers the escalated path too.

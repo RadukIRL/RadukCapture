@@ -379,7 +379,7 @@ no escalation with a coordinate, key, path or address in what was sent
 ## Decisions
 
 The owner, 2026-12-29, on the seven choices below: "Merge, use the picks". Each is
-decided as picked.
+decided as picked, except AI-5, which he corrected the same day.
 
 | # | Decision | Options | Decided |
 |---|---|---|---|
@@ -387,7 +387,7 @@ decided as picked.
 | AI-2 | Unsure answers (F5) | (a) logged only until real answers show the phrases are reliable, then acted on; (b) escalate on them from the start | **(a).** A false match costs money and a public issue; the log shows how often they happen first |
 | AI-3 | The preview | (a) every time, with a PREFS tick "Send without preview" off by default; (b) once per session; (c) never | **(a).** It is the one place he sees what leaves the PC |
 | AI-4 | The escalated model's scope | (a) the safety section and family rule kept, the local scope rule lifted; (b) the same scope as the local model | **(a).** Lifting it is the point; the scope rule exists because a 3B model guessed exposures wrong |
-| AI-5 | Where it sits in the order | (a) 241.0 and 241.1's empty-answer fix any time, the rest after the February order (Jupiter Feb 11, Mars Feb 19); (b) all after February; (c) ahead of February's items | **(a).** The rename and the silent-answer fix are small and useful now; nothing else here helps a February night |
+| AI-5 | Where it sits in the order | (a) in the backlog in its normal order, with no date gate; (b) held until after the February oppositions | **(a), the owner's correction 2026-12-29:** "for number 5 it really just should be in the backlog. not sure why you are stuck on that date. We have a lot of time between now and then" |
 | AI-6 | The judgement | (a) a second request after the answer is shown; (b) folded into the answer's request | **(a).** He is not kept waiting, and it can wait for a recording to end |
 | AI-7 | Repeated questions | (a) comment on the open issue with the same pattern; (b) a new issue each time | **(a).** Keeps the repository's issues readable once others use it |
 | AI-8 | Issues without a token | Auto-open with a token; local draft without one | The owner, 2026-12-29: "local draft if you don't have the key" |
