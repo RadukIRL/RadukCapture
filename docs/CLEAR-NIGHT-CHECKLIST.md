@@ -3369,3 +3369,16 @@ the bench already showed, so the night only has to confirm it. The plan is
     each window nothing sits on top of something else and no label or
     button is cut off. Mount Control still shows RA, Dec, TRK and ALT/AZ
     beside its arrows.
+
+205. **The weather on the Telemetry deck, indoors** (phase 240.0, backlog
+    1.30, added 2026-12-29; in the emulator by `weather-window.scn` and
+    `offline-night.scn`). No sky needed. On StarMachine, with the deck on
+    its usual screen: press `Shift+W`. Pass: the deck opens with WEATHER
+    alone and every line of the old weather window is there, readable from
+    across the room; `Shift+W` again shows all six panels, and WEATHER sits
+    under the ribbons between SHARPNESS AND SEEING and CAPTURE with nothing
+    cut off; press REFRESH in its title row (and `R`) and the log says
+    `[WX] refresh from the app` (with `WeatherSource=leoben` it is dim and
+    the log says it is off); `F11` and night vision (`N`) still read, each
+    coloured line saying its word. With the live view on, the live page
+    shows the same WEATHER panel with no REFRESH.

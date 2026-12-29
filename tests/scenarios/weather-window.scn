@@ -1,9 +1,12 @@
 # Phase 166.1: the weather, in the app (the owner's rule, 2026-11-21: the
-# app is the instrument, Dash a remote). The weather window opens, and its
-# REFRESH asks the app's own weather source for a new reading, the same
-# refresh Dash's button sends.
+# app is the instrument, Dash a remote). Since phase 240.0 (the owner,
+# 2026-12-29: "plan a phase to add the Weather Window to the Telemetry
+# deck", then "phase 240") the weather is the Telemetry deck's WEATHER
+# scene: WEATHER:SHOW opens the deck with it alone (as Shift+W does), and
+# its REFRESH asks the app's own weather source for a new reading, the same
+# refresh Browser mode's button sends. Then the whole deck, six panels.
 
-name    Weather: the app's own window and its refresh
+name    Weather: the Telemetry deck's WEATHER and its refresh
 timeout 90
 
 rig     WeatherSource=internal
@@ -11,6 +14,12 @@ rig     WeatherSource=internal
 expect 30  [SCENARIO] Weather
 wait   3
 press  WEATHER:SHOW
+expect 5   [DECK] showing WEATHER alone
+wait   2
+shot   weather
 press  WEATHER:REFRESH
 expect 10  [WX] refresh from the app
-shot   weather
+press  TELEMETRY:SHOW
+expect 5   [DECK] showing all six panels
+wait   2
+shot   weather-deck

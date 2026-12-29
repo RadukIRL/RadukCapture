@@ -13,13 +13,19 @@
 //   | FOCUS AND TEMPERATURE (3D)            | SKY AND MOUNT (3D)  |
 //   |  the dock's lanes, as ribbons         |  the dome, the tube |
 //   |  over the night                       |  and its trail      |
-//   +--------------+-----------+------------+---------------------+
-//   | HISTOGRAM    | SHARPNESS | CAPTURE: buffer, retro, disk,    |
-//   | waterfall    | and seeing|  FPS, write, frames, lost         |
-//   +--------------+-----------+----------------------------------+
+//   +-----------+---------+-----------+---------------------------+
+//   | HISTOGRAM | SHARP-  | WEATHER   | CAPTURE: buffer, retro,   |
+//   | waterfall | NESS    | (240.0)   |  disk, FPS, write, lost   |
+//   +-----------+---------+-----------+---------------------------+
+//
+// Phase 240.0 (the owner, 2026-12-29: "plan a phase to add the Weather
+// Window to the Telemetry deck", then "phase 240"): WEATHER is the sixth
+// scene. The top row and CAPTURE keep their size; the bottom left, which
+// held HISTOGRAM and SHARPNESS, holds the three (36%, 30%, 34% of it).
 //
 // Under 1000 wide the top row stacks (the sky under the ribbons) and the
-// bottom row keeps three across. A scene picked with its number (1-5) takes
+// last row holds HISTOGRAM, SHARPNESS and WEATHER three across. A scene
+// picked with its number (1-6) takes
 // the whole body; 0 or Esc brings the deck back. The type grows with the
 // window (the short side over 1080), never under the dock's 14 px, so it
 // reads across a room. Pure, so tests/telemetry_deck.cpp proves nothing
@@ -41,7 +47,7 @@ struct Box {
     }
 };
 
-enum Scene { Ribbons = 0, Sky = 1, Waterfall = 2, Sharpness = 3, Capture = 4, kScenes = 5 };
+enum Scene { Ribbons = 0, Sky = 1, Waterfall = 2, Sharpness = 3, Capture = 4, Weather = 5, kScenes = 6 };
 
 inline const wchar_t* SceneTitle(int s) {
     switch (s) {
@@ -50,6 +56,7 @@ inline const wchar_t* SceneTitle(int s) {
         case Waterfall: return L"HISTOGRAM";
         case Sharpness: return L"SHARPNESS AND SEEING";
         case Capture:   return L"CAPTURE";
+        case Weather:   return L"WEATHER";
         default:        return L"";
     }
 }
@@ -94,11 +101,15 @@ inline Layout Decide(float W, float H, int zoom = -1) {
         const float leftW = std::round(body.w * 0.64f);
         L.scene[Ribbons] = { body.x, body.y, leftW, topH };
         L.scene[Sky] = { body.x + leftW + g, body.y, body.w - leftW - g, topH };
-        const float wfW = std::round(body.w * 0.33f);
-        const float shW = leftW - wfW - g;
-        L.scene[Waterfall] = { body.x, body.y + topH + g, wfW, botH };
-        L.scene[Sharpness] = { body.x + wfW + g, body.y + topH + g, shW, botH };
-        L.scene[Capture] = { body.x + leftW + g, body.y + topH + g, body.w - leftW - g, botH };
+        // 240.0: three across under the ribbons, CAPTURE as it was.
+        const float inner = leftW - 2 * g;
+        const float wfW = std::round(inner * 0.36f), wxW = std::round(inner * 0.34f);
+        const float shW = inner - wfW - wxW;
+        const float by = body.y + topH + g;
+        L.scene[Waterfall] = { body.x, by, wfW, botH };
+        L.scene[Sharpness] = { body.x + wfW + g, by, shW, botH };
+        L.scene[Weather] = { body.x + wfW + g + shW + g, by, wxW, botH };
+        L.scene[Capture] = { body.x + leftW + g, by, body.w - leftW - g, botH };
     } else {
         const float h1 = std::round(body.h * 0.38f), h2 = std::round(body.h * 0.30f);
         const float h3 = body.h - h1 - h2 - 2 * g;
@@ -106,8 +117,12 @@ inline Layout Decide(float W, float H, int zoom = -1) {
         const float half = std::round((body.w - g) * 0.5f);
         L.scene[Sky] = { body.x, body.y + h1 + g, half, h2 };
         L.scene[Capture] = { body.x + half + g, body.y + h1 + g, body.w - half - g, h2 };
-        L.scene[Waterfall] = { body.x, body.y + h1 + h2 + 2 * g, half, h3 };
-        L.scene[Sharpness] = { body.x + half + g, body.y + h1 + h2 + 2 * g, body.w - half - g, h3 };
+        // 240.0: the last row three across.
+        const float third = std::round((body.w - 2 * g) / 3.0f);
+        const float y3 = body.y + h1 + h2 + 2 * g;
+        L.scene[Waterfall] = { body.x, y3, third, h3 };
+        L.scene[Sharpness] = { body.x + third + g, y3, third, h3 };
+        L.scene[Weather] = { body.x + 2 * (third + g), y3, body.w - 2 * (third + g), h3 };
     }
     return L;
 }

@@ -391,7 +391,7 @@ emergency stop.
 | `Ctrl+Shift+K` | **Retro-record.** Save the last seconds the camera saw, kept in RAM while `rig.ini` `RetroSeconds` is above 0, to `<target>_retro_<time>.ser` in the captures folder, with an observation record marked `capture = retro`. Recording is not touched. Off until `RetroSeconds` is set. The status window (`Shift+D`) shows how many seconds are held. Not yet sky tested. |
 | `Ctrl+Shift+L` | **Live view on or off** (2026-12-26, first cut of `docs/LIVE-VIEW-SPEC.md`). Shares the picture this window shows, once a second, with the live view relay on Google Cloud, which passes it to viewers; StarMachine sends one stream however many watch, outbound only. Off at every start. Turns on only once **PREFS > LIVE STREAMING** is set up (phase 236): live streaming On, a relay address, and the publish token, which is kept in Windows Credential Manager only. It turns itself off the moment the camera or the disk drops a frame. While it is on it also sends the **Telemetry** deck's feed every 5 seconds, only what is new (about 5 KB); the relay keeps the history and draws the same five panels with the app's own deck code for the live page, below the picture, with the place name and Bortle class from PREFS (no coordinates, altitude, azimuth or airmass are ever sent, phase 236), and under the picture the viewer's own status strip (the planet's name, the frame rate, format, mount, focuser, temperatures and clock), built by the same code as the one along the bottom of this window. The viewer shows a badge at the foot of the picture: a red light and `Live on <your site address>` (with how many are watching) while the relay takes pictures, a grey light and `no active live session on <your site address>` otherwise; the site address is the one set in PREFS > LIVE STREAMING. Not in the emulator. Not yet tried on the rig. |
 | `Ctrl+Shift+R` | **Report a problem to Claude** — describe what happened, press SEND, and carry on; the app gathers the evidence and sends it to Claude Code on this PC (3.3.44). Also REPORT on the left rail. |
-| `Shift+W` | Close or reopen the **weather window** — the whole reading (cloud, temperature, humidity, wind, gusts, dew, pressure, seeing, verdict), where it came from and how old, and ↻ REFRESH (3.3.45). `W` alone is still the advisories. |
+| `Shift+W` | Open the **Telemetry deck** with its **weather** alone (phase 240.0; it was the separate weather window): the whole reading (cloud, temperature, humidity, wind, gusts, dew point, dew risk and margin, pressure, seeing, verdict), where it came from and how old, and REFRESH (`R` in the deck). Again, the whole deck. `W` alone is still the advisories. Not yet tried on the rig. |
 | `Shift+R` | Close or reopen the **SKY RUN window** — start, watch and stop the unattended test night (3.3.45). `R` alone is still the reticle. |
 | `Shift+A` | **ADC alignment window** — for dialling in a dispersion corrector. Inert unless *ADC fitted* is ticked on the READY screen. Until phase 132.7 this key also started or stopped autofocus. |
 | `Shift+V` | **Share view** — the image alone, filling a second screen, for people who are not you. See **The share view**. |
@@ -2352,9 +2352,9 @@ The histogram, sharpness, Focus and temperature and status windows used
 to be four windows on the spare screen. They are one now, the
 **Telemetry** deck, and it is built to fill that screen (`F11`) and be
 read from across the room. It opens where the Focus and temperature window
-was; `Shift+H`, `Shift+Q`, `Shift+T` and `Shift+D` open it.
+was; `Shift+H`, `Shift+Q`, `Shift+T`, `Shift+D` and `Shift+W` open it.
 
-Five panels, in 3D:
+Six panels, in 3D (the sixth, WEATHER, since phase 240.0):
 
 - **1 Focus and temperature**: the main view's focus and temperature panel
   (the same FOCUS, TEMP and AIR lines, keys, colours and readings) as lit
@@ -2390,11 +2390,27 @@ Five panels, in 3D:
   goes back. Up to eight stand at the back; more are counted (`+3`).
   Then the last minute's writing as bars, and the frame rate, write
   speed, frames, lost, written and frame size.
+- **6 Weather** (phase 240.0, the old weather window, `Shift+W`): beside
+  the other five it shows what the focus and temperature ribbons do not:
+  the verdict large (GO, CAUTION or NO-GO, from Leoben) with the imaging
+  score, the dew risk, how far the air is above its dew point, 7Timer's
+  seeing, and where the reading came from and how old it is, or why there
+  is none. The air, dew point, humidity, cloud, wind and pressure are on
+  the ribbons already, so they are left out there. Shown alone (`6` or
+  `Shift+W`) it shows the whole reading, in large type when it fits. A
+  glass at the right fills with the dew margin (full at 10 °C, 18 °F, or
+  more; empty at the dew point), in the dew risk's colour. **REFRESH** at
+  the right of its title row (or `R`) asks for a new reading; it is dim
+  when the app fetches no weather of its own (`WeatherSource` `leoben` or
+  `off`, or `Offline=1`). Every coloured line also says its word, so night
+  vision loses nothing.
 
 The header has only the clock and, while recording, REC with its timer.
-`1` to `5` shows one panel alone, `0` or `Esc` the five again; drag a
+`1` to `6` shows one panel alone, `0` or `Esc` the six again; drag a
 panel to turn it, double-click to put it back; `Space` holds them still;
-`A` opens the Focus and temperature window below.
+`A` opens the Focus and temperature window below; `R` is WEATHER's
+REFRESH. Under 1000 wide the panels stack: the ribbons, then the sky and
+capture, then histogram, sharpness and weather three across.
 
 It does not take from a recording. The 3D is drawn by the processor on a
 thread of its own at the lowest priority, so the graphics card stays the
@@ -3299,16 +3315,16 @@ Two tools make a night outside a working session with Claude, on master for ever
 
   The build closes RadukCapture, so never run it mid-recording. If git refuses because of local changes, nothing is switched or lost; paste the message to Claude. A test build is never merged as it is. The fixes in it reach master through their own PRs, after CI.
 
-### The weather window (`Shift+W`, 3.3.45)
+### The weather (`Shift+W`, 3.3.45; the Telemetry deck's WEATHER since phase 240.0)
 
-The whole weather reading the app holds: cloud, temperature, humidity, wind and gusts, dew point and dew risk, sea-level pressure, 7Timer's seeing (1 is best of 8), and, from Leoben, the verdict and imaging score.
+The whole weather reading the app holds: cloud, temperature, humidity, wind and gusts, dew point, dew risk and the dew margin (how far the air is above its dew point), sea-level pressure, 7Timer's seeing (1 is best of 8), and, from Leoben, the verdict and imaging score. Since phase 240.0 it is the sixth panel of the Telemetry deck (see "The Telemetry deck"); `Shift+W` opens the deck with it alone, and the separate weather window is gone. Every value here is a forecast or worked out from one; the only real temperature sensors are the computer's, the focuser's and the camera's, which are on the deck's TEMP lane.
 - **Units:** temperatures in the unit chosen in Settings (°F unless you pick °C), wind in mph with m/s, the same as Browser mode.
 - **A missing value** shows as `--`, never a guess.
 - **The last line** says where the reading came from (this PC, or Leoben) and how old it is.
 - **With no reading,** the window says why: offline, not configured, or the last reading is stale.
-- **↻ REFRESH** asks the app's own sources for a new reading. It's off when `WeatherSource` is `leoben` or `off`, or with `Offline=1`, because then the app fetches nothing.
+- **REFRESH** (the right of the panel's title row, or `R` in the deck) asks the app's own sources for a new reading. It's dim and does nothing when `WeatherSource` is `leoben` or `off`, or with `Offline=1`, because then the app fetches nothing.
 
-The Status window keeps its one-line WX row, and Browser mode's weather card mirrors this window.
+The Status window keeps its one-line WX row, and Browser mode's weather card mirrors this panel. The live page's copy of the deck shows the same panel, with no REFRESH, and nothing in it names where the telescope is.
 
 ### Settings (PREFS on the rail)
 
@@ -4790,7 +4806,7 @@ never called an error.
 | GOTO > PASSES, under the list | the satellite elements' age |
 | Object panel, Jupiter | `FETCHED`: the moon events' age. When the cache no longer reaches now, `MOONS` says how old it is |
 | J (Jupiter and mutual events) | each notice ends with the age of the list it came from |
-| Weather window | how old the reading is, fresh or kept |
+| Telemetry deck, WEATHER (the weather window before 240.0) | how old the reading is, fresh or kept |
 
 The sky map's line also goes to the log when the map opens and every 30
 minutes (`[SKYMAP] Fetched: ...`).

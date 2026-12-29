@@ -15,6 +15,12 @@
 // AF run curve and the focus-against-temperature fit, still opens from here
 // with A, because nothing else draws those.
 //
+// Phase 240.0 (the owner, 2026-12-29: "plan a phase to add the Weather
+// Window to the Telemetry deck", then "phase 240"): the weather window is
+// the sixth scene, WEATHER (6, or Shift+W from anywhere), with its REFRESH
+// at the right of the scene's title row and on R. It is the deck's only
+// button; the live page draws the same scene with no button.
+//
 // HOW IT STAYS OUT OF CAPTURE'S WAY
 //
 // The 3D is drawn by core/Raster3D.h on a thread of its own, in Windows'
@@ -157,9 +163,15 @@ public:
         }
         Wake();
     }
-    // One scene filling the window (0-4), or -1 for the whole deck.
+    // One scene filling the window (0-5), or -1 for the whole deck.
     void SetZoom(int scene) {
-        m_zoom = (scene >= 0 && scene < kScenes) ? scene : -1;
+        const int z = (scene >= 0 && scene < kScenes) ? scene : -1;
+        // Phase 240.0: said in the log, so a scenario can see which panel is up.
+        if (m_log && z != m_zoom.load()) {
+            const std::wstring t = z >= 0 ? core::decklayout::SceneTitle(z) : L"";
+            m_log(z >= 0 ? "[DECK] showing " + std::string(t.begin(), t.end()) + " alone" : std::string("[DECK] showing all six panels"));
+        }
+        m_zoom = z;
         m_sizeGen++;
         Wake();
         if (m_hwnd) InvalidateRect(m_hwnd, nullptr, FALSE);
@@ -170,8 +182,23 @@ public:
         if (!IsVisible()) { SetZoom(-1); Show(); return; }
         SetZoom(m_zoom == scene ? -1 : scene);
     }
+    // Phase 240.0: Shift+W, as the weather window opened: the deck with
+    // WEATHER alone; again, the whole deck; again, WEATHER alone.
+    void OpenOn(int scene) {
+        if (!IsVisible()) { SetZoom(scene); Show(); return; }
+        SetZoom(m_zoom == scene ? -1 : scene);
+    }
 
     void SetDetailHandler(std::function<void()> f) { m_onDetail = std::move(f); }
+    // Phase 240.0: WEATHER's REFRESH (its title row, or R): the app's own
+    // weather fetch, the one the weather window's button and Browser mode's
+    // send. On only when the app fetches its own weather and is online.
+    void SetRefreshHandler(std::function<void()> f) { m_onRefresh = std::move(f); }
+    bool Refresh() {
+        if (!m_wxRefreshable.load() || !m_onRefresh) return false;
+        m_onRefresh();
+        return true;
+    }
     void SetLogCallback(std::function<void(const std::string&)> f) { m_log = std::move(f); }
     void SetBudget(const core::deckbudget::Settings& s) {
         std::lock_guard<std::mutex> lk(m_dataMx);
@@ -185,6 +212,24 @@ public:
         std::lock_guard<std::mutex> lk(m_dataMx);
         m_data.panel = p;
         m_ver[core::decklayout::Ribbons]++;
+    }
+    // Phase 240.0: the weather window's reading (app/WeatherView.h
+    // ReadingOf), from the UI's tick, for the WEATHER scene.
+    void SetWeather(const core::wxlines::Reading& r) {
+        std::lock_guard<std::mutex> lk(m_dataMx);
+        const auto& o = m_data.weather;
+        auto same = [](double a, double b) { return (std::isnan(a) && std::isnan(b)) || a == b; };
+        const bool changed = o.configured != r.configured || o.fresh != r.fresh || o.offline != r.offline ||
+                             o.refreshable != r.refreshable || o.modeOff != r.modeOff || o.modeText != r.modeText ||
+                             o.source != r.source || o.state != r.state || o.verdict != r.verdict || o.dewRisk != r.dewRisk ||
+                             o.fetchedUnix != r.fetchedUnix || o.imagingScore != r.imagingScore ||
+                             !same(o.cloudPct, r.cloudPct) || !same(o.tempC, r.tempC) || !same(o.humidityPct, r.humidityPct) ||
+                             !same(o.windMs, r.windMs) || !same(o.gustMs, r.gustMs) || !same(o.dewPointC, r.dewPointC) ||
+                             !same(o.pressureMslHpa, r.pressureMslHpa) || !same(o.seeing7Timer, r.seeing7Timer);
+        m_wxRefreshable = r.refreshable;
+        if (!changed) return;
+        m_data.weather = r;
+        m_ver[core::decklayout::Weather]++;
     }
     // The status window's figures, from the same loop.
     void SetStatus(const StatusWindow::Data& s) {
@@ -371,7 +416,8 @@ private:
             if (!plan.draw) continue;
             const int W = m_cw.load(), H = m_ch.load() - m_captionH.load();
             if (W < 200 || H < 150) continue;
-            const auto L = core::decklayout::Decide((float)W, (float)H, m_zoom.load());
+            const int zoom = m_zoom.load();
+            const auto L = core::decklayout::Decide((float)W, (float)H, zoom);
             core::deckscene::Data d;
             uint64_t ver[kScenes];
             {
@@ -409,6 +455,7 @@ private:
                 st.textH = L.textPx * st.px;
                 st.smallH = L.titlePx * st.px;
                 st.bigH = core::decklayout::BigPxFor(L, v.w) * st.px;
+                st.alone = zoom == s;   // phase 240.0: shown alone, it carries what the others would
                 const auto f0 = std::chrono::steady_clock::now();
                 core::deckscene::Out o = core::deckscene::Draw(s, canvas[s], d, tSec, view, st);
                 if (night) canvas[s].NightVision(Theme::kNightGreenFraction);
@@ -594,6 +641,7 @@ private:
                          core::deckscene::look::Dim, 1.0f, DWRITE_TEXT_ALIGNMENT_TRAILING);
             }
             // The scenes.
+            m_refreshRect = {};
             for (int s = 0; s < kScenes; ++s) {
                 if (L.scene[s].Empty()) continue;
                 const dl::Box sb{ L.scene[s].x, L.scene[s].y + cap, L.scene[s].w, L.scene[s].h };
@@ -632,6 +680,19 @@ private:
                 std::swprintf(num, 8, L"%d  ", s + 1);
                 const std::wstring t = std::wstring(num) + dl::SceneTitle(s);
                 Text(title, t, sb.x + L.pad * 1.4f, sb.y + L.pad * 0.7f, core::deckscene::look::Dim, 1.0f);
+                // Phase 240.0: WEATHER's REFRESH at the right of its title
+                // row: lit when it can fetch, dim when the app fetches
+                // nothing (WeatherSource leoben or off, or Offline=1).
+                if (s == dl::Weather && smallF) {
+                    const std::wstring rt = L"REFRESH";
+                    const float rw = TextWidth(smallF, rt);
+                    const float rx = sb.R() - L.pad * 1.4f - rw, ry = sb.y + L.pad * 0.7f + L.titlePx * 0.18f;
+                    const bool on = m_wxRefreshable.load();
+                    Text(smallF, rt, rx, ry, on ? core::deckscene::look::Accent : core::deckscene::look::Dim, on ? 1.0f : 0.5f);
+                    m_refreshRect = { rx - L.pad, ry - L.pad * 0.5f, rw + 2.0f * L.pad, L.titlePx * 1.6f + L.pad };
+                } else if (s == dl::Weather) {
+                    m_refreshRect = {};
+                }
                 if (s == dl::Ribbons && smallF) {
                     float lx = sb.x + L.pad * 1.4f + TextWidth(title, t) + L.pad * 3.0f;
                     for (const auto& ln : m_lines) {
@@ -725,7 +786,12 @@ private:
                 break;
             case WM_KEYDOWN:
                 if (wp == VK_F11) { self->ToggleFullscreen(); return 0; }
-                if (wp >= '1' && wp <= '5') { self->SetZoom(self->m_zoom == (int)(wp - '1') ? -1 : (int)(wp - '1')); return 0; }
+                if (wp >= '1' && wp < '1' + kScenes) { self->SetZoom(self->m_zoom == (int)(wp - '1') ? -1 : (int)(wp - '1')); return 0; }
+                if (wp == 'R') {   // phase 240.0: WEATHER's REFRESH
+                    const bool did = self->Refresh();
+                    if (!did && self->m_log) self->m_log("[DECK] REFRESH: off (the app fetches no weather of its own now)");
+                    return 0;
+                }
                 if (wp == '0') { self->SetZoom(-1); return 0; }
                 if (wp == VK_SPACE) { self->m_hold = !self->m_hold.load(); self->Wake(); return 0; }
                 if (wp == 'A') { if (self->m_onDetail) self->m_onDetail(); return 0; }
@@ -737,6 +803,20 @@ private:
                 }
                 break;
             case WM_LBUTTONDOWN: {
+                // Phase 240.0: WEATHER's REFRESH, before a drag can start.
+                {
+                    const float px = (float)GET_X_LPARAM(lp), py = (float)GET_Y_LPARAM(lp);
+                    bool hit = false;
+                    {
+                        std::lock_guard<std::mutex> lk(self->m_frameMx);
+                        const auto& r = self->m_refreshRect;
+                        hit = !r.Empty() && px >= r.x && px < r.R() && py >= r.y && py < r.B();
+                    }
+                    if (hit) {
+                        if (!self->Refresh() && self->m_log) self->m_log("[DECK] REFRESH: off (the app fetches no weather of its own now)");
+                        return 0;
+                    }
+                }
                 const int s = self->SceneAt(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
                 if (s >= 0) {
                     self->m_dragScene = s;
@@ -864,6 +944,9 @@ private:
     std::atomic<bool>       m_stop{ false };
 
     std::function<void()>                   m_onDetail;
+    std::function<void()>                   m_onRefresh;              // phase 240.0
+    std::atomic<bool>                       m_wxRefreshable{ false };  // phase 240.0
+    core::decklayout::Box                   m_refreshRect;            // window pixels; under m_frameMx
     std::function<void(const std::string&)> m_log;
 };
 

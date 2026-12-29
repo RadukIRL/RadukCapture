@@ -23,7 +23,8 @@
 //   - the deck's once-a-second series (histogram rows, sharpness, seeing,
 //     what reached the disk) since the last reading, and the mount's trail
 //     points since then;
-//   - the numbers of the moment (capture, pose, clock).
+//   - the numbers of the moment (capture, pose, clock), and (phase 240.0)
+//     the weather window's reading for the WEATHER scene.
 //
 // About 5 KB every 5 seconds, most of it the five histogram rows. The
 // first reading after the live view turns on (or after the relay lost its
@@ -48,6 +49,7 @@
 #include "FocusHud.h"
 #include "TelemetryScene.h"
 #include "TempText.h"
+#include "WeatherLines.h"   // phase 240.0
 
 namespace raduk::core::deckjson {
 
@@ -266,6 +268,35 @@ inline std::string FeedJson(const fe::History& hist, TempUnit unit, const ds::Da
         Num(j.K("az"), withPose ? (double)deck.azDeg : (double)NAN, 6);
         Num(j.K("airmass"), withPose ? (double)deck.airmass : (double)NAN, 4);
         Str(j.K("seeingNow"), deck.seeingNow);
+        // Phase 240.0: the weather window's reading, for the WEATHER scene.
+        // Short words and numbers only (wxlines::PublicReading): no
+        // coordinate, elevation or address, and a reason that carries one
+        // (a fetch's path holds the site's latitude and longitude) is sent
+        // as "no fresh reading".
+        {
+            const wxlines::Reading w = wxlines::PublicReading(deck.weather);
+            Obj wj(j.K("wx"));
+            Bool(wj.K("configured"), w.configured);
+            Bool(wj.K("fresh"), w.fresh);
+            Bool(wj.K("offline"), w.offline);
+            Bool(wj.K("refreshable"), w.refreshable);
+            Bool(wj.K("modeOff"), w.modeOff);
+            StrA(wj.K("modeText"), w.modeText);
+            StrA(wj.K("source"), w.source);
+            StrA(wj.K("state"), w.state);
+            StrA(wj.K("verdict"), w.verdict);
+            StrA(wj.K("dewRisk"), w.dewRisk);
+            Int(wj.K("fetchedUnix"), (long long)w.fetchedUnix);
+            Int(wj.K("imagingScore"), w.imagingScore);
+            Num(wj.K("cloudPct"), w.cloudPct, 4);
+            Num(wj.K("tempC"), w.tempC, 5);
+            Num(wj.K("humidityPct"), w.humidityPct, 4);
+            Num(wj.K("windMs"), w.windMs, 4);
+            Num(wj.K("gustMs"), w.gustMs, 4);
+            Num(wj.K("dewPointC"), w.dewPointC, 5);
+            Num(wj.K("pressureMslHpa"), w.pressureMslHpa, 6);
+            Num(wj.K("seeing7Timer"), w.seeing7Timer, 2);
+        }
         const ds::Capture& k = deck.cap;
         Obj cj(j.K("cap"));
         Bool(cj.K("streaming"), k.streaming);
@@ -600,6 +631,37 @@ inline bool FeedToData(const std::string& text, ds::Data& d, float* skyYawDeg = 
     d.azDeg = (float)N(root.Get("az"));
     d.airmass = (float)N(root.Get("airmass"));
     d.seeingNow = S(root.Get("seeingNow"));
+    // Phase 240.0: the weather, put through the same filter as on the way
+    // out, so a reading that carries anything but short words draws none.
+    if (const Value* w = root.Get("wx"); w && w->type == Value::Object) {
+        auto a = [&](const char* key) {
+            const Value* v = w->Get(key);
+            return v && v->type == Value::String ? v->s : std::string();
+        };
+        wxlines::Reading r;
+        r.configured = B(w->Get("configured"));
+        r.fresh = B(w->Get("fresh"));
+        r.offline = B(w->Get("offline"));
+        r.refreshable = B(w->Get("refreshable"));
+        r.modeOff = B(w->Get("modeOff"));
+        r.modeText = a("modeText");
+        r.source = a("source");
+        r.state = a("state");
+        r.verdict = a("verdict");
+        r.dewRisk = a("dewRisk");
+        const double fu = N(w->Get("fetchedUnix"), 0.0), sc = N(w->Get("imagingScore"), -1.0);
+        r.fetchedUnix = std::isfinite(fu) && fu > 0 ? (int64_t)fu : 0;
+        r.imagingScore = std::isfinite(sc) ? (int)sc : -1;
+        r.cloudPct = N(w->Get("cloudPct"), NAN);
+        r.tempC = N(w->Get("tempC"), NAN);
+        r.humidityPct = N(w->Get("humidityPct"), NAN);
+        r.windMs = N(w->Get("windMs"), NAN);
+        r.gustMs = N(w->Get("gustMs"), NAN);
+        r.dewPointC = N(w->Get("dewPointC"), NAN);
+        r.pressureMslHpa = N(w->Get("pressureMslHpa"), NAN);
+        r.seeing7Timer = N(w->Get("seeing7Timer"), NAN);
+        d.weather = wxlines::PublicReading(r);
+    }
     if (const Value* c = root.Get("cap")) {
         ds::Capture& k = d.cap;
         k.streaming = B(c->Get("streaming"));

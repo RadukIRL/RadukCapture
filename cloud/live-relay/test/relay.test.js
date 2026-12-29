@@ -460,9 +460,15 @@ test('the real deck renderer draws the sample night, the same whole or in parts'
   assert.ok(whole && whole.meta && whole.jpeg, 'a deck arrives');
   assert.strictEqual(whole.meta.W, 1280);
   assert.deepStrictEqual(whole.meta.scenes.map((s) => s.title),
-    ['FOCUS AND TEMPERATURE', 'SKY AND MOUNT', 'HISTOGRAM', 'SHARPNESS AND SEEING', 'CAPTURE']);
+    ['FOCUS AND TEMPERATURE', 'SKY AND MOUNT', 'HISTOGRAM', 'SHARPNESS AND SEEING', 'CAPTURE', 'WEATHER']);
   const words = JSON.stringify(whole.meta);
   for (const w of ['AIRMASS', 'FOCUS', 'SEEING', 'FPS', 'REC 02:13']) assert.ok(words.includes(w), w);
+  // Phase 240.0: the weather window's reading, as the app's WEATHER scene
+  // draws it, and never its REFRESH (the page has no command path).
+  const wx = whole.meta.scenes.find((s) => s.title === 'WEATHER');
+  const wxWords = JSON.stringify(wx.labels);
+  for (const w of ['GO', 'Dew risk', 'elevated', '7Timer', 'Leoben, 4 min old']) assert.ok(wxWords.includes(w), w);
+  assert.ok(!words.includes('REFRESH'), 'no REFRESH on the live page');
   assert.strictEqual(checkJpeg(Buffer.from(whole.jpeg, 'base64')), null, 'a plain JPEG');
   const parts = await draw([reading(1, 0, PART_A), reading(2, 1, PART_B)]);
   assert.deepStrictEqual(parts.meta, whole.meta, 'the same words, in the same places');

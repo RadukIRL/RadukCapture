@@ -1,8 +1,10 @@
 # Phase 240 plan: the weather window on the Telemetry deck
 
 The owner, 2026-12-29: "plan a phase to add the Weather Window to the
-Telemetry deck". Status: `PLANNED` 2026-12-29, proposed, not queued (backlog
-1.30). Planning only; no code yet.
+Telemetry deck", then "begin work on 536" and "phase 240". Status: 240.0
+`GATED (bench)` 2026-12-29 (backlog 1.30): built with this plan's picks on
+D1 to D6, each his to overrule; the emulator scenarios and the indoor
+clear-night item 205 are owed on StarMachine. 240.1 not started.
 
 His earlier words that this builds on, 2026-12-27: "The weather window should
 be part of the telemetry panel", "It should fold into the panel with the
@@ -215,7 +217,33 @@ copy of the headers is refreshed, and its field check fails until
   the app from the same reading, with no REFRESH and no coordinates.
 - Not yet tried on the rig until that item passes.
 
-## Open decisions (each with this plan's pick)
+## 240.0 as built (2026-12-29)
+
+- `core/WeatherLines.h`: the window's words, moved word for word, each line
+  with a short form and a flag for whether the ribbons show that reading;
+  one new line, the dew margin. `app/WeatherView.h` now turns
+  `SiteWeather` into its `Reading` (`ReadingOf`) and builds the old lines
+  from it (`weather_view` passes unchanged).
+- `core/TelemetryScene.h` `DrawWeather`, scene 6: the verdict large, the
+  lines, and a glass at the right filled by the dew margin (full at 10 C),
+  in the dew risk's tone. Shown alone, the whole reading in large type
+  when it fits. `core/DeckLayout.h`: six scenes as planned.
+- `gui/TelemetryDeck.h`: `SetWeather`, keys `1` to `6`, REFRESH in the
+  title row and on `R` (`[DECK] REFRESH: off ...` in the log when it can
+  do nothing). `main.cpp`: the weather window removed (its layout slots
+  too); `Shift+W` opens the deck on WEATHER; `WEATHER:SHOW` and
+  `WEATHER:REFRESH` drive the deck.
+- The feed carries `wx` through `wxlines::PublicReading` both ways;
+  `deck_sync` copies `WeatherLines.h` and `DataAge.h` and checks every
+  `Reading` member travels. The relay needs no change: `wx` is a number of
+  the moment, replaced each reading.
+- Tests run here: `telemetry_deck` (the checks above, the feed scrub with a
+  fetch address and a LAN address in it), `weather_view`, `data_age`,
+  `tab_layout`, `command_palette`, the relay's 24 tests with the real
+  renderer (`node --test`), `deck_sync --check` and `--self-test`. The
+  window code and `main.cpp` compile only on Windows CI.
+
+## Open decisions (each with this plan's pick; 240.0 went with every pick)
 
 - **D1. The weather window itself.** Retire it, with `Shift+W` opening the
   deck on WEATHER (as the deck replaced the four spare-screen windows), or

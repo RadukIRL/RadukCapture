@@ -15,7 +15,8 @@ star party you can hand people the address.
 - **The Telemetry deck** goes with it. Every 5 seconds the app sends the
   deck's feed, only what is new (about 5 KB; the first reading after the
   live view turns on carries the night's history once), and the relay draws
-  the same five panels the app's Telemetry deck shows, with the app's own
+  the same six panels the app's Telemetry deck shows (WEATHER the sixth since
+  phase 240.0, with no REFRESH), with the app's own
   deck code, while someone is watching. The live page shows them below the
   picture, in the app's fonts.
 - **The viewer's status strip** goes with it too: under the picture, the

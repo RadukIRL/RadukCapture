@@ -91,7 +91,8 @@ def problems(src_dir, dest_dir, entry=ENTRY):
 
 # The deck's data, struct by struct: every member must travel in DeckJson.h.
 CARRIED = [("TelemetryScene.h", s) for s in ("Data", "Capture", "HistRow", "PoseSample", "Drive")] + \
-          [("FocusEnv.h", s) for s in ("Sample", "Marker")] + [("FocusHud.h", "Line")]
+          [("FocusEnv.h", s) for s in ("Sample", "Marker")] + [("FocusHud.h", "Line")] + \
+          [("WeatherLines.h", "Reading")]   # phase 240.0: the WEATHER scene's reading
 # Rebuilt in the cloud from what is carried, with the app's own code.
 REBUILT = {("Data", "panel")}
 

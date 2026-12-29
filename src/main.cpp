@@ -3781,9 +3781,11 @@ static int RunApp(bool useEmulator) {
     raduk::gui::LinesWindow& skyRunWindow = shell.skyRunWindow.emplace();
     skyRunWindow.Create(window.Handle(), L"RadukSkyRun", L"Sky self-test", 360, 260, 640, 560);   // phase 195.0
     // Phase 166.1: the weather's whole reading, and its refresh (Shift+W).
-    raduk::gui::LinesWindow& weatherWindow = shell.weatherWindow.emplace();
-    weatherWindow.Create(window.Handle(), L"RadukWeather", L"Weather", 400, 300, 420, 420);
-    // One refresh for the window's button and Dash's: the app's own fetch,
+    // Phase 240.0 (the owner, 2026-12-29: "plan a phase to add the Weather
+    // Window to the Telemetry deck", then "phase 240"): the reading is the
+    // Telemetry deck's WEATHER scene now, and Shift+W opens the deck on it;
+    // the separate window is gone (one home per reading).
+    // One refresh for the deck's REFRESH and Browser mode's: the app's own fetch,
     // when it makes one (Offline=1 still asks nothing; SatDesk::HttpGet keeps it).
     auto refreshWeather = [&](const char* from) {
         if (wx::ModeUsesInternal(wxMode)) {
@@ -3793,7 +3795,7 @@ static int RunApp(bool useEmulator) {
             Log("[WX] refresh from %s: WeatherSource is %s, nothing to fetch here\n", from, wx::WeatherModeText(wxMode));
         }
     };
-    weatherWindow.SetButtonCallback([&](const std::string& id) { if (id == "REFRESH") refreshWeather("the app"); });
+    deck.SetRefreshHandler([&]() { refreshWeather("the app"); });   // phase 240.0: WEATHER's REFRESH, or R
 
     // Phase 203.6: the SER delete screen (TOOLS > DELETE SERS...). The owner
     // (2026-12-13): delete SERs only when their data is kept. It lists what
@@ -4074,7 +4076,6 @@ static int RunApp(bool useEmulator) {
         { "objectpanel", objectPanel.Handle() },
         { "moonmap", moonMapWindow.Handle() },
         { "skyrun", skyRunWindow.Handle() },
-        { "weather", weatherWindow.Handle() },
     };
     bool s_restoredAnyPanel = false;
     // ── Phase 101: apply the saved open/closed state ──────────
@@ -4107,7 +4108,6 @@ static int RunApp(bool useEmulator) {
         { "objectpanel", [&](bool v){ v ? objectPanel.Show()    : objectPanel.Hide(); } },
         { "moonmap",     [&](bool v){ v ? moonMapWindow.Show()  : moonMapWindow.Hide(); } },
         { "skyrun",      [&](bool v){ v ? skyRunWindow.Show()   : skyRunWindow.Hide(); } },
-        { "weather",     [&](bool v){ v ? weatherWindow.Show()  : weatherWindow.Hide(); } },
     };
 
     // ── The saved full-screen state ───────────────────────────
@@ -4278,7 +4278,7 @@ static int RunApp(bool useEmulator) {
              { "skymap", skyMap.Handle() }, { "skymap2", skyMap2.Handle() }, { "goto", gotoPanel.Handle() },
              { "temperature", tempWindow.Handle() }, { "telemetry", deck.Handle() },
              { "adcalign", adcAlignWindow.Handle() }, { "moonmap", moonMapWindow.Handle() },
-             { "skyrun", skyRunWindow.Handle() }, { "weather", weatherWindow.Handle() } })
+             { "skyrun", skyRunWindow.Handle() } })
         raduk::gui::panel_dock::Register(h, role);
     raduk::gui::panel_dock::SetEnabled(RigConfig::Get().panelSnap);
 
@@ -11811,7 +11811,7 @@ static int RunApp(bool useEmulator) {
     window.SetTemperatureToggleHandler([&]() { deck.OpenFor(dl212::Ribbons); });
     window.SetStatusToggleHandler([&]()      { deck.OpenFor(dl212::Capture); });
     window.SetSkyRunToggleHandler([&]()      { skyRunWindow.Toggle(); });   // phase 156.2c
-    window.SetWeatherToggleHandler([&]()     { weatherWindow.Toggle(); });  // phase 166.1
+    window.SetWeatherToggleHandler([&]()     { deck.OpenOn(dl212::Weather); });  // phase 166.1; 240.0: the deck's WEATHER
     window.SetRecCheckToggleHandler([&]() {                                  // phase 220.0
         // The keyboard stays with the main window: Space is the emergency
         // stop, P pauses, and E closes this again.
@@ -14849,7 +14849,7 @@ static int RunApp(bool useEmulator) {
                     g_scenario->ActionFailed("the COLLIMATE window's '" + a.arg.substr(10) + "' is not available now");
                 break;
             }
-            if (a.arg == "WEATHER:SHOW") { weatherWindow.Show(); break; }
+            if (a.arg == "WEATHER:SHOW") { deck.Show(); deck.SetZoom(raduk::core::decklayout::Weather); break; }   // phase 240.0: the deck's WEATHER, alone
             if (a.arg == "RECCHECK:SHOW") { refreshRecCheck(); recCheckWindow.ShowNoActivate(); break; }   // phase 220.0
             if (a.arg.rfind("RECCHECK:", 0) == 0) {
                 refreshRecCheck();
@@ -14859,14 +14859,14 @@ static int RunApp(bool useEmulator) {
             }
             if (a.arg == "TEMPERATURE:SHOW") { tempWindow.Show(); break; }   // phase 174.4
             if (a.arg == "TELEMETRY:SHOW") { deck.SetZoom(-1); deck.Show(); break; }   // phase 212.0
-            if (a.arg.rfind("TELEMETRY:SCENE:", 0) == 0) {                          // phase 212.0: 1-5
+            if (a.arg.rfind("TELEMETRY:SCENE:", 0) == 0) {                          // phase 212.0: 1-6 (6 WEATHER since 240.0)
                 deck.Show();
                 deck.SetZoom(std::atoi(a.arg.c_str() + 16) - 1);
                 break;
             }
-            if (a.arg.rfind("WEATHER:", 0) == 0) {
-                if (!weatherWindow.ScenarioPress(a.arg.substr(8)))
-                    g_scenario->ActionFailed("the weather window's '" + a.arg.substr(8) + "' is not available now");
+            if (a.arg.rfind("WEATHER:", 0) == 0) {   // phase 240.0: the deck's WEATHER; REFRESH is its one button
+                if (a.arg.substr(8) != "REFRESH" || !deck.Refresh())
+                    g_scenario->ActionFailed("the Telemetry deck's WEATHER '" + a.arg.substr(8) + "' is not available now");
                 break;
             }
             if (a.arg.rfind("DB:", 0) == 0) {   // 2026-12-23: the Databases window's buttons
@@ -18010,11 +18010,10 @@ static int RunApp(bool useEmulator) {
                 if (rigModelWindow.IsVisible()) rigModelWindow.Update(rigModel.View(raduk::core::CurrentTempUnit()));   // phase 205.0
                 if (nightMetricsWindow.IsVisible()) nightMetricsWindow.Update(nightMetrics.View(raduk::core::CurrentTempUnit()));   // phase 235.0
                 // Phase 166.1: the weather window, from the same reading the
-                // Status row and Dash use.
+                // Status row and Dash use; since 240.0, the deck's WEATHER scene.
                 {
                     const int64_t nowU = (int64_t)std::time(nullptr);
-                    weatherWindow.Update(raduk::app::BuildWeatherView(weatherNow(nowU), wxMode,
-                                                                      RigConfig::Get().offline != 0, nowU));
+                    deck.SetWeather(raduk::app::ReadingOf(weatherNow(nowU), wxMode, RigConfig::Get().offline != 0));
                 }
                 // Phase 166.2: the same state on the mount window's PARK, and
                 // a failure said once, with its reason (Dash used to be the

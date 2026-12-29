@@ -1,6 +1,6 @@
 #pragma once
 // ============================================================
-// TelemetryScene.h -- phase 212.0: the telemetry deck's five scenes
+// TelemetryScene.h -- phase 212.0: the telemetry deck's scenes (six since 240.0)
 //
 // The owner, 2026-12-20: "The external temp focus and other telemetry
 // panels that I display on the monitor need to be combined now into one
@@ -31,7 +31,9 @@
 //   SHARPNESS  the live sharpness and the seeing in arcseconds over ten
 //              minutes, as two ribbons on the same clock;
 //   CAPTURE    the write buffer and the retro ring as glass tanks filling,
-//              beside the numbers that matter across a room.
+//              beside the numbers that matter across a room;
+//   WEATHER    (phase 240.0) the weather window's reading: in the six-panel
+//              deck what the ribbons do not show, alone all of it.
 //
 // Each scene draws into an r3d::Canvas and returns its text as labels at
 // canvas pixels, which the window draws sharp with DirectWrite. Pure: the
@@ -50,6 +52,7 @@
 #include "Raster3D.h"
 #include "FocusHud.h"
 #include "DeckLayout.h"
+#include "WeatherLines.h"   // phase 240.0: the WEATHER scene
 
 namespace raduk::core::deckscene {
 
@@ -158,6 +161,9 @@ struct Data {
     std::vector<PoseSample> trail;   // oldest first
     std::wstring seeingNow;          // "1.8\"", empty for none
     Capture cap;
+    // Phase 240.0: the weather the app holds now (the weather window's
+    // reading), for the WEATHER scene.
+    wxlines::Reading weather;
     int64_t nowMs = 0;
 };
 
@@ -191,6 +197,10 @@ struct Style {
     float textH = 17.0f;      // body text height, canvas px
     float smallH = 13.0f;
     float bigH = 28.0f;       // the capture numbers
+    // Phase 240.0: the scene fills the window on its own (its number, or
+    // Shift+W for WEATHER), so what another scene shows beside it is not
+    // in view and the scene carries it again.
+    bool alone = false;
 };
 
 // ── The look ──────────────────────────────────────────────────────
@@ -981,6 +991,114 @@ inline Out DrawCapture(Canvas& c, const Data& d, double tSec, const View& v, con
 
 // Text that a turn of the camera carried past an edge is kept on the
 // canvas, at the edge, rather than lost (a label is a reading).
+// ── 6. WEATHER (phase 240.0) ─────────────────────────────────────
+// The owner, 2026-12-29: "plan a phase to add the Weather Window to the
+// Telemetry deck", then "phase 240". The weather window's own words
+// (core/WeatherLines.h). Beside the other five, the lines the FOCUS AND
+// TEMPERATURE ribbons already show (air, dew point, humidity, cloud, wind
+// and gusts, pressure) are left out: one home per reading. Shown alone,
+// it carries them again. Every toned line says its word too, so night
+// vision, which turns the deck green, loses nothing.
+inline uint32_t WxRgb(wxlines::Tone t) {
+    switch (t) {
+        case wxlines::Tone::Good:   return look::Live;
+        case wxlines::Tone::Warn:   return look::Warn;
+        case wxlines::Tone::Bad:    return look::Fault;
+        case wxlines::Tone::Dim:    return look::Dim;
+        case wxlines::Tone::Accent: return look::Accent;
+        default:                    return look::Text;
+    }
+}
+// The deck's text is Space Mono, 0.612 of its size a character (as
+// KeepLabelsIn measures it).
+inline float MonoWidth(const std::wstring& t, float h) { return 0.612f * h * (float)t.size(); }
+inline std::wstring WideAscii(const std::string& s) {
+    std::wstring w;
+    w.reserve(s.size());
+    for (unsigned char c : s) w += (wchar_t)c;
+    return w;
+}
+inline Out DrawWeather(Canvas& c, const Data& d, double tSec, const View& v, const Style& st) {
+    Out o;
+    c.ResetCounts();
+    c.Clear(look::BgTop(), look::BgBottom());
+    const float W = (float)c.W(), H = (float)c.H();
+    const float mx = st.textH * 0.9f;
+    // How far the air is above its dew point, as a glass tank at the right:
+    // full at 10 C (18 F) or more, empty at the dew point, in the dew
+    // risk's tone. Drawn only with both values.
+    const wxlines::Reading& w = d.weather;
+    const bool tank = w.configured && !w.modeOff && w.fresh && std::isfinite(w.tempC) && std::isfinite(w.dewPointC);
+    float room = W - 2.0f * mx;
+    if (tank) {
+        Orbit cam;
+        cam.target = { 0.0f, 0.85f, 0.0f };
+        cam.distance = 6.4f;
+        cam.yawDeg = -12.0f + (v.sway ? Sway(tSec, 90.0, 4.0f) : 0.0f) + v.yaw;
+        cam.pitchDeg = (std::max)(5.0f, (std::min)(60.0f, 16.0f + v.pitch));
+        cam.fovDeg = 34.0f;
+        const float aspect = W / H;
+        c.SetMatrix(cam.ViewProj(aspect));
+        const float halfW = cam.distance * std::tan(cam.fovDeg * 3.14159265f / 360.0f) * aspect;
+        const float r = (std::min)(0.55f, halfW * 0.13f), h = 1.7f;
+        const V3 base{ halfW - r * 2.2f, 0.0f, 0.0f };
+        const Rgba fl = look::Floor();
+        c.Quad(base + V3{ -r * 1.8f, 0, r * 1.8f }, base + V3{ r * 1.8f, 0, r * 1.8f }, base + V3{ r * 1.8f, 0, -r * 1.8f },
+               base + V3{ -r * 1.8f, 0, -r * 1.8f }, fl, fl, Scale(fl, 0.7f), Scale(fl, 0.7f));
+        const float pct = (float)(std::max)(0.0, (std::min)(100.0, (w.tempC - w.dewPointC) * 10.0));
+        const wxlines::Tone t = wxlines::DewTone(w.dewRisk);
+        DrawTank(c, base, r, h, pct, t == wxlines::Tone::Normal ? look::Accent : WxRgb(t), st, false);
+        const P2 q = c.Project(base + V3{ 0, 0, r * 1.8f });
+        if (q.ok) {
+            o.labels.push_back({ q.x, q.y + st.smallH * 0.2f, L"DEW", look::Dim, 1.0f, Align::Center, Size::Small });
+            const P2 left = c.Project(base + V3{ -r * 1.9f, h, 0 });
+            if (left.ok) room = (std::max)(st.textH * 6.0f, left.x - 2.0f * mx);
+        }
+    }
+    float y = st.textH * 0.35f;
+    const auto view = wxlines::Build(d.weather, d.nowMs / 1000);
+    // The headline's word: the verdict large in its tone; no fresh reading
+    // or off as a line.
+    const std::string word = wxlines::HeadlineWord(view);
+    if (!word.empty()) {
+        const bool verdict = d.weather.fresh && !d.weather.verdict.empty();
+        const Size sz = verdict && MonoWidth(WideAscii(word), st.bigH) <= room ? Size::Big : Size::Body;
+        const float h = sz == Size::Big ? st.bigH : st.textH;
+        const uint32_t rgb = verdict ? WxRgb(wxlines::VerdictTone(d.weather.verdict)) : look::Warn;
+        o.labels.push_back({ mx, y, verdict ? WideAscii(word) : WideAscii("Weather: " + word), rgb, 1.0f, Align::Left, sz });
+        y += h * 1.35f;
+    }
+    std::vector<const wxlines::Line*> lines;
+    for (const auto& l : view.lines) if (st.alone || !l.onRibbons) lines.push_back(&l);
+    // Shown alone, in the large type when every line fits in it, so the
+    // whole reading reads from across the room as the capture numbers do.
+    Size lineSize = Size::Body;
+    float textH = st.textH;
+    if (st.alone && st.bigH > st.textH) {
+        float widest = 0.0f;
+        for (const auto* l : lines) widest = (std::max)(widest, MonoWidth(WideAscii(l->text), st.bigH));
+        if (widest <= room && (float)lines.size() * st.bigH * 1.3f <= H - y - st.bigH * 0.3f) { lineSize = Size::Big; textH = st.bigH; }
+    }
+    const float lineH = textH * (lineSize == Size::Big ? 1.3f : 1.35f);
+    const int fit = (std::max)(0, (int)std::floor((H - y - textH * 0.3f) / lineH));
+    // More lines than room: keep the first ones and the last, which says
+    // where the reading came from and how old it is.
+    std::vector<const wxlines::Line*> shown;
+    if ((int)lines.size() <= fit) shown = lines;
+    else if (fit > 0) {
+        for (int i = 0; i < fit - 1; ++i) shown.push_back(lines[(size_t)i]);
+        shown.push_back(lines.back());
+    }
+    for (const auto* l : shown) {
+        std::wstring t = WideAscii(l->text);
+        if (MonoWidth(t, textH) > room) t = WideAscii(l->shortText);
+        o.labels.push_back({ mx, y, t, WxRgb(l->tone), 1.0f, Align::Left, lineSize });
+        y += lineH;
+    }
+    o.tris = c.Tris(); o.lines = c.Lines();
+    return o;
+}
+
 inline void KeepLabelsIn(Out& o, const Canvas& c, const Style& st) {
     const float W = (float)c.W(), H = (float)c.H();
     for (auto& l : o.labels) {
@@ -1005,6 +1123,7 @@ inline Out Draw(int scene, Canvas& c, const Data& d, double tSec, const View& v,
         case decklayout::Waterfall: o = DrawWaterfall(c, d, tSec, v, st); break;
         case decklayout::Sharpness: o = DrawSharpness(c, d, tSec, v, st); break;
         case decklayout::Capture:   o = DrawCapture(c, d, tSec, v, st); break;
+        case decklayout::Weather:   o = DrawWeather(c, d, tSec, v, st); break;   // phase 240.0
         default: break;
     }
     KeepLabelsIn(o, c, st);
@@ -1044,7 +1163,7 @@ inline uint32_t ToneRgb(fh::Tone t) {
         default:               return look::Text;
     }
 }
-inline const wchar_t* HeaderHint() { return L"1-5 one scene   0 all   drag to turn   Space hold still   F11 full screen"; }
+inline const wchar_t* HeaderHint() { return L"1-6 one scene   0 all   drag to turn   Space hold still   F11 full screen"; }
 
 // ── The feed's arithmetic, here so the bench reaches it ─────────────
 // A frame's 256-bin histogram to the deck's 128, on a log scale: a planet
