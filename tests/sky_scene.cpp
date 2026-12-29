@@ -25,6 +25,10 @@
 //    8. Cost: building a busy scene (40 aircraft with trails, 120
 //       satellites, a launch, the car) is timed and must stay under 2 ms.
 //
+//   10. Phase 237.0's layer switches: Rockets, NEOs, Satellites and
+//       Flights each hide only their own marks; the legend keeps a box and
+//       a click row for each, on the map to drive from too.
+//
 //  With --dump DIR W H [night|liftoff] it writes the scene for a sample
 //  evening over the site to DIR/scene.tsv, for tools/sky_mockup.py
 //  (docs/images/phase213). The aircraft, launch and satellites in it
@@ -63,7 +67,7 @@ static void TestGlyphs() {
     printf("\n1. Glyphs\n");
     using namespace raduk::sky::glyph;
     bool closed = true, inBox = true;
-    for (Kind k : { Kind::Aircraft, Kind::Satellite, Kind::RocketBody, Kind::Rocket, Kind::Car })
+    for (Kind k : { Kind::Aircraft, Kind::Satellite, Kind::RocketBody, Kind::Rocket, Kind::Car, Kind::Neo })
         for (const auto& p : Parts(k)) {
             if (p.pts.size() < 3) closed = false;
             for (const auto& q : p.pts) if (std::fabs(q.x) > 1.01f || q.y < -1.01f || q.y > 1.45f) inBox = false;
@@ -260,8 +264,8 @@ static void TestScene() {
         if (i.type == Item::Type::Line && !i.dashed) ++trailSeg;
         if (i.type == Item::Type::Circle && i.fill && (i.c.r > 0.9f || i.c.g > 0.9f) && i.c.b < 0.5f && i.r < 3.0f) ++nav;
     }
-    // 6 lit (incl. 1 rocket body) + 1 launch + 1 car + 2 planes, + 4 legend + 1 card rocket.
-    Check(glyphs == 6 + 1 + 1 + 2 + 4 + 1, "one glyph per lit satellite, launch, car, aircraft, legend row, card", std::to_string(glyphs));
+    // 6 lit (incl. 1 rocket body) + 1 launch + 1 car + 2 planes, + 5 legend + 1 card rocket.
+    Check(glyphs == 6 + 1 + 1 + 2 + 5 + 1, "one glyph per lit satellite, launch, car, aircraft, legend row, card", std::to_string(glyphs));
     Check(dots == 3, "a dot per shadowed satellite", std::to_string(dots));
     Check(trailSeg == 2 * 29, "a contrail segment per trail step", std::to_string(trailSeg));
     Check(nav == 4, "red and green wing lights on each aircraft", std::to_string(nav));
@@ -329,6 +333,144 @@ static void TestScene() {
     }
     Check(RedrawIntervalMs(false, 5) == 1000 && RedrawIntervalMs(true, 5) == 2000 && RedrawIntervalMs(true, 40) == 4000,
           "redraw: 1 s, 2 s recording, doubled when a draw is slow");
+}
+
+// Phase 237.0: the layer switches (sky/MapLayers.h) and the legend's boxes.
+static void TestLayers() {
+    printf("\n10. Map layers: Rockets, NEOs, Satellites, Flights (phase 237.0)\n");
+    using namespace raduk::sky::scene;
+    MapLayers d;
+    Check(d.rockets && d.neos && d.sats && d.flights && d.AllOn(), "every layer is on by default");
+    MapLayers t = d; t.Toggle(MapLayer::Neos);
+    Check(!t.neos && t.rockets && t.sats && t.flights && t != d, "a toggle changes that layer alone");
+    t.Toggle(MapLayer::Neos);
+    Check(t == d, "a second toggle puts it back");
+    MapLayers r; r.rockets = false;
+    Check(!r.SatShown(true) && r.SatShown(false), "a rocket body follows Rockets, not Satellites");
+    MapLayers sa; sa.sats = false;
+    Check(sa.SatShown(true) && !sa.SatShown(false), "a satellite follows Satellites, not Rockets");
+    Check(std::string(MapLayerIniKey(MapLayer::Rockets)) == "MapRockets" && std::string(MapLayerIniKey(MapLayer::Neos)) == "MapNeos"
+          && std::string(MapLayerIniKey(MapLayer::Satellites)) == "MapSatellites" && std::string(MapLayerIniKey(MapLayer::Flights)) == "MapFlights",
+          "the rig.ini keys");
+    Check(!ParseMapLayerFlag("0") && !ParseMapLayerFlag(" Off ") && !ParseMapLayerFlag("no") && !ParseMapLayerFlag("FALSE"),
+          "0, off, no and false turn a layer off");
+    Check(ParseMapLayerFlag("1") && ParseMapLayerFlag("on") && ParseMapLayerFlag("") && ParseMapLayerFlag("of"),
+          "1, on, a blank and a typo leave it on");
+    {
+        const MapLayers m = LoadMapLayers([](const char* k) {
+            const std::string key = k;
+            return key == "MapNeos" ? std::string("0") : key == "MapFlights" ? std::string("off") : std::string();
+        });
+        Check(m.rockets && !m.neos && m.sats && !m.flights, "loaded from rig.ini: missing keys on, 0 and off off");
+        Check(MapLayersText(m) == "Rockets on, NEOs off, Satellites on, Flights off", "the log line", MapLayersText(m));
+    }
+
+    Frame f; f.w = 1200; f.h = 1000; f.cx = 600; f.cy = 500; f.R = 480; f.fontPx = 22; f.statusH = 40;
+    f.sunAltDeg = -30; f.showcase = true;
+    std::vector<PlaneMark> P; std::vector<SatView> S;
+    Sample(3, 0, f, P, S);
+    SatView lit; lit.name = "SAT A"; lit.x = 500; lit.y = 400; lit.nx = 505; lit.ny = 402; lit.lit = true;
+    SatView rb = lit; rb.name = "CZ-4C R/B"; rb.rocket = true; rb.x = 520;
+    SatView dark = lit; dark.name = "SAT B"; dark.lit = false; dark.x = 540;
+    S = { lit, rb, dark };
+    LaunchMark lm; lm.x = 130; lm.y = 470; lm.heading = 1.57f; lm.where = "Vandenberg"; lm.countdown = "T-01:00:00";
+    LaunchCard card; card.has = true; card.countdown = "T-01:00:00"; card.name = "Falcon 9"; card.sub = "SpaceX"; card.seen = "820 km W";
+    Counts n; n.planes = 3; n.sats = 3; n.satsLit = 2; n.rocketBodies = 1; n.neos = 4; n.neosUp = 2; n.flightsOn = true;
+
+    auto tally = [&](const Scene& sc, int& sat, int& rocket, int& plane, int& dots, int& launch, int& cardPanel) {
+        sat = rocket = plane = dots = launch = cardPanel = 0;
+        const float legendRight = f.w * 0.4f;   // the legend is lower left; the card upper right
+        for (const auto& i : sc.over) {
+            const bool inLegend = i.x < legendRight && i.y > f.h * 0.6f;
+            if (i.type == Item::Type::Glyph && !inLegend) {
+                if (i.kind == glyph::Kind::Satellite) ++sat;
+                if (i.kind == glyph::Kind::RocketBody && Near(i.x, 520, 0.5)) ++rocket;   // the rocket body in orbit
+                if (i.kind == glyph::Kind::Aircraft) ++plane;
+                if ((i.kind == glyph::Kind::RocketBody || i.kind == glyph::Kind::Rocket) && Near(i.y, 470, 0.5)) ++launch;
+            }
+            if (i.type == Item::Type::Circle && i.fill && i.r < 3.0f && Near(i.x, 540, 0.5)) ++dots;
+            if (i.type == Item::Type::Panel && i.x > f.w * 0.5f) ++cardPanel;
+        }
+    };
+    int sat, rocket, plane, dots, launch, cardP;
+    {
+        Scene sc; BuildOver(f, P, S, CarMark(), { lm }, card, n, sc);
+        tally(sc, sat, rocket, plane, dots, launch, cardP);
+        Check(sat == 1 && rocket == 1 && plane == 3 && dots == 1 && launch == 1 && cardP == 1,
+              "all on: the satellite, rocket body, shadowed dot, 3 aircraft, the launch and its card",
+              std::to_string(sat) + " " + std::to_string(rocket) + " " + std::to_string(plane) + " " + std::to_string(dots)
+              + " " + std::to_string(launch) + " " + std::to_string(cardP));
+        int boxes = 0, ticked = 0, neoRow = 0;
+        for (const auto& i : sc.over) {
+            if (i.type == Item::Type::Check) { ++boxes; if (i.fill) ++ticked; }
+            if (i.type == Item::Type::Glyph && i.kind == glyph::Kind::Neo) ++neoRow;
+        }
+        Check(boxes == 4 && ticked == 4, "four boxes in the legend, all ticked", std::to_string(boxes) + "/" + std::to_string(ticked));
+        Check(neoRow == 1, "the legend has an NEOs row with the orange diamond");
+        bool rows = sc.toggles.size() == 4;
+        for (size_t i = 0; rows && i < sc.toggles.size(); ++i) {
+            const auto& b = sc.toggles[i].box;
+            if (!(b.r > b.l && b.b > b.t) || b.l > f.w * 0.4f || b.t < f.h * 0.5f) rows = false;
+            if (i && sc.toggles[i].box.t < sc.toggles[i - 1].box.b - 0.5f) rows = false;   // stacked, not overlapping
+        }
+        Check(rows, "a click row for each of the four, stacked in the legend's lower-left panel");
+        bool order = rows && sc.toggles[0].layer == MapLayer::Flights && sc.toggles[1].layer == MapLayer::Satellites
+                  && sc.toggles[2].layer == MapLayer::Rockets && sc.toggles[3].layer == MapLayer::Neos;
+        Check(order, "rows in the legend's order: Flights, Satellites, Rockets, NEOs");
+        if (rows) {
+            const auto& b = sc.toggles[1].box;
+            Check(LayerToggleAt(sc.toggles, (b.l + b.r) / 2, (b.t + b.b) / 2) == (int)MapLayer::Satellites,
+                  "a click in the Satellites row finds Satellites");
+            Check(LayerToggleAt(sc.toggles, f.cx, f.cy) == -1, "a click in the sky finds no layer");
+        }
+        bool flightsWord = false;
+        for (const auto& i : sc.over) if (i.type == Item::Type::Text && i.text == "Flights  3") flightsWord = true;
+        Check(flightsWord, "the legend says Flights, the owner's word");
+    }
+    {
+        Counts off = n; off.layers.rockets = false;
+        Scene sc; BuildOver(f, P, S, CarMark(), { lm }, card, off, sc);
+        tally(sc, sat, rocket, plane, dots, launch, cardP);
+        Check(rocket == 0 && launch == 0 && cardP == 0 && sat == 1 && plane == 3,
+              "Rockets off: no rocket body, no launch on the horizon, no launch card; the rest stays");
+    }
+    {
+        Counts off = n; off.layers.sats = false;
+        Scene sc; BuildOver(f, P, S, CarMark(), { lm }, card, off, sc);
+        tally(sc, sat, rocket, plane, dots, launch, cardP);
+        Check(sat == 0 && dots == 0 && rocket == 1 && plane == 3, "Satellites off: no satellite and no shadowed dot; rocket bodies stay");
+    }
+    {
+        Counts off = n; off.layers.flights = false;
+        Scene sc; BuildOver(f, P, S, CarMark(), { lm }, card, off, sc);
+        tally(sc, sat, rocket, plane, dots, launch, cardP);
+        int trail = 0, labels = 0;
+        for (const auto& i : sc.over) if (i.type == Item::Type::Line && !i.dashed) ++trail;
+        for (const auto& l : sc.labels) if (l.text.rfind("SWA", 0) == 0) ++labels;
+        Check(plane == 0 && trail == 0 && labels == 0 && sat == 1, "Flights off: no aircraft, contrail or flight label");
+    }
+    {
+        Counts off = n; off.layers = MapLayers{ false, false, false, false };
+        Scene sc; BuildOver(f, P, S, CarMark(), { lm }, card, off, sc);
+        int boxes = 0, ticked = 0; bool dim = false;
+        for (const auto& i : sc.over) {
+            if (i.type == Item::Type::Check) { ++boxes; if (i.fill) ++ticked; }
+            if (i.type == Item::Type::Text && i.text == "Satellites  3 (2 sunlit)" && i.c.a < 0.7f) dim = true;
+        }
+        Check(boxes == 4 && ticked == 0, "all off: the four boxes stay, empty, so each can be turned back on");
+        Check(dim, "a layer that is off keeps its count, dimmed");
+        Check(sc.toggles.size() == 4, "and keeps its click row");
+    }
+    {
+        Frame d = f; d.showcase = false; d.legend = true;
+        Scene sc; BuildOver(d, P, S, CarMark(), { lm }, card, n, sc);
+        int panels = 0, boxes = 0;
+        for (const auto& i : sc.over) { if (i.type == Item::Type::Panel) ++panels; if (i.type == Item::Type::Check) ++boxes; }
+        Check(panels == 1 && boxes == 4 && sc.toggles.size() == 4, "the map to drive from (Shift+M): the legend and its boxes, no launch card");
+        Frame z = d; z.legend = false;
+        Scene s2; BuildOver(z, P, S, CarMark(), { lm }, card, n, s2);
+        Check(s2.toggles.empty(), "no legend, no click rows");
+    }
 }
 
 static void TestGlobes() {
@@ -475,6 +617,16 @@ static void DumpItems(const std::vector<scene::Item>& v) {
         case Item::Type::Text:
             fprintf(g_out, "text\t%.2f\t%.2f\t%s\t%d", i.x, i.y, FontName(i.font), i.align);
             RgbaOut(i.c); fprintf(g_out, "\t%s\n", i.text.c_str());
+            break;
+        case Item::Type::Check:   // phase 237.0: drawn as a small panel and its tick
+            fprintf(g_out, "panel\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f", i.x - i.r, i.y - i.r, 2 * i.r, 2 * i.r, i.r * 0.25f);
+            RgbaOut(i.body); RgbaOut(i.c); fprintf(g_out, "\n");
+            if (i.fill) {
+                fprintf(g_out, "line\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t0", i.x - i.r * 0.55f, i.y, i.x - i.r * 0.12f, i.y + i.r * 0.5f, i.w * 1.6f);
+                RgbaOut(i.c); fprintf(g_out, "\n");
+                fprintf(g_out, "line\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t0", i.x - i.r * 0.12f, i.y + i.r * 0.5f, i.x + i.r * 0.62f, i.y - i.r * 0.52f, i.w * 1.6f);
+                RgbaOut(i.c); fprintf(g_out, "\n");
+            }
             break;
         case Item::Type::Glyph:
             for (const auto& p : glyph::Parts(i.kind)) {
@@ -815,6 +967,7 @@ int main(int argc, char** argv) {
     TestScene();
     TestCost();
     TestGlobes();
+    TestLayers();
     printf("\n%s (%d failed)\n", g_fail ? "FAIL" : "ALL PASS", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -97,13 +97,29 @@ public:
             }
             case Item::Type::Text:  DrawLabelText(rt, it); break;
             case Item::Type::Glyph: DrawGlyph(rt, it, base); break;
+            case Item::Type::Check: {
+                // Phase 237.0: a legend's layer box, centred on (x, y),
+                // half-width r; ticked when fill is set.
+                const auto rr = D2D1::RoundedRect(D2D1::RectF(it.x - it.r, it.y - it.r, it.x + it.r, it.y + it.r),
+                                                  it.r * 0.25f, it.r * 0.25f);
+                SetColour(it.body); rt->FillRoundedRectangle(rr, m_brush);
+                SetColour(it.c);    rt->DrawRoundedRectangle(rr, m_brush, it.w);
+                if (it.fill) {
+                    const float r = it.r;
+                    rt->DrawLine(D2D1::Point2F(it.x - r * 0.55f, it.y + r * 0.02f),
+                                 D2D1::Point2F(it.x - r * 0.12f, it.y + r * 0.50f), m_brush, it.w * 1.6f);
+                    rt->DrawLine(D2D1::Point2F(it.x - r * 0.12f, it.y + r * 0.50f),
+                                 D2D1::Point2F(it.x + r * 0.62f, it.y - r * 0.52f), m_brush, it.w * 1.6f);
+                }
+                break;
+            }
             }
         }
         rt->SetTransform(base);
     }
 
 private:
-    static constexpr int kKinds = 6, kParts = 12;
+    static constexpr int kKinds = 7, kParts = 12;   // 7: phase 237.0's Neo diamond
 
     void SetColour(const raduk::sky::scene::Rgba& c) {
         m_brush->SetColor(Theme::NVf(D2D1::ColorF(c.r, c.g, c.b, c.a)));

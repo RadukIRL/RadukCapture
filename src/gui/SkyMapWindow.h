@@ -51,6 +51,7 @@
 #include "../sky/SkyChart.h"   // the all-sky projection, East right
 #include "../sky/SkyScene.h"   // phase 213.0: the wall view's look
 #include "../sky/AircraftSky.h"
+#include "../sky/MapLayers.h"   // phase 237.0
 #include "../sky/PlanetGlobe.h"   // phase 213.0: the planets as lit globes
 #include <map>
 #include "SkySceneD2D.h"
@@ -168,6 +169,28 @@ public:
     // The wall map (phase 90's "one on the wall") draws the legend and the
     // launch card; the map to drive from keeps to the sky.
     void SetShowcase(bool on) { m_showcase = on; }
+
+    // ── Phase 237.0: Rockets, NEOs, Satellites and Flights on or off ──
+    // (sky/MapLayers.h). The legend carries a box for each; a click on its
+    // row flips that layer here and calls back, and main.cpp saves it and
+    // hands the same set to the other map and to PREFS. SetLegend puts the
+    // legend (with its boxes, without the launch card) on the map to drive
+    // from as well.
+    void SetLayers(const raduk::sky::MapLayers& l) {
+        if (l == m_layers) return;
+        m_layers = l;
+        if (m_hwnd) { BuildObjectList(); Redraw(); }
+    }
+    const raduk::sky::MapLayers& Layers() const { return m_layers; }
+    void SetLayersCallback(std::function<void(const raduk::sky::MapLayers&)> cb) { m_onLayers = std::move(cb); }
+    void SetLegend(bool on) { m_legend = on; Redraw(); }
+    // For the scenario runner and tests: a click on that layer's legend
+    // row, as a person would make it. False when no legend row is drawn.
+    bool ClickLayerRow(raduk::sky::MapLayer l) {
+        for (const auto& t : m_toggles)
+            if (t.layer == l) { ToggleLayer(l); return true; }
+        return false;
+    }
     // While recording the map redraws every 2 s, not every 1.
     void SetRecording(bool on) { m_recording = on; }
     // What the draws have cost since the last call, for main's [SKYMAP] line.
@@ -534,6 +557,7 @@ private:
 
     void BuildObjectList() {
         m_objects.clear();
+        m_cnt = LayerCounts();   // phase 237.0: counted whether or not the layer is drawn
         double lst = LST();
         float  magLim = MagLimit();
 
@@ -561,6 +585,13 @@ private:
 
         // Phase 128: the NEOs, at this sidereal time.
         for (const auto& n : m_neos) {
+            ++m_cnt.neos;
+            if (!m_layers.neos) {   // phase 237.0: off -- counted, not drawn or clickable
+                double a0, z0;
+                RADecToAltAz(n.ra, n.dec, lst, OBS_LAT, a0, z0);
+                if (a0 > 0.0) ++m_cnt.neosUp;
+                continue;
+            }
             MapObject mo;
             mo.name = n.name;
             mo.type = "NEO";
@@ -578,6 +609,7 @@ private:
             mo.visible = alt > -1.0;
             AltAzToXY(alt, az, mo.px, mo.py);
             AltAzToXY(altN, azN, mo.pxNext, mo.pyNext);
+            if (alt > 0.0) ++m_cnt.neosUp;
             m_objects.push_back(mo);
         }
 
@@ -586,6 +618,8 @@ private:
             double alt, az, altN, azN;
             RADecToAltAz(s.ra, s.dec, lst, OBS_LAT, alt, az);
             if (alt < 0.0) continue;
+            ++m_cnt.sats; if (s.sunlit) ++m_cnt.satsLit; if (s.rocket) ++m_cnt.rocketBodies;
+            if (!m_layers.SatShown(s.rocket)) continue;   // phase 237.0
             RADecToAltAz(s.raNext, s.decNext, lst, OBS_LAT, altN, azN);
             MapObject mo;
             mo.name = s.name;
@@ -615,6 +649,7 @@ private:
         f.fontPx = (std::max)(12.0f, m_fontPx);
         f.allSky = allSky;
         f.showcase = m_showcase;
+        f.legend = m_legend;   // phase 237.0
         f.statusH = 2.0f * (f.fontPx * 0.8f + 6.0f);
         f.sunAltDeg = -90.0;
         for (const auto& o : m_objects)
@@ -639,9 +674,13 @@ private:
         m_extraHits.clear();
         std::vector<SatView> sats;
         Counts n;
+        // Phase 237.0: the counts come from BuildObjectList, which counts a
+        // layer that is off too; m_objects holds only what is drawn.
+        n.sats = m_cnt.sats; n.satsLit = m_cnt.satsLit; n.rocketBodies = m_cnt.rocketBodies;
+        n.neos = m_cnt.neos; n.neosUp = m_cnt.neosUp;
+        n.layers = m_layers;
         for (const auto& o : m_objects) {
             if (o.type != "SAT") continue;
-            ++n.sats; if (o.lit) ++n.satsLit; if (o.rocket) ++n.rocketBodies;
             if (!InCircle(o.px, o.py)) continue;
             SatView v; v.name = o.name; v.x = o.px; v.y = o.py; v.nx = o.pxNext; v.ny = o.pyNext;
             v.lit = o.lit; v.rocket = o.rocket;
@@ -657,6 +696,7 @@ private:
         for (const auto& p : m_planes) {
             if (p.altDeg < 0.0) continue;
             ++n.planes;
+            if (!m_layers.flights) continue;   // phase 237.0: counted, not drawn or hovered
             raduk::sky::scene::PlaneMark m;
             AltAzToXY(p.altDeg, p.azDeg, m.x, m.y);
             if (!InCircle(m.x, m.y)) continue;
@@ -723,6 +763,7 @@ private:
 
         std::vector<LaunchMark> launches;
         for (const auto& L : m_launchMarks) {
+            if (!m_layers.rockets) break;   // phase 237.0
             float rx, ry;
             AltAzToXY(0.0, L.azDeg, rx, ry);
             LaunchMark m;
@@ -1177,6 +1218,7 @@ private:
         {
             raduk::sky::scene::Scene over;
             BuildOverScene(frame, over);
+            m_toggles = over.toggles;   // phase 237.0: the legend's click rows, this frame
             m_scene2d.Draw(m_rt, m_dwrite, over.over, m_fontPx, cx, cy, R);
             for (const auto& it : over.over)
                 if (it.type == raduk::sky::scene::Item::Type::Panel)
@@ -1323,11 +1365,8 @@ private:
                     m_rt->DrawText(status, (UINT32)wcslen(status), m_statusFormat, sr, sb);
                     // Phase 130: what moving things are up, and why there
                     // are not more, one line above.
-                    int up = 0, lit = 0, neoUp = 0;
-                    for (const auto& o : m_objects) {
-                        if (o.type == "SAT") { ++up; if (o.lit) ++lit; }
-                        else if (o.type == "NEO" && o.altDeg > 0.0f) ++neoUp;
-                    }
+                    // Phase 237.0: counted whether or not the layer is drawn.
+                    const int up = m_cnt.sats, lit = m_cnt.satsLit, neoUp = m_cnt.neosUp;
                     wchar_t counts[400];
                     swprintf(counts, 400,
                         L"Satellites up: %d (%d visible)   ·   NEOs: %d brighter than mag %.0f of %d, %d up",
@@ -2097,6 +2136,20 @@ private:
                     return 0;
                 }
 
+                // Phase 237.0: a legend row is a switch: a hand and a tip.
+                {
+                    const int lr = raduk::sky::scene::LayerToggleAt(self->m_toggles, mx, my);
+                    if (lr >= 0) {
+                        SetCursor(LoadCursor(nullptr, IDC_HAND));
+                        if (self->m_hoverIdx != -1) { self->m_hoverIdx = -1; self->Redraw(); }
+                        const std::wstring tip = self->LayerTip((raduk::sky::MapLayer)lr);
+                        if (tip != self->m_hoverExtra) {
+                            self->m_hoverExtra = tip; self->m_hoverExtraX = mx; self->m_hoverExtraY = my;
+                            self->Redraw();
+                        }
+                        return 0;
+                    }
+                }
                 int idx = self->HitTest(mx, my);
                 if (idx != self->m_hoverIdx) {
                     self->m_hoverIdx = idx;
@@ -2150,6 +2203,13 @@ private:
                     self->m_confirmActive = false;
                     self->Redraw();
                     return 0;
+                }
+
+                // Phase 237.0: a click on a legend row turns that layer on
+                // or off, before any object under the legend is picked.
+                {
+                    const int lr = raduk::sky::scene::LayerToggleAt(self->m_toggles, mx, my);
+                    if (lr >= 0) { self->ToggleLayer((raduk::sky::MapLayer)lr); return 0; }
                 }
 
                 // No popup — first click: show confirmation
@@ -2317,6 +2377,34 @@ private:
     std::wstring                    m_hoverExtra;
     float                           m_hoverExtraX = 0, m_hoverExtraY = 0;
     std::function<void(const std::string&, float, float, float)> m_onInfo;
+
+    // Phase 237.0: which layers are drawn, what each counts, and the
+    // legend's rows from the last draw.
+    struct LayerCounts { int sats = 0, satsLit = 0, rocketBodies = 0, neos = 0, neosUp = 0; };
+    raduk::sky::MapLayers           m_layers;
+    LayerCounts                     m_cnt;
+    bool                            m_legend = false;
+    std::vector<raduk::sky::scene::LayerToggle> m_toggles;
+    std::function<void(const raduk::sky::MapLayers&)> m_onLayers;
+
+    void ToggleLayer(raduk::sky::MapLayer l) {
+        m_layers.Toggle(l);
+        m_hoverExtra.clear();
+        if (m_hwnd) BuildObjectList();
+        Redraw();
+        if (m_onLayers) m_onLayers(m_layers);
+    }
+    std::wstring LayerTip(raduk::sky::MapLayer l) const {
+        const bool on = m_layers.Shown(l);
+        std::wstring w;
+        switch (l) {
+        case raduk::sky::MapLayer::Rockets:    w = on ? L"Click to hide rockets: rocket bodies, launches and the launch card" : L"Click to show rockets"; break;
+        case raduk::sky::MapLayer::Neos:       w = on ? L"Click to hide the NEOs" : L"Click to show the NEOs"; break;
+        case raduk::sky::MapLayer::Satellites: w = on ? L"Click to hide satellites (rocket bodies are under Rockets)" : L"Click to show satellites"; break;
+        case raduk::sky::MapLayer::Flights:    w = on ? L"Click to hide aircraft (the warning near the scope keeps working)" : L"Click to show aircraft"; break;
+        }
+        return w + L"  \u00B7  both maps and PREFS follow";
+    }
 };
 
 } // namespace raduk::gui

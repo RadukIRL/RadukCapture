@@ -115,6 +115,7 @@ will then show blank rather than overwrite them.
 | `TempUnit` | F | Every temperature on screen and in Browser mode: `F` (Fahrenheit) or `C` (Celsius). Set by Settings (PREFS on the rail); logs and recorded data stay in Celsius |
 | `CacheStopPct` | 95 | The recording cache safety stop (phase 210.0): a recording stops, and writes every frame still in memory to disk, when its RAM write buffer is this full, in percent. 50 to 100; anything outside is held to that range and a value that is not a number reads as 95, so the file cannot turn it off. Set by Settings (PREFS on the rail), in 5% steps |
 | `SlewFrame` | Full | The frame after a GoTo to a planet (phase 217.0): `Full` opens the whole sensor and narrows to the profile's frame on the planet once PLANET LOCK locks; `ProfileROI` sets the profile's frame straight away. Anything else reads as `Full`. Set by Settings (PREFS on the rail) |
+| `MapRockets`, `MapNeos`, `MapSatellites`, `MapFlights` | 1 | The sky maps' layers (phase 237.0): `1` draws rocket bodies, launches and the launch card / NEOs / satellites / aircraft on both maps, `0` hides them. Missing, blank or anything else reads as `1`. Set by the boxes in either map's legend or by Settings (PREFS on the rail), SKY MAP LAYERS |
 | `AdvisoryEnabled` | 0 | `1` turns on [occasional AI advice](Advisors#advisory-loop) (`W`) |
 | `AdvisoryIntervalS` | 180 | Seconds between advice checks, 30–3600 |
 | `AutoStackOnStop` | 0 | Hand each finished recording to [AutoStakkert](Image-Analysis#autostakkert-handoff) automatically |
