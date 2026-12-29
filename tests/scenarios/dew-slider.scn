@@ -1,0 +1,47 @@
+# Backlog 0.14 (2026-12-29). The owner, 2026-12-27: "When I turned down the
+# settings it turned up the amps." Letting go of the AUTO LEVEL slider used
+# to send AUTO whatever the heater's mode, so pulling it down on a MANUAL
+# heater switched it into AUTO. Now it only keeps the level for the AUTO
+# button unless the heater is already in AUTO. "DEW 1 SLIDE AUTO n" puts
+# the slider at n and lets go of it, the same path a drag takes.
+# The emulator's stand-in 2x answers over its AUX link; each press shows in
+# the controller's own next poll. The site is set, so the app does not
+# stop at startup to ask for one. A gate: it checks log lines.
+name    DEW slider: AUTO LEVEL never switches a MANUAL heater to AUTO
+timeout 150
+
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
+
+expect 30  [DEW] connected: Smart DewHeater 2x on EMU, firmware 1.1.1270
+expect 10  [DEW] state: supply
+tab    DEW
+wait   3
+press  DEW 1 MANUAL 60
+expect 10  [DEW] heater 1 MANUAL 60 %: done
+expect 10  [DEW] state: supply
+wait   4
+press  DEW 1 SLIDE AUTO 1
+expect 5   [DEW] heater 1 AUTO LEVEL 1 kept for the AUTO button; nothing sent: the heater stays MANUAL 60 %
+absent 4   [DEW] asked: heater 1 AUTO
+press  SHOW DEW
+expect 10  heater 1 MANUAL 60 %
+shot   dew-slider-manual
+press  DEW 1 SLIDE AUTO 9
+expect 5   [DEW] heater 1 AUTO LEVEL 9 kept for the AUTO button
+absent 4   [DEW] asked: heater 1 AUTO
+press  DEW 1 AUTO 6
+expect 10  [DEW] heater 1 AUTO 6: done
+expect 10  [DEW] state: supply
+wait   4
+press  DEW 1 SLIDE AUTO 3
+expect 10  [DEW] heater 1 AUTO 3: done
+press  DEW 1 SLIDE POWER 30
+expect 10  [DEW] heater 1 MANUAL 30 %: done
+wait   4
+press  DEW 1 SLIDE AUTO 2
+expect 5   [DEW] heater 1 AUTO LEVEL 2 kept for the AUTO button; nothing sent: the heater stays MANUAL 30 %
+absent 4   [DEW] asked: heater 1 AUTO
+press  DEW 1 OFF
+expect 10  [DEW] heater 1 OFF: done
+absent 3   no acknowledgement

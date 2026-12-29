@@ -16,6 +16,7 @@
 
 #include "DewHeaterAux.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -246,6 +247,54 @@ inline Picture Build(const Snapshot& s, const Names& names = Names()) {
         say(Tone::Caution, b);
     }
     return p;
+}
+
+
+// ── 0.14: letting go of a heater's slider ────────────────────────
+// The owner, 2026-12-27: "When I turned down the settings it turned up
+// the amps." Every let-go of the AUTO LEVEL slider used to send AUTO, so
+// pulling it down on a MANUAL heater switched that heater into AUTO, and
+// AUTO's lowest level draws more than MANUAL 50 % (StarMachine's reading
+// of that night's log). Now:
+//   - POWER, as before: MANUAL at that percent, OFF at 0. Moving the power
+//     slider is asking for that power.
+//   - AUTO LEVEL sends only when the controller reports that heater in
+//     AUTO already; otherwise the level is only kept, for the AUTO button,
+//     and nothing goes to the controller.
+// The mode is the controller's own last answer (the 2 s poll), never what
+// the panel last asked for: a press that was not acknowledged must not
+// make the slider act as if it had been.
+enum class Slider { Power, AutoLevel };
+struct SliderAction {
+    bool send = false;
+    Command cmd;
+    std::string note;   // when nothing is sent: what was kept, for the log
+};
+inline SliderAction SliderRelease(Slider which, int heater, int pos, const Picture& p) {
+    SliderAction a;
+    heater = std::clamp(heater, 0, kHeaters - 1);
+    if (which == Slider::Power) {
+        a.send = true;
+        a.cmd = { pos > 0 ? Command::Kind::Manual : Command::Kind::Off, heater, std::clamp(pos, 0, 100) };
+        return a;
+    }
+    const int level = std::clamp(pos, 1, kMaxAggression);
+    const HeaterView& v = p.heater[heater];
+    if (p.connected && v.present && v.mode == Mode::Auto) {
+        a.send = true;
+        a.cmd = { Command::Kind::Auto, heater, level };
+        return a;
+    }
+    char b[160];
+    const char* why = !p.connected ? "no controller connected"
+                    : !v.present ? "the controller has not reported this heater"
+                    : nullptr;
+    if (why) snprintf(b, sizeof b, "heater %d AUTO LEVEL %d kept for the AUTO button; nothing sent: %s",
+                      heater + 1, level, why);
+    else snprintf(b, sizeof b, "heater %d AUTO LEVEL %d kept for the AUTO button; nothing sent: the heater stays %s",
+                  heater + 1, level, v.modeText.empty() ? "as it is" : v.modeText.c_str());
+    a.note = b;
+    return a;
 }
 
 } // namespace raduk::core::dew

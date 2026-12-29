@@ -6,7 +6,7 @@ Line numbers are left out on purpose, so an edit elsewhere in a file does not ma
 
 A tag is removed when its clear-night item has been run and the value confirmed or replaced, with the night noted in the checklist.
 
-106 constants across 75 checklist items.
+107 constants across 76 checklist items.
 
 ## Item 1: SHARP_CEIL = 1000
 
@@ -488,3 +488,9 @@ A tag is removed when its clear-night item has been run and the value confirmed 
 | Constant | Value | File | What verifies it |
 |---|---|---|---|
 | `fpsFirst` | `(targetType == "planet")` | `src/profiles/TargetProfile.h` | more frames at more gain stack at least as well as fewer at less |
+
+## Item 205: AUTO LEVEL leaves a MANUAL heater alone, and AUTO's scale
+
+| Constant | Value | File | What verifies it |
+|---|---|---|---|
+| `kMaxAggression` | `10` | `src/core/DewHeaterAux.h` | which end of AUTO's 1..10 is gentle on the owner's 2x, and what AUTO 1 draws against MANUAL 50 % |

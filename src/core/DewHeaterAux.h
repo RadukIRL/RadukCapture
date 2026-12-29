@@ -45,6 +45,7 @@ inline constexpr int     kHeaters  = 2;
 inline constexpr uint8_t kPowerPortIndex = 2;
 inline constexpr int     kBaud     = 115200;
 inline constexpr size_t  kMaxFrame = 32;
+// UNVERIFIED(item 205): which end of AUTO's 1..10 is gentle on the owner's 2x, and what AUTO 1 draws against MANUAL 50 %
 inline constexpr int     kMaxAggression = 10;
 // USB id the 2x enumerates with (shared with Celestron's CGX mounts, so
 // the model reply, not the id, says what answered).
