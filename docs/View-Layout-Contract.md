@@ -6,8 +6,8 @@ eventually the other tabs too." And earlier the same day: no telemetry
 repeated, the view field for the image, and "make sure the changes to the
 UI persist."
 
-This is the rule every main-view feature follows, and (phase 236.0) the
-panel's tabs; the other windows follow next. The
+This is the rule every main-view feature follows, the panel's tabs
+(phase 236.0) and the other windows (236.1). The
 code is `core/ViewLayout.h` (the regions, pure and bench tested by
 `tests/view_layout.cpp`), `PreviewRenderer::DrawViewReadouts` (the tool
 row and the info lines) and `PreviewRenderer::DrawSidePanels` (the dock).
@@ -189,9 +189,44 @@ other. It has its own row beside the sky map's target now.
 | DEW | POWER and AUTO LEVEL for each heater | control | this tab |  |
 | DEW | 12 V OUTPUT | control | this tab |  |
 
+## The other windows (phase 236.1)
+
+The UI spec's 4.7: the same five kinds in every studio window, and one rule
+added per window (the first note on its rows). `core/TabLayout.h`'s
+`WindowTable()` holds this table. Each window with controls is measured as
+a tab is: the scenario press `VIEW:WINDOWS` logs `[VIEW] window TITLE fits,
+N controls` (or DOES NOT FIT with a line per problem) for every open
+window, and `[VIEW] windows: N checked, all fit` after them.
+`tests/scenarios/windows.scn`, a CI gate, opens GoTo, the sky map, the Moon
+map, Help, AI, Tools, Databases and Mount Control together. A window that
+draws itself and holds no controls (the sky map, the Moon map) says so; its
+regions are held by its own tests (`sky_scene`, the moon-map scenarios).
+
+Two readings show in two windows on purpose, each with its reason in the
+table: Mount Control's RA, Dec, TRK and ALT/AZ (the jog's own readout, on
+another screen while you jog), and the Red Spot's next transit on the
+object panel and the main view (the owner's 215.0: "always telling the
+viewer").
+
+| Window | Region | Holds | Kind | Note |
+|---|---|---|---|---|
+| Sky map | The map | Every object, the horizon, the scope's marker, labels on the objects | measurement | a label on the map is a mark: a name beside its object, nothing longer |
+| Sky map | The selected object's card | Its name, altitude, SLEW (FOLLOW for a satellite or NEO), CANCEL | control | a paragraph is the card's, never the map's |
+| Sky map | The legend | What each mark is, with the layer boxes (237.0) | control |  |
+| Sky map | The foot | The time, the counts on the map, each source's age | device state | the data ages are FD-6's and shown only here |
+| Sky map | NEXT LAUNCH and the site boxes | The next launch; the site | notice | off the sky disc since 1.14c |
+| GoTo | The tab header | TONIGHT, PASSES and the other tabs | control | the action bar never moves between tabs |
+| GoTo | The list | Each target's altitude, events, seeing | measurement | a target's figures, shown nowhere else |
+| GoTo | The action bar | GO TO, ADD TO PLAN, the tab's own actions | control |  |
+| Moon map | The map | The Moon, the frame's footprint, feature names | measurement | as the sky map: a name is a mark |
+| Moon map | The header and the feature card | The run's state; the selected feature | device state |  |
+| Telemetry deck | Its panels | As built (212.0): one home per reading | measurement | a window of its own on the spare screen; the main view's regions are unchanged |
+| Mount Control | The readout | RA, Dec, TRK, ALT and AZ | value | the jog's own readout, as the focuser's number is the step buttons' (rule 3); it floats on another screen while you jog, where the MOUNT tab and the strip are not in view |
+| Mount Control | The pad and its rows | The rates, the arrows, STOP, LOCATE, PARK, HOME, SET HOME | control |  |
+| Object panel | The profile | Size, altitude, central meridian, the Red Spot's next transit, moons | measurement | the Red Spot's line is also on the main view, from the same calculation, at the owner's request (215.0: "always telling the viewer") |
+| Help, AI chat, Tools, Databases, Settings | Header and body | Reference: words, choices, tools | control | no reading is shown here that the studio does not show first |
+
 ## Not yet under the contract
 
-The other windows (sky map, GoTo, Moon map, Help, AI chat, Tools,
-Databases, Settings): the UI spec's 4.7, next. The tabs' folded SETTINGS
-and ADVANCED sections and each tab header's one state (the UI spec's 4.4)
-are not built.
+The tabs' folded SETTINGS and ADVANCED sections and each tab header's one
+state (the UI spec's 4.4) are not built.

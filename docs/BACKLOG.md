@@ -408,7 +408,7 @@ helps 3.5 rather than competing with it (architecture plan, section 8).
 | 1.9 | A0.4 | The layer check as a CI ratchet *(built 2026-12-25 as 229.0; AD-7 decided 2026-12-26)* | Architecture stage 0 | P1 | AD-7 | — | bench | S |
 | 1.10 | A1.1 | `AppShell`: `RunApp`'s locals as members, same order | Architecture stage 1 | P0 for phase 2 | AD-1 | — | bench, emu | M |
 | 1.11 | A1.2 onward | The first feature blocks out of `RunApp`: share view, WebSocket wiring, preview streamer, object panel | Architecture stage 1 | P0 for phase 2 | 1.10 | — | emu | S each |
-| 1.12 | OS-4 | The panel's tabs and the other windows under the layout contract *(the tabs built 2026-12-28 as 236.0: classified, one home each, repeats dropped, `tabs.scn`; the other windows next)* | 207.1 | P1 | — | — | emu | M |
+| 1.12 | OS-4 | The panel's tabs and the other windows under the layout contract *(built: the tabs 2026-12-28 as 236.0, classified, one home each, repeats dropped, `tabs.scn`; the other windows 2026-12-29 as 236.1, `windows.scn`)* | 207.1 | P1 | — | — | emu | M |
 | 1.13 | B5 | Dash renamed Browser, for Browser mode | B5 (written 2026-12-25; the Playwright run is owed on StarMachine) | P1 *(proposed)* | — | — | bench, emu | S |
 | 1.14 | NE-5 | Flights overhead, continued *(built 2026-12-26: 204.1 to 204.4, the map and look angles by 213.0; the optional auto-recording not built; sky checks items 188 to 191)* | 204.1 to 204.4 | P1 | 204.0 (merged) | — | bench, emu | M |
 | 1.14a | — | The AI panel pulses red while it waits for the model's answer, and Send reads "Thinking..." | the owner's REPORT 2026-12-25 19:43 | P1 | 1.14 | — | bench, emu | S |

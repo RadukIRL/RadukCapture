@@ -79,6 +79,7 @@
 #include "gui/ReadinessDialog.h"
 #include "gui/RigSetupDialog.h"
 #include "gui/SiteDialog.h"
+#include "gui/LayoutFit.h"        // phase 236.1: VIEW:WINDOWS
 #include "gui/AlignHelperDialog.h"
 #include "core/Timestamp.h"
 #include "core/SessionLog.h"
@@ -14499,6 +14500,40 @@ static int RunApp(bool useEmulator) {
             // Phase 171: "REPORT:SEND <words>" types them and presses SEND.
             if (a.arg.rfind("REPORT:SEND ", 0) == 0) {
                 reportDialog.ScenarioSend(raduk::core::ToWide(a.arg.substr(12)));
+                break;
+            }
+            // Phase 236.1 (backlog 1.12): every other studio window that is
+            // open, under the view layout contract. Each one with controls
+            // logs "[VIEW] window TITLE fits, N controls" (or DOES NOT FIT and
+            // a line per control past its edge, on another's pixels or
+            // clipped); one that draws itself and holds no controls says so.
+            if (a.arg == "VIEW:WINDOWS") {
+                struct C { HWND main; int checked; int bad; };
+                C c{ window.Handle(), 0, 0 };
+                EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+                    auto* c = reinterpret_cast<C*>(lp);
+                    DWORD pid = 0;
+                    GetWindowThreadProcessId(h, &pid);
+                    if (pid != GetCurrentProcessId() || h == c->main || !IsWindowVisible(h)) return TRUE;
+                    wchar_t cls[64] = {};
+                    GetClassNameW(h, cls, 64);
+                    if (_wcsnicmp(cls, L"tooltips", 8) == 0 || _wcsicmp(cls, L"IME") == 0 ||
+                        _wcsnicmp(cls, L"MSCTF", 5) == 0 || _wcsicmp(cls, L"ConsoleWindowClass") == 0)
+                        return TRUE;
+                    std::string name = raduk::gui::textfit::Utf8(raduk::gui::textfit::TextOf(h));
+                    if (name.empty()) name = raduk::gui::textfit::Utf8(cls);
+                    const auto rep = raduk::gui::layoutfit::Judge(h);
+                    ++c->checked;
+                    if (rep.controls == 0) {
+                        Log("[VIEW] window %s drawn, no controls to measure\n", name.c_str());
+                        return TRUE;
+                    }
+                    if (!rep.Fits()) ++c->bad;
+                    for (const auto& l : raduk::core::tablayout::Lines("window", name, rep)) Log("%s\n", l.c_str());
+                    return TRUE;
+                }, reinterpret_cast<LPARAM>(&c));
+                if (c.bad) Log("[VIEW] windows: %d checked, %d DO NOT FIT\n", c.checked, c.bad);
+                else       Log("[VIEW] windows: %d checked, all fit\n", c.checked);
                 break;
             }
             // Phase 207.0: the main window at a given size, so the tour can

@@ -118,6 +118,28 @@ int main() {
         CHECK(r.controls == 1);
     }
 
+    // ── 236.1: the other windows ──
+    {
+        std::set<std::string> wins;
+        for (const WindowEntry& e : WindowTable()) {
+            wins.insert(e.window);
+            CHECK(e.region && *e.region);
+            CHECK(e.holds && *e.holds);
+        }
+        // The UI spec's 4.7, and the Mount Control window, each listed.
+        for (const char* w : { "Sky map", "GoTo", "Moon map", "Telemetry deck", "Mount Control",
+                               "Object panel", "Help, AI chat, Tools, Databases, Settings" })
+            CHECK(wins.count(w) == 1);
+        // The window's verdict reads as the tab's does.
+        std::vector<Box> v = { B(1, "button", "GO TO", 10, 10, 100, 40), B(2, "button", "ADD TO PLAN", 50, 10, 200, 40) };
+        const auto lines = Lines("window", "GoTo", Check(v, 400));
+        CHECK(lines.size() == 2);
+        CHECK(lines[0] == "[VIEW] window GoTo DOES NOT FIT, 1 problems in 2 controls");
+        CHECK(lines[1].find("[VIEW] window GoTo: overlap") == 0);
+        CHECK(Lines("window", "Help", Check({ B(1, "edit", "", 0, 0, 300, 400) }, 300))[0] ==
+              "[VIEW] window Help fits, 1 controls");
+    }
+
     if (fails) { std::printf("tab_layout: %d FAILED\n", fails); return 1; }
     std::printf("tab_layout: all passed (%zu entries in the table)\n", Table().size());
     return 0;

@@ -473,7 +473,7 @@ the real rig indoors, only in the emulator and bench tests, or not run at all.
 | 175 | PLANET LOCK through the meridian (feed-forward sky rates) | Failed on the sky | NEW | written 4; failed at the scope 2026-12-12 |
 | 77 | AutoStakkert handoff | Rig-tested |  | measured rig 1 |
 | 237 | Sky map layers on or off: Rockets, NEOs, Satellites, Flights (the owner, 2026-12-28) | Emulator-tested | NEW | gated 1 |
-| 236 | The panel's tabs and the other windows under the view layout contract (roadmap 207.1, backlog 1.12, OS-4) | Emulator-tested | NEW | gated 1 |
+| 236 | The panel's tabs and the other windows under the view layout contract (roadmap 207.1, backlog 1.12, OS-4) | Emulator-tested | NEW | gated 3 |
 | 235 | Night metrics: tracking and autofocus on each clear night (backlog 1.20) | Emulator-tested | NEW | gated 1 |
 | 234 | Auto-exposure aims for the frame rate (backlog AE, the owner's words 2026-12-27) | Emulator-tested | NEW | gated 1 |
 | 233 | Autofocus by confidence (backlog 1.1 and 1.3, PL-3) | Emulator-tested | NEW | gated 3 |

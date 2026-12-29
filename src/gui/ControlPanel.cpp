@@ -21,7 +21,7 @@
 #include "core/Paths.h"
 #include "core/TextConv.h"
 #include "core/TabLayout.h"     // phase 236.0
-#include "TextFitCheck.h"       // phase 236.0: the open tab's text, measured
+#include "LayoutFit.h"          // phase 236.0: the open tab, measured
 #include <windowsx.h>
 #include <cmath>
 #include <cstdio>
@@ -3179,6 +3179,7 @@ bool ControlPanel::PressByName(const std::string& name) {
         { "STOP",        ID_BTN_MOUNT_STOP },
         { "TRACKING",    ID_BTN_TRACKING },
         { "FOCUS STOP",  ID_BTN_FOCUS_STOP },
+        { "MOUNT CTRL",  ID_BTN_MOUNT_CTRL },   // phase 236.1: the windows scenario
     };
     for (const N& n : kNames)
         if (_stricmp(n.name, name.c_str()) == 0)
@@ -3199,61 +3200,13 @@ std::string ControlPanel::TabName() const {
     return (m_tab >= 0 && m_tab < kTabCount) ? kTabNames[m_tab] : "?";
 }
 
-// Phase 236.0: every visible control on the open tab, where it is in the
-// panel's client area and whether it has something to show, with its text
-// measured in its own font (gui/TextFitCheck.h), for core/TabLayout.h to
-// judge. Scroll moves every child by the same amount, so overlaps are the
-// same at any scroll position; the width is the client's, which the scroll
-// bar narrows when it shows.
+// Phase 236.0: every visible control on the open tab, measured
+// (gui/LayoutFit.h) and judged by core/TabLayout.h. Scroll moves every child
+// by the same amount, so overlaps are the same at any scroll position; the
+// width is the client's, which the scroll bar narrows when it shows.
 std::vector<std::string> ControlPanel::TabFitLines() const {
-    namespace tl = raduk::core::tablayout;
     if (!m_panelHwnd) return { "[VIEW] tab ? DOES NOT FIT, no panel" };
-    struct Ctx { HWND panel; std::vector<tl::Box>* out; };
-    std::vector<tl::Box> boxes;
-    Ctx ctx{ m_panelHwnd, &boxes };
-    EnumChildWindows(m_panelHwnd, [](HWND h, LPARAM lp) -> BOOL {
-        auto* c = reinterpret_cast<Ctx*>(lp);
-        if (GetParent(h) != c->panel || !IsWindowVisible(h)) return TRUE;
-        RECT r{};
-        GetWindowRect(h, &r);
-        MapWindowPoints(nullptr, c->panel, reinterpret_cast<POINT*>(&r), 2);
-        wchar_t cls[32] = {};
-        GetClassNameW(h, cls, 32);
-        tl::Box b;
-        b.id = GetDlgCtrlID(h);
-        b.l = r.left; b.t = r.top; b.r = r.right; b.b = r.bottom;
-        const std::wstring text = raduk::gui::textfit::TextOf(h);
-        b.text = raduk::gui::textfit::Utf8(text);
-        const LONG st = (LONG)GetWindowLongPtrW(h, GWL_STYLE);
-        if (_wcsicmp(cls, L"Static") == 0) {
-            // A label with no words shows nothing; an owner-drawn block
-            // (the USB, dew and storage pictures, a section header) does.
-            b.kind = "static";
-            b.shows = !text.empty() || (st & SS_TYPEMASK) == SS_OWNERDRAW;
-        } else if (_wcsicmp(cls, L"Button") == 0) {
-            b.kind = "button";
-        } else if (_wcsicmp(cls, L"Edit") == 0) {
-            b.kind = "edit";
-        } else if (_wcsicmp(cls, L"ComboBox") == 0) {
-            b.kind = "combo";
-        } else if (_wcsicmp(cls, TRACKBAR_CLASSW) == 0) {
-            b.kind = "slider";
-        } else {
-            b.kind = raduk::gui::textfit::Utf8(cls);
-        }
-        c->out->push_back(b);
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&ctx));
-    // The text: TextFit.h's verdict on each measured control, by its id.
-    for (const auto& it : raduk::gui::textfit::MeasureChildren(m_panelHwnd, "panel")) {
-        const auto v = raduk::core::textfit::Judge(it);
-        if (!v.clipped) continue;
-        for (auto& b : boxes)
-            if (b.id == it.id && b.text == it.text) { b.clipW = v.overW; b.clipH = v.overH; break; }
-    }
-    RECT cr{};
-    GetClientRect(m_panelHwnd, &cr);
-    return tl::Lines(TabName(), tl::Check(boxes, (int)cr.right));
+    return raduk::core::tablayout::Lines(TabName(), raduk::gui::layoutfit::Judge(m_panelHwnd));
 }
 
 // ── 2026-12-23: the USB block, drawn ─────────────────────────────
