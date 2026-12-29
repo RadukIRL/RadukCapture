@@ -123,7 +123,7 @@ measure).
    line for each control outside the panel's width, on another control's
    pixels (both with something to show, more than 2 px each way) or with
    clipped text (gui/TextFitCheck's measure). `tests/scenarios/tabs.scn`,
-   a CI gate, opens every tab at 1280x720 and at 1920x1080.
+   a CI gate, opens every tab at 1280x720 screen's preview (760x650) and at the owner's (1262x1000).
 
 Reading the tabs for this found one overlap: SKYMAP LOCKED was drawn on
 the acquisition line's pixels (both at the TRK row's middle), so with

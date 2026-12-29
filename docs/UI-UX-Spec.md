@@ -1046,7 +1046,7 @@ for real when its item is built:
 | Check | Kind | Proves | Backlog |
 |---|---|---|---|
 | `view-roi.scn` with the presenter strip on | scenario (exists, extended) | The preview's regions still fit with the strip's 64 px gone, at 1262 x 1000 and at 760 x 650 | 2.5 |
-| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` *(built as `tabs.scn`, 236.0, Planetary's five tabs at 1280x720 and 1920x1080)* | 207.1 |
+| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` *(built as `tabs.scn`, 236.0, Planetary's five tabs at the 1280x720 screen's preview (760x650) and the owner's (1262x1000))* | 207.1 |
 | A mode-switch scenario | scenario | Switching keeps devices, target, record and placement; switching is refused while recording, with its reason | 4.1 |
 | A wall-states scenario | scenario | Each of W-1 to W-11 renders with its badge, at 1920 x 1080 and at 3840 x 2160 | 2.3 |
 | A wall-faults scenario | scenario, 157's fault table | Every injected fault puts its caption-table text on the wall, and no fault text | 2.3 |
