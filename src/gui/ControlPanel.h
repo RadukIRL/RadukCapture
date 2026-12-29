@@ -69,7 +69,7 @@ public:
     // Phase 125: a scenario presses panel buttons by name, and opens tabs.
     bool PressByName(const std::string& name);
     bool OpenTabByName(const std::string& name);
-    // Phase 236.0 (roadmap 207.1): the open tab under the view layout
+    // Phase 238.0 (roadmap 207.1): the open tab under the view layout
     // contract. Its name, and core/TabLayout.h's verdict on it as log lines:
     // "[VIEW] tab FOCUS fits, 27 controls", or DOES NOT FIT and a line for
     // each control outside the panel, overlapping another or clipped.

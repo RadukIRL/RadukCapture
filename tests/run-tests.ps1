@@ -49,6 +49,7 @@ $Tests = @(
     @{ Name = "ws_server_loopback"; Sources = @("src\net\WebSocketServer.cpp", "src\net\APEXTelemetry.cpp"); Asan = $true }
     @{ Name = "preview_frame";     Sources = @("src\net\PreviewStreamer.cpp") }
     @{ Name = "live_publisher";    Sources = @() }   # 2026-12-26: the live view's publisher
+    @{ Name = "live_streaming";    Sources = @() }   # phase 236: PREFS > LIVE STREAMING
     @{ Name = "dashboard_launch";  Sources = @() }
     @{ Name = "telemetry_night";   Sources = @("src\net\APEXTelemetry.cpp") }
     @{ Name = "dock_geometry";     Sources = @() }
@@ -143,7 +144,7 @@ $Tests = @(
     @{ Name = "af_run"; Sources = @() }   # phase 174.6
     @{ Name = "focus_hud"; Sources = @() }   # phase 174.7
     @{ Name = "view_layout"; Sources = @() }   # phase 207.0
-    @{ Name = "tab_layout";  Sources = @() }   # phase 236.0: the panel's tabs under the contract
+    @{ Name = "tab_layout";  Sources = @() }   # phase 238.0: the panel's tabs under the contract
     @{ Name = "telemetry_deck"; Sources = @() }   # phase 212.0
     @{ Name = "telemetry"; Sources = @() }
     @{ Name = "pixel_samples"; Sources = @() }   # phase 196.2

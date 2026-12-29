@@ -102,12 +102,8 @@
 
   function siteLine(s) {
     if (!s || !s.name) return '';
+    // A place name and a Bortle class only: no coordinates (phase 236).
     var parts = [s.name];
-    if (typeof s.lat === 'number' && typeof s.lon === 'number')
-      parts.push(Math.abs(s.lat).toFixed(2) + '\u00B0 ' + (s.lat < 0 ? 'S' : 'N') + ', ' +
-                 Math.abs(s.lon).toFixed(2) + '\u00B0 ' + (s.lon < 0 ? 'W' : 'E'));
-    if (typeof s.elev_m === 'number')
-      parts.push(s.elev_m.toLocaleString('en-US') + ' m (' + Math.round(s.elev_m * 3.28084 / 10) * 10 + ' ft)');
     if (typeof s.bortle === 'number') parts.push('Bortle ' + s.bortle);
     return parts.join('  \u00B7  ');
   }

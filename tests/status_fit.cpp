@@ -62,7 +62,7 @@ int main() {
         for (const auto& x : g) { fps |= x.id == Id::Fps; eaf |= x.id == Id::Focuser; temps |= x.id == Id::Temps; }
         CHECK(!fps && !eaf && !temps);
         for (const auto& x : g) if (x.id == Id::Drops) CHECK(x.tone == Tone::Amber && x.prio == 3);
-        // Phase 236.0: the open MOUNT tab is RA and Dec's home; the strip
+        // Phase 238.0: the open MOUNT tab is RA and Dec's home; the strip
         // carries them again when it closes.
         {
             Inputs m = in; m.panelMount = true;

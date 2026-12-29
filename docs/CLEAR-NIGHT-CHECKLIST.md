@@ -3348,7 +3348,7 @@ the bench already showed, so the night only has to confirm it. The plan is
     scope, the preview's aircraft warning still shows. Turn all four back
     on. Send the log's `[MAPLAYERS]` lines.
 
-203. **The panel's tabs, each reading once, indoors** (phase 236.0,
+203. **The panel's tabs, each reading once, indoors** (phase 238.0,
     backlog 1.12, added 2026-12-28; on the bench by `tab_layout` and in the
     emulator by `tabs.scn`). No sky needed. On StarMachine, open each tab at
     your usual window size. Pass: nothing on any tab sits on top of

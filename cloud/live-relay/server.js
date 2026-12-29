@@ -7,6 +7,7 @@
 // max-instances 1, so "the newest frame" is just a variable here.
 //
 //   POST /publish      StarMachine only: Bearer publish token, one JPEG
+//   POST /check        the same token; publishes nothing (PREFS TEST, 236)
 //   POST /telemetry    StarMachine only: the same token, the Telemetry
 //                      deck's feed every 5 s (2026-12-27): only what is new
 //                      (about 5 KB; the first reading is the whole night).
@@ -23,7 +24,7 @@
 //                      relay started. In memory only: Cloud Run stops an
 //                      idle relay, so the log lines ("viewer joined",
 //                      "night ended") and the app's own log keep the record.
-//   GET  /public-status.json  for the site (radukcapture.com): whether a
+//   GET  /public-status.json  for the owner's site (SITE_ORIGINS): whether a
 //                      public live view is on now, with CORS for the
 //                      site's origins only. No key, nothing else in it.
 //   WS   /watch        newest frame, read-only; any message closes it
@@ -70,9 +71,10 @@ function config(env = process.env) {
     deckHeight: num(env.DECK_HEIGHT, 900),
     deckQuality: num(env.DECK_QUALITY, 80),
     deckRender: env.DECK_RENDER || path.join(__dirname, 'deck', 'render'),
-    siteOrigins: (env.SITE_ORIGINS ||
-      'https://radukcapture.com,https://www.radukcapture.com,https://radukcapture.web.app,https://radukcapture.firebaseapp.com')
-      .split(',').map((o) => o.trim()).filter(Boolean),
+    // Phase 236: no built-in site. setup.sh sets it from relay.env, so
+    // each relay names its own owner's pages.
+    siteOrigins: (env.SITE_ORIGINS || '')
+      .split(',').map((o) => o.trim().replace(/\/+$/, '')).filter((o) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o)),
   };
 }
 
@@ -110,11 +112,8 @@ function cleanSite(s) {
   const name = typeof s.name === 'string' ? s.name.replace(/[^\x20-\x7e]/g, '').replace(/["\\<>]/g, '').trim().slice(0, 40) : '';
   if (!name) return null;
   const out = { name };
-  const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
-  // Two decimal places at most, whatever arrives (the app sends no more).
-  if (fin(s.lat, -90, 90)) out.lat = Math.round(s.lat * 100) / 100;
-  if (fin(s.lon, -180, 180)) out.lon = Math.round(s.lon * 100) / 100;
-  if (fin(s.elev_m, -500, 9000)) out.elev_m = Math.round(s.elev_m / 10) * 10;
+  // No coordinates or elevation, whatever arrives (phase 236: the app no
+  // longer sends them; an older app's are dropped here).
   if (Number.isInteger(s.bortle) && s.bortle >= 1 && s.bortle <= 9) out.bortle = s.bortle;
   return out;
 }
@@ -435,6 +434,14 @@ function createRelay(cfg = config(), opts = {}) {
         send(res, 204, '', 'text/plain', viewerHeaders());
       });
       return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/check') {
+      // TEST CONNECTION in the app's PREFS (phase 236): the token is
+      // checked and nothing else happens. No body is read or kept.
+      req.resume();
+      if (!authorized(req, 'check')) return send(res, 401, '{"error":"publish token"}');
+      return send(res, 204, '', 'text/plain', viewerHeaders());
     }
 
     if (req.method === 'POST' && url.pathname === '/publish') {

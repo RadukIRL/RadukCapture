@@ -98,7 +98,7 @@ inline std::string DecodeCredentialBlob(const uint8_t* b, size_t n) {
 // the token.
 inline std::string DescribePublishStatus(int status, unsigned long winhttpError) {
     if (status >= 200 && status < 300) return "ok";
-    if (status == 401) return "the relay refused the publish token (store it again with cmdkey)";
+    if (status == 401) return "the relay refused the publish token (paste it again in PREFS > LIVE STREAMING)";
     if (status == 413) return "the picture was larger than the relay takes";
     if (status == 415) return "the relay refused the picture as not a plain JPEG";
     if (status == 429) return "the relay asked it to slow down";
@@ -139,15 +139,21 @@ inline LiveIndicator MakeLiveIndicator(bool active, int lastStatus, uint64_t sen
 // a grey light when inactive"). Live means the relay is taking pictures
 // now (the SHARING field's green), not just that the live view is on: a
 // refused token or no answer shows the grey light.
+//
+// Phase 236 (2026-12-28): the address is the user's own, from PREFS > LIVE
+// STREAMING's site address (core/LiveStreaming.h SiteDisplay), not a fixed
+// "RadukCapture.com": "so anyone can point it at their own website the way
+// I use radukcapture.com". With no site address set the words name no site.
 struct LiveBadge { bool live = false; std::wstring text; };
-inline LiveBadge MakeLiveBadge(bool active, int lastStatus, uint64_t sent, int viewers) {
+inline LiveBadge MakeLiveBadge(bool active, int lastStatus, uint64_t sent, int viewers,
+                               const std::wstring& site = std::wstring()) {
     LiveBadge b;
     b.live = MakeLiveIndicator(active, lastStatus, sent, viewers).light == 1;
     if (b.live) {
-        b.text = L"Live on RadukCapture.com";
+        b.text = site.empty() ? L"Live now" : L"Live on " + site;
         if (viewers > 0) b.text += L"  \u00B7  " + std::to_wstring(viewers) + (viewers == 1 ? L" viewer" : L" viewers");
     } else {
-        b.text = L"no active live session on RadukCapture.com";
+        b.text = site.empty() ? L"no active live session" : L"no active live session on " + site;
     }
     return b;
 }
@@ -280,6 +286,7 @@ public:
             m_haveTel = false;
             m_pendingTel.clear();
             m_pacer = LivePacer{};
+            m_pacer.budgetBytes = m_budgetBytes;
         }
         // A new session hears its own numbers, not the last one's.
         m_viewers.store(-1); m_visits.store(-1); m_visitors.store(-1); m_relayPeak.store(-1);
@@ -352,6 +359,12 @@ public:
     uint64_t TelemetryFailed()  const { return m_telFailed.load(); }
     uint64_t TelemetryDropped() const { return m_telDropped.load(); }
     int      TelemetryLastStatus() const { return m_telLastStatus.load(); }
+
+    // Phase 236: the upload limit from PREFS (core/LiveStreaming.h
+    // BudgetBytes), as bytes per the pacer's 10 s window. Applied on the
+    // next Start.
+    void SetBudgetBytes(uint64_t bytes) { if (bytes) m_budgetBytes = bytes; }
+    uint64_t BudgetBytes() const { return m_budgetBytes; }
 
     // For tests: a pacer with other numbers, before Start's reset is
     // overridden. Applied on the next Start.
@@ -442,6 +455,7 @@ private:
     bool                    m_have = false;
     bool                    m_stop = false;
     LivePacer               m_pacer;
+    uint64_t                m_budgetBytes = LivePacer{}.budgetBytes;
     LivePacer               m_testPacer;
     bool                    m_useTestPacer = false;
     std::atomic<bool>       m_active{false};

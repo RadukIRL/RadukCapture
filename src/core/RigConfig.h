@@ -603,24 +603,17 @@ struct RigConfig {
     std::string leobenUrl;
     std::string leobenToken;
 
-    // The live view relay (2026-12-26, docs/LIVE-VIEW-SPEC.md, LV1):
+    // The live view's setup before phase 236 (2026-12-26/27), hand-set:
     //   LivePublishUrl=https://<relay>/publish
-    // Hand-set, never written by Save(). Not a secret: the publish token
-    // is in Windows Credential Manager (RadukCapture/LiveView/relay),
-    // never here. Empty = the live view cannot be turned on.
+    //   LiveSiteName=<town, state>   LiveSiteBortle=<1..9>
+    // Read only to carry an existing setup into PREFS > LIVE STREAMING
+    // (live_streaming.ini, core/LiveStreaming.h ImportFromRig) the first
+    // time this version starts; after that live_streaming.ini is the one
+    // source and these keys are not read again. Never written by Save().
+    // The hand-set LiveSiteLatDeg/LonDeg/ElevM are no longer read at all:
+    // the live page shows no coordinates (the owner, 2026-12-28).
     std::string livePublishUrl;
-
-    // The site as the live page shows it (2026-12-27). Hand-set, never
-    // written by Save(), and never taken from SiteLatDeg/SiteLonDeg: these
-    // are public values the owner chooses, such as a town's center.
-    //   LiveSiteName=<town, state>
-    //   LiveSiteLatDeg=<deg, +N>   LiveSiteLonDeg=<deg, +E>
-    //   LiveSiteElevM=<metres>     LiveSiteBortle=<1..9>
-    // Empty name = the panel shows no site. See net/LiveTelemetry.h.
     std::string liveSiteName;
-    double      liveSiteLatDeg = std::numeric_limits<double>::quiet_NaN();
-    double      liveSiteLonDeg = std::numeric_limits<double>::quiet_NaN();
-    double      liveSiteElevM  = std::numeric_limits<double>::quiet_NaN();
     int         liveSiteBortle = 0;
 
     // Phase 165.2: where the weather comes from. internal = RadukCapture
@@ -1328,9 +1321,6 @@ private:
         cfg.leobenToken = rs("LeobenToken", "");
         cfg.livePublishUrl = rs("LivePublishUrl", "");
         cfg.liveSiteName   = rs("LiveSiteName", "");
-        cfg.liveSiteLatDeg = rf("LiveSiteLatDeg", cfg.liveSiteLatDeg);
-        cfg.liveSiteLonDeg = rf("LiveSiteLonDeg", cfg.liveSiteLonDeg);
-        cfg.liveSiteElevM  = rf("LiveSiteElevM", cfg.liveSiteElevM);
         cfg.liveSiteBortle = (int)rf("LiveSiteBortle", 0);
         cfg.weatherSource = rs("WeatherSource", "");
         cfg.skyHorizon    = rs("SkyHorizon", "");

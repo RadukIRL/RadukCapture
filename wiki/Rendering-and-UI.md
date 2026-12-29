@@ -54,7 +54,7 @@ full sensor to 640x480 and back). The CI scenario `view-roi.scn` turns every
 view toggle on, changes the ROI and the window size, and fails on any
 overlap or clipped readout. Clear-night item 144, indoors.
 
-### The panel's tabs under the contract (phase 236.0, roadmap 207.1, not yet seen on the rig)
+### The panel's tabs under the contract (phase 238.0, roadmap 207.1, not yet seen on the rig)
 
 Every control and readout on CAMERA, FOCUS, MOUNT, OUTPUT and DEW is
 classified and given one home in

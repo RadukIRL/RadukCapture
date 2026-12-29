@@ -6,7 +6,7 @@ eventually the other tabs too." And earlier the same day: no telemetry
 repeated, the view field for the image, and "make sure the changes to the
 UI persist."
 
-This is the rule every main-view feature follows, and (phase 236.0) the
+This is the rule every main-view feature follows, and (phase 238.0) the
 panel's tabs; the other windows follow next. The
 code is `core/ViewLayout.h` (the regions, pure and bench tested by
 `tests/view_layout.cpp`), `PreviewRenderer::DrawViewReadouts` (the tool
@@ -94,7 +94,7 @@ has one home in it (the header carries only the clock and REC; FPS and
 WRITE live in its capture panel), and its text is measured, never guessed.
 It is a window of its own, so the main view's regions above are unchanged.
 
-## The panel's tabs (phase 236.0, roadmap 207.1, backlog 1.12)
+## The panel's tabs (phase 238.0, roadmap 207.1, backlog 1.12)
 
 The owner, 2026-12-19: "Tabs after release". Every control and readout on
 CAMERA, FOCUS, MOUNT, OUTPUT and DEW is classified and has one home. The
@@ -138,7 +138,7 @@ other. It has its own row beside the sky map's target now.
 | CAMERA | 8b, 16b | control | this tab |  |
 | CAMERA | FRAME | control | this tab |  |
 | CAMERA | ZOOM, FULLSCR | control | this tab | the button names the zoom it is on; the tool row's ZOOM chip is the view state |
-| CAMERA | RGB ALIGN, and its Manual slider | control | this tab | one row since 236.0 |
+| CAMERA | RGB ALIGN, and its Manual slider | control | this tab | one row since 238.0 |
 | CAMERA | RGB ALIGN's shift ("ALIGN +2 px") | view state | left out: the tool row | the tool row's RGB ALIGN chip shows the same shift; the button lights while it is on |
 | CAMERA | FX, NIGHT, CH | control | this tab | each names its choice; the tool row's chips are the view states |
 | CAMERA | DARK, FLAT, CLEAR | control | this tab |  |
@@ -167,7 +167,7 @@ other. It has its own row beside the sky map's target now.
 | MOUNT | TRK (the tracking rate) | device state | this tab | the strip leaves its tracking word out with RA and DEC |
 | MOUNT | The acquisition line, or PLANET LOCK ACTIVE | device state | this tab |  |
 | MOUNT | PLANET LOCK | control | this tab |  |
-| MOUNT | SKYMAP LOCKED and its target | device state | this tab | its own row since 236.0 (it was drawn on the acquisition line) |
+| MOUNT | SKYMAP LOCKED and its target | device state | this tab | its own row since 238.0 (it was drawn on the acquisition line) |
 | MOUNT | TGT and GOTO | control | this tab |  |
 | MOUNT | POINT SOLVE -> SYNC | control | this tab |  |
 | MOUNT | The GoTo line | notice | this tab |  |

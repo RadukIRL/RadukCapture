@@ -19,12 +19,15 @@ anything.
 ```
 git clone https://github.com/RadukIRL/RadukCapture.git
 cd RadukCapture/cloud/live-relay
+cp relay.env.example relay.env   # once: your project, region and site origins
 bash setup.sh
 ```
 
-It prints the relay's address, the publish URL and how to read the two
-secrets. It ends by publishing `test/fixtures/sample.jpg`, so opening the
-viewer link within 15 seconds shows a test picture.
+`relay.env` is gitignored: it names your project and your site, and nothing in
+the repository does (phase 236). The relay has no built-in site:
+`SITE_ORIGINS` lists the pages that may show it. It prints the relay's address
+and how to read the publish token, and ends by checking the token with
+`POST /check`, which publishes nothing.
 
 The page starts **private**: it needs `?key=` (the `live-viewer-key`
 secret). `bash setup.sh --public` redeploys without the key. `bash
@@ -35,11 +38,20 @@ service account lacks a role Google now asks for; the error names it.
 
 ## StarMachine
 
-The publisher (RadukCapture, off at every start) needs two things:
+Set up in the app, **PREFS > LIVE STREAMING** (phase 236), off on a fresh
+install:
 
-- in `rig.ini`, `[Rig]`: `LivePublishUrl=https://<relay>/publish`
-- the token in Windows Credential Manager, never in a file:
-  `cmdkey /generic:RadukCapture/LiveView/relay /user:relay /pass:<token>`
+- **Relay address**: the URL setup.sh printed (or your own domain in front
+  of the relay). Saved in `live_streaming.ini` beside the exe, gitignored.
+- **Site address**: the page your viewers open (`example.com/live`); the
+  viewer's badge reads "Live on <site>".
+- **Publish token**: pasted once, masked; SAVE puts it in Windows Credential
+  Manager (`RadukCapture/LiveView/relay`, this machine only), never in a file.
+- **TEST CONNECTION** checks the token with `POST /check` and publishes nothing.
+
+SHARE (Ctrl+Shift+L) stays off at every start and cannot turn on until this is
+set. An older setup (`rig.ini LivePublishUrl` and a `cmdkey` token) is
+carried over once, the first time the app starts with this version.
 
 ## Test
 
@@ -62,10 +74,9 @@ words over it. Nothing is drawn while nobody watches.
 
 - `deck/core` is a copy: refresh it with `python tools/deck_sync.py` from the
   repository root, never by hand. CI fails when it differs from `src/core`.
-- The site line under the deck comes from rig.ini `LiveSiteName`,
-  `LiveSiteLatDeg`, `LiveSiteLonDeg`, `LiveSiteElevM` and `LiveSiteBortle`.
-  The relay passes on only those keys, latitude and longitude rounded to two
-  decimal places.
+- The site line under the deck is a place name and a Bortle class from PREFS >
+  LIVE STREAMING. No coordinates, altitude, azimuth or airmass are sent
+  (phase 236); the relay drops any coordinates an older app sends.
 - Settings (environment, all optional): `TELEMETRY_MAX_BYTES` (1 MB, for the first reading),
   `MIN_TELEMETRY_MS` (2000), `DECK_FRESH_MS` (60000: an older reading is not
   shown), `DECK_WIDTH`/`DECK_HEIGHT` (1600x900), `DECK_QUALITY` (80).

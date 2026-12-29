@@ -24,9 +24,10 @@ star party you can hand people the address.
   the frame rate, drops, format, the mount's RA and Dec, the focuser and its
   battery, the temperatures and the clock, in the app's colours.
 - **The viewer's badge** tells the people around the scope, and you, whether
-  the page is live: a red light and `Live on RadukCapture.com`, with how many
-  are watching, while the relay is taking pictures; a grey light and
-  `no active live session on RadukCapture.com` when it is not (off, or the
+  the page is live: a red light and `Live on <your site>` (the Site address
+  in PREFS > LIVE STREAMING, `radukcapture.com/live` on StarMachine), with
+  how many are watching, while the relay is taking pictures; a grey light and
+  `no active live session on <your site>` when it is not (off, or the
   relay refusing or not answering).
 - **Who watched.** The relay counts each night's visits, distinct visitors
   and the most watching at once, with the time, and tells the app with every
@@ -53,15 +54,15 @@ star party you can hand people the address.
   dropped by the camera or the disk while sharing turns it off. The encoding
   and sending run on their own threads, never on the capture thread.
 - **The token** that lets StarMachine publish is kept in Windows Credential
-  Manager (`RadukCapture/LiveView/relay`), never in `rig.ini` or the
-  repository.
+  Manager (`RadukCapture/LiveView/relay`), pasted once in PREFS > LIVE
+  STREAMING like an OBS stream key, never in a file, a log or the
+  repository. The emulator build cannot read it at all.
 - **No metadata.** Pictures are plain JPEGs; the relay refuses any with an
   EXIF, XMP or comment segment.
-- **No real coordinates.** The site line under the deck comes only from the
-  public values you type into `rig.ini`: `LiveSiteName`, `LiveSiteLatDeg`,
-  `LiveSiteLonDeg`, `LiveSiteElevM` and `LiveSiteBortle` (a town's center,
-  say). The mount's site (`SiteLatDeg`/`SiteLonDeg`) is never read for it,
-  and latitude and longitude leave with at most two decimal places.
+- **No coordinates, no altitude or azimuth.** The site line under the deck
+  is only the place name and Bortle class you type in PREFS. No latitude,
+  longitude or elevation is sent, and the deck feed leaves the target's
+  altitude, azimuth, airmass and sky track out.
 
 ## The panels stay the same
 
@@ -74,15 +75,25 @@ fonts or the feed's fields fall out of step with the app. See
 
 ## Setting it up
 
-1. Deploy the relay from Cloud Shell: `bash cloud/live-relay/setup.sh`
-   (`cloud/live-relay/README.md`). It prints the `cmdkey` line that stores
-   the publish token on StarMachine.
-2. Set `LivePublishUrl=https://<relay>/publish` in `rig.ini`, and the
-   `LiveSite*` keys for the site line.
-3. Deploy the site from Cloud Shell: `cd site && bash deploy.sh`. The home
-   page's **Live view** link opens the live page, and says "live now" while
-   the relay is live.
-4. `Ctrl+Shift+L` on StarMachine.
+Live streaming is off on a fresh install. Anyone can point it at their own
+website and relay; nothing in the app names radukcapture.com.
+
+1. Deploy the relay from Cloud Shell: copy `cloud/live-relay/relay.env.example`
+   to `relay.env` (gitignored), set your project and your site's origin, then
+   `bash cloud/live-relay/setup.sh` (`cloud/live-relay/README.md`). It prints
+   the relay address and the publish token.
+2. In RadukCapture, **PREFS > LIVE STREAMING**: On, the relay address, your
+   site address, paste the token, your upload limit, a place name and Bortle
+   class if you want a site line, then **SAVE** and **TEST CONNECTION**.
+   Settings go to `live_streaming.ini` beside `rig.ini` (gitignored); the
+   token goes to Windows Credential Manager.
+3. Deploy the site: copy `site/site.env.example` to `site.env` (gitignored),
+   then `cd site && bash deploy.sh`. The home page's **Live view** link opens
+   the live page, and says "live now" while the relay is live.
+4. `Ctrl+Shift+L` (SHARE). It is off at every start.
+
+A setup from before phase 236 (`LivePublishUrl` and `LiveSite*` in
+`rig.ini`) is carried into `live_streaming.ini` once, at the first start.
 
 Not in the emulator. The relay is in
 [`cloud/live-relay`](https://github.com/RadukIRL/RadukCapture/blob/master/cloud/live-relay/README.md),

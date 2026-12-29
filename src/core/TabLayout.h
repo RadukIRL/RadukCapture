@@ -1,6 +1,6 @@
 #pragma once
 // ============================================================
-//  TabLayout.h -- phase 236.0 (roadmap 207.1, backlog 1.12, OS-4):
+//  TabLayout.h -- phase 238.0 (roadmap 207.1, backlog 1.12, OS-4):
 //  the panel's tabs under the view layout contract
 //
 //  The owner, 2026-12-19: "be intent driven with the redesign. We have lots
@@ -85,7 +85,7 @@ inline const char* HomeName(Home h) {
 }
 
 // Every control and readout on the panel's tabs, top to bottom, as of
-// phase 236.0. docs/View-Layout-Contract.md prints the same table.
+// phase 238.0. docs/View-Layout-Contract.md prints the same table.
 inline const std::vector<Entry>& Table() {
     using K = Kind; using H = Home;
     static const std::vector<Entry> t = {
@@ -96,7 +96,7 @@ inline const std::vector<Entry>& Table() {
         { "CAMERA", "8b, 16b", K::Control, H::Tab, true, "" },
         { "CAMERA", "FRAME", K::Control, H::Tab, true, "" },
         { "CAMERA", "ZOOM, FULLSCR", K::Control, H::Tab, true, "the button names the zoom it is on; the tool row's ZOOM chip is the view state" },
-        { "CAMERA", "RGB ALIGN, and its Manual slider", K::Control, H::Tab, true, "one row since 236.0" },
+        { "CAMERA", "RGB ALIGN, and its Manual slider", K::Control, H::Tab, true, "one row since 238.0" },
         { "CAMERA", "RGB ALIGN's shift (\"ALIGN +2 px\")", K::ViewState, H::ToolRow, false, "the tool row's RGB ALIGN chip shows the same shift; the button lights while it is on" },
         { "CAMERA", "FX, NIGHT, CH", K::Control, H::Tab, true, "each names its choice; the tool row's chips are the view states" },
         { "CAMERA", "DARK, FLAT, CLEAR", K::Control, H::Tab, true, "" },
@@ -128,7 +128,7 @@ inline const std::vector<Entry>& Table() {
         { "MOUNT",  "TRK (the tracking rate)", K::DeviceState, H::Tab, true, "the strip leaves its tracking word out with RA and DEC" },
         { "MOUNT",  "The acquisition line, or PLANET LOCK ACTIVE", K::DeviceState, H::Tab, true, "" },
         { "MOUNT",  "PLANET LOCK", K::Control, H::Tab, true, "" },
-        { "MOUNT",  "SKYMAP LOCKED and its target", K::DeviceState, H::Tab, true, "its own row since 236.0 (it was drawn on the acquisition line)" },
+        { "MOUNT",  "SKYMAP LOCKED and its target", K::DeviceState, H::Tab, true, "its own row since 238.0 (it was drawn on the acquisition line)" },
         { "MOUNT",  "TGT and GOTO", K::Control, H::Tab, true, "" },
         { "MOUNT",  "POINT SOLVE -> SYNC", K::Control, H::Tab, true, "" },
         { "MOUNT",  "The GoTo line", K::Notice, H::Tab, true, "" },

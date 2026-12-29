@@ -11,16 +11,17 @@
 // deck's own code, plus one line the deck does not have: the site, for the
 // page's visitors.
 //
-// The site is only what the owner typed into rig.ini for the public
-// (LiveSiteName, LiveSiteLatDeg, LiveSiteLonDeg, LiveSiteElevM,
-// LiveSiteBortle): his words, "Use the center of Anthem for lat long".
-// The observing site the mount uses (SiteLatDeg/SiteLonDeg) is never read
-// for it. Latitude and longitude leave with at most two decimal places,
-// the elevation to the nearest 10 m. No site name = no site line.
+// The site line is only a place name and a Bortle class, typed in PREFS >
+// LIVE STREAMING (phase 236). The owner, 2026-12-28: "no coordinates or
+// alt/az in captions". Until then it also carried a hand-set latitude,
+// longitude and elevation (rig.ini LiveSiteLatDeg and friends, 2026-12-27);
+// those keys are no longer read or sent, and LiveSite has no field that
+// could hold them. The observing site the mount uses is never read for it.
+// No place name = no site line.
 //
-// Never in it: file paths, file names, PC names, serial numbers, the
-// weather station's name, tokens. The relay keeps an allow-list of the
-// top-level keys below and of the site's.
+// Never in it: coordinates, altitude or azimuth, file paths, file names,
+// PC names, serial numbers, the weather station's name, tokens. The relay
+// keeps an allow-list of the top-level keys below and of the site's.
 // ============================================================
 
 #include <cmath>
@@ -33,16 +34,9 @@
 namespace raduk::net {
 
 struct LiveSite {
-    static constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
     std::string name;             // e.g. "Anthem, AZ"; empty = no site line
-    double latDeg = kNone;        // +N, a public value such as a town's center
-    double lonDeg = kNone;        // +E
-    double elevM  = kNone;
     int    bortle = 0;            // 1..9; 0 = not sent
 };
-
-// The most decimal places latitude and longitude ever carry out.
-inline constexpr int kLiveSiteMaxDecimals = 2;
 
 // The relay path for telemetry, beside the publish path:
 // "/publish" -> "/telemetry", "/x/publish" -> "/x/telemetry".
@@ -102,13 +96,6 @@ inline std::string LiveSiteJson(const LiveSite& s) {
     const std::string name = detail::CleanText(s.name);
     if (name.empty()) return "";
     std::string o = "{\"name\":\"" + name + "\"";
-    const int d = kLiveSiteMaxDecimals;
-    if (std::isfinite(s.latDeg) && s.latDeg >= -90 && s.latDeg <= 90)
-        o += ",\"lat\":" + detail::Fixed(detail::RoundTo(s.latDeg, d), d);
-    if (std::isfinite(s.lonDeg) && s.lonDeg >= -180 && s.lonDeg <= 180)
-        o += ",\"lon\":" + detail::Fixed(detail::RoundTo(s.lonDeg, d), d);
-    if (std::isfinite(s.elevM) && s.elevM > -500 && s.elevM < 9000)
-        o += ",\"elev_m\":" + detail::Fixed(detail::RoundTo(s.elevM, -1), 0);
     if (s.bortle >= 1 && s.bortle <= 9) o += ",\"bortle\":" + std::to_string(s.bortle);
     return o + "}";
 }

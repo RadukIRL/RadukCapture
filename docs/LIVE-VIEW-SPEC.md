@@ -776,11 +776,28 @@ the profile's `service.json`, under the field `key` (an OBS forum answer
 gives the path, *checked 2026-12-26*), which reads as plain JSON
 *(inferred; not checked in OBS's source)*.
 
-**Where each setting is kept** *(proposed)*:
+**As built (phase 236.0, backlog 2.24, 2026-12-28).** PREFS > LIVE
+STREAMING has On/Off, Relay address, Site address, the token (masked, never
+showing the stored one; SHOW, CLEAR; pasting with Ctrl+V does PASTE's job),
+Upload limit, Place name and Bortle class for the site line (no rig line
+yet), SAVE and TEST CONNECTION. It is off on a fresh install. Nothing in the
+app names `radukcapture.com` or the owner's relay: both addresses are typed
+there, `https://` only (`http://` for this computer, for testing). TEST
+CONNECTION is the relay's `POST /check`; an older relay without it answers
+404, and the app then knows the token by the publish route's 415 to an empty
+body, saying "redeploy it". SHARE needs On, a relay and a stored token, and
+is off at every start. Where the settings are kept differs from the table
+below: `live_streaming.ini` beside `rig.ini`, gitignored, so a public
+`rig.ini` copy never names the relay; a `rig.ini` setup from before is
+carried in once. The relay's allowed site origins come from `SITE_ORIGINS` in
+its gitignored `relay.env`, and the site's relay address from its
+gitignored `site.env`.
+
+**Where each setting is kept** *(proposed; as built above)*:
 
 | Setting | Kept in | Why |
 |---|---|---|
-| Server, upload limit, rig line | `rig.ini`, a `[LiveView]` section, beside the other preferences | Not secret; the wiki check documents the keys like any other |
+| Server, upload limit, rig line | `live_streaming.ini` beside `rig.ini` *(built that way; this row first said `rig.ini`'s `[LiveView]`)* | Not secret, but kept out of `rig.ini` and the repository |
 | Publish token | **Windows Credential Manager**, one generic credential per destination (named for it, such as `RadukCapture/LiveView/relay`) for the signed-in user, persisted to this machine only (not roaming) | Windows' own store for secrets, encrypted for that user *(recalled: protected with DPAPI)*; nothing in RadukCapture's folders holds it |
 
 **Where the token must never appear**, each one gated by a test
@@ -826,7 +843,7 @@ The caption is a struct with these fields and no others *(proposed name
 | Item | Why |
 |---|---|
 | Latitude, longitude, elevation, `rig.ini`, profiles | The site |
-| **Altitude, azimuth, hour angle, parallactic or field angle** | Any of these with the time and the target's known position works the observer's position back out *(inferred)*. The local share view shows altitude; the public caption does not |
+| **Altitude, azimuth, hour angle, parallactic or field angle** | Any of these with the time and the target's known position works the observer's position back out *(inferred)*. The local share view shows altitude; the public caption does not. Since phase 236.0 the live deck feed is built without them too (`FeedJson(..., withPose=false)`: no altitude, azimuth, airmass or sky track), and the site line has no latitude, longitude or elevation |
 | The site's time zone or local clock | Narrows longitude; the page uses the viewer's clock instead |
 | Sky renders from the site (sky map, horizon, W-1) | Show latitude from what is above the horizon |
 | Weather station names and readings (Leoben, forecasts) | Locate the site |

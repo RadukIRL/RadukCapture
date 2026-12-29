@@ -20,8 +20,8 @@
 #include "core/RigConfig.h"
 #include "core/Paths.h"
 #include "core/TextConv.h"
-#include "core/TabLayout.h"     // phase 236.0
-#include "TextFitCheck.h"       // phase 236.0: the open tab's text, measured
+#include "core/TabLayout.h"     // phase 238.0
+#include "TextFitCheck.h"       // phase 238.0: the open tab's text, measured
 #include <windowsx.h>
 #include <cmath>
 #include <cstdio>
@@ -1568,7 +1568,7 @@ void ControlPanel::UpdateReadouts() {
             SetWindowTextW(m_lblFocusState, (raduk::core::FocusStateLine(
                 true, m_focuser->PositionTrusted(), m_focuser->IsMoving()) +
                 raduk::core::EafLinkSuffix(m_focLink, m_focBattery)).c_str());   // phase 222
-        if (m_lblFocusTemp)   // phase 236.0: not on the tab (the dock's TEMP lane carries it)
+        if (m_lblFocusTemp)   // phase 238.0: not on the tab (the dock's TEMP lane carries it)
             SetWindowTextW(m_lblFocusTemp, raduk::core::Temp(m_focuser->GetTemperature()).c_str());
     }
     // Mount — NexStar returns from cache (instant)
@@ -2420,7 +2420,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
         y += BH + 2;
     }
     // RGB Align — Phase 23
-    // Phase 236.0 (the panel's tabs under the view layout contract): the
+    // Phase 238.0 (the panel's tabs under the view layout contract): the
     // "ALIGN +2 px" label beside the button repeated the tool row's RGB ALIGN
     // chip, which shows the same shift while it is on (and the button lights).
     // It is gone, and the Manual slider takes its place on the button's row.
@@ -2579,7 +2579,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
 
     // Phase 12 — Auto-Exposure row: [AE ADVISORY] label + [AUTO] toggle button
     {
-        // Phase 236.0: 64, not 52. "AE AUTO" measures 44 px in the panel's
+        // Phase 238.0: 64, not 52. "AE AUTO" measures 44 px in the panel's
         // font and a button's face leaves 40 of 52 for its words.
         int btnW = 64;
         m_lblAEStatus = MakeValueLabel(m_aeStatus.c_str(), x, y, w - btnW - 2, SH, ID_LBL_AE_STATUS);
@@ -2656,7 +2656,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     m_lblFocusLast = MakeLabel(L"Last: nothing yet", x, y, w, SH, ID_LBL_FOCUS_LAST);
     TagControl(m_lblFocusLast, Section::EAF);
     y += SH + 4;
-    // Phase 236.0: the TEMP row (the focuser's temperature) is gone. The
+    // Phase 238.0: the TEMP row (the focuser's temperature) is gone. The
     // dock's TEMP lane carries FOC, and the status strip whenever the dock
     // does not (207.0), so the tab repeated a reading the view shows.
 
@@ -2780,7 +2780,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     SetWindowTheme(m_btnSync, L"", L"");
     y += BH + 1;
 
-    // Phase 236.0: SKYMAP LOCKED had the same pixels as the acquisition line
+    // Phase 238.0: SKYMAP LOCKED had the same pixels as the acquisition line
     // above (both at x+100 on the TRK row), so with PLANET LOCK active and
     // the sky map locked the two were drawn over each other. It is on this
     // row now, beside the sky map's target, which it describes.
@@ -3199,7 +3199,7 @@ std::string ControlPanel::TabName() const {
     return (m_tab >= 0 && m_tab < kTabCount) ? kTabNames[m_tab] : "?";
 }
 
-// Phase 236.0: every visible control on the open tab, where it is in the
+// Phase 238.0: every visible control on the open tab, where it is in the
 // panel's client area and whether it has something to show, with its text
 // measured in its own font (gui/TextFitCheck.h), for core/TabLayout.h to
 // judge. Scroll moves every child by the same amount, so overlaps are the

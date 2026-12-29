@@ -1829,7 +1829,7 @@ evidence ahead of new features:
    **207.1**, the panel's tabs (CAMERA, FOCUS, MOUNT, OUTPUT) and the other
    windows under the same contract: classify every control and readout,
    give each one home, drop the repeats, and add each to `view-roi.scn` or a
-   scenario of its own. **The tabs built 2026-12-28 as phase 236.0**
+   scenario of its own. **The tabs built 2026-12-28 as phase 238.0**
    (backlog 1.12, the owner's "Start 1.12"): `core/TabLayout.h`, `tabs.scn`;
    the other windows next.
 
