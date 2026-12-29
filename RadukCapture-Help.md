@@ -1921,7 +1921,11 @@ stays in the strip either way. The panel's tabs follow the same rule
 (phase 238.0): no tab repeats a reading the view shows, and while the
 MOUNT tab is open the strip leaves out its `RA .. DEC ..`. Each tab is
 checked at the 1280x720 screen's preview (760x650) and the owner's (1262x1000) by the `tabs` scenario: every control
-inside the panel, none on another's pixels, no text clipped. The UI tour photographs the main view at
+inside the panel, none on another's pixels, no text clipped. The other
+windows are held to the same rule (phase 238.1, the `windows` scenario):
+GoTo, both maps, Help, AI, Tools, Databases and Mount Control. Mount
+Control keeps RA, Dec, TRK and ALT/AZ beside its arrows on purpose, for
+jogging on another screen. The UI tour photographs the main view at
 1280x720, 1600x900, 1920x1080 and 2560x1440 (`view1280` to `view2560`).
 
 ### Side panels — histogram and temperature (v1.2.4)

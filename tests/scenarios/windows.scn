@@ -1,0 +1,45 @@
+# Phase 238.1 (roadmap 207.1, backlog 1.12, OS-4, the UI spec's 4.7): the
+# studio's other windows under the view layout contract.
+#
+# The owner, 2026-12-19: "be intent driven with the redesign ... and
+# eventually the other tabs too"; the UI spec carries the rule to every
+# window. Each window with controls is measured as the panel's tabs are
+# (core/TabLayout.h): every control inside its window, no two with
+# something to show on the same pixels, no clipped text. A window that
+# draws itself (the sky map, the Moon map, the strip) says so; its regions
+# are held by its own tests (sky_scene, the moon-map scenarios). The site is
+# set, so the app does not stop at startup to ask for one. A gate: it checks
+# log lines, not pictures.
+name    Windows: every studio window under the layout contract
+timeout 300
+
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
+
+expect 30  [SCENARIO] Windows
+wait   3
+goto   Jupiter
+expect 120 Slew to 'Jupiter' complete
+wait   2
+press  GOTO
+wait   2
+press  MAP
+wait   2
+press  MOONMAP:SHOW
+wait   2
+press  HELP
+wait   1
+press  AI
+wait   1
+press  TOOLS
+wait   1
+press  DB
+wait   2
+tab    MOUNT
+press  MOUNT CTRL
+wait   2
+shot   windows
+press  VIEW:WINDOWS
+expect 5   [VIEW] window GoTo fits
+expect 5   [VIEW] window MOUNT CONTROL fits
+expect 5   checked, all fit

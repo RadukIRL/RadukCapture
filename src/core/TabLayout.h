@@ -177,6 +177,49 @@ inline std::vector<std::string> TableProblems() {
     return out;
 }
 
+// ── The other windows (phase 238.1, the UI spec's 4.7) ──────────
+//
+// Each studio window's regions and what each holds, with the readings the
+// panel or the main view also show named and placed. The same five kinds;
+// a window adds one rule of its own (the note on its first row).
+
+struct WindowEntry {
+    const char* window;   // as the owner knows it
+    const char* region;   // where in it
+    const char* holds;    // what that region holds
+    Kind kind;
+    const char* note;     // the repeat it might be, and why it stays or goes
+};
+
+inline const std::vector<WindowEntry>& WindowTable() {
+    using K = Kind;
+    static const std::vector<WindowEntry> t = {
+        { "Sky map", "The map", "Every object, the horizon, the scope's marker, labels on the objects", K::Measurement,
+          "a label on the map is a mark: a name beside its object, nothing longer" },
+        { "Sky map", "The selected object's card", "Its name, altitude, SLEW (FOLLOW for a satellite or NEO), CANCEL", K::Control,
+          "a paragraph is the card's, never the map's" },
+        { "Sky map", "The legend", "What each mark is, with the layer boxes (237.0)", K::Control, "" },
+        { "Sky map", "The foot", "The time, the counts on the map, each source's age", K::DeviceState,
+          "the data ages are FD-6's and shown only here" },
+        { "Sky map", "NEXT LAUNCH and the site boxes", "The next launch; the site", K::Notice, "off the sky disc since 1.14c" },
+        { "GoTo", "The tab header", "TONIGHT, PASSES and the other tabs", K::Control, "the action bar never moves between tabs" },
+        { "GoTo", "The list", "Each target's altitude, events, seeing", K::Measurement, "a target's figures, shown nowhere else" },
+        { "GoTo", "The action bar", "GO TO, ADD TO PLAN, the tab's own actions", K::Control, "" },
+        { "Moon map", "The map", "The Moon, the frame's footprint, feature names", K::Measurement, "as the sky map: a name is a mark" },
+        { "Moon map", "The header and the feature card", "The run's state; the selected feature", K::DeviceState, "" },
+        { "Telemetry deck", "Its panels", "As built (212.0): one home per reading", K::Measurement,
+          "a window of its own on the spare screen; the main view's regions are unchanged" },
+        { "Mount Control", "The readout", "RA, Dec, TRK, ALT and AZ", K::Value,
+          "the jog's own readout, as the focuser's number is the step buttons' (rule 3); it floats on another screen while you jog, where the MOUNT tab and the strip are not in view" },
+        { "Mount Control", "The pad and its rows", "The rates, the arrows, STOP, LOCATE, PARK, HOME, SET HOME", K::Control, "" },
+        { "Object panel", "The profile", "Size, altitude, central meridian, the Red Spot's next transit, moons", K::Measurement,
+          "the Red Spot's line is also on the main view, from the same calculation, at the owner's request (215.0: \"always telling the viewer\")" },
+        { "Help, AI chat, Tools, Databases, Settings", "Header and body", "Reference: words, choices, tools", K::Control,
+          "no reading is shown here that the studio does not show first" },
+    };
+    return t;
+}
+
 // ── The measured check of an open tab ──────────────────────────
 
 struct Box {
@@ -243,16 +286,18 @@ inline Report Check(const std::vector<Box>& boxes, int panelW, int slack = 2) {
     return rep;
 }
 
-// The log lines: the verdict first, then one line per problem.
-inline std::vector<std::string> Lines(const std::string& tab, const Report& r) {
+// The log lines: the verdict first, then one line per problem. `what` is
+// "tab" for the panel's open tab, "window" for another window (238.1).
+inline std::vector<std::string> Lines(const std::string& what, const std::string& name, const Report& r) {
     std::vector<std::string> out;
-    char s[128];
-    if (r.Fits()) std::snprintf(s, sizeof s, "[VIEW] tab %s fits, %d controls", tab.c_str(), r.controls);
-    else std::snprintf(s, sizeof s, "[VIEW] tab %s DOES NOT FIT, %zu problems in %d controls",
-                       tab.c_str(), r.problems.size(), r.controls);
+    char s[256];
+    if (r.Fits()) std::snprintf(s, sizeof s, "[VIEW] %s %s fits, %d controls", what.c_str(), name.c_str(), r.controls);
+    else std::snprintf(s, sizeof s, "[VIEW] %s %s DOES NOT FIT, %zu problems in %d controls",
+                       what.c_str(), name.c_str(), r.problems.size(), r.controls);
     out.push_back(s);
-    for (const auto& p : r.problems) out.push_back("[VIEW] tab " + tab + ": " + p);
+    for (const auto& p : r.problems) out.push_back("[VIEW] " + what + " " + name + ": " + p);
     return out;
 }
+inline std::vector<std::string> Lines(const std::string& tab, const Report& r) { return Lines("tab", tab, r); }
 
 } // namespace raduk::core::tablayout

@@ -68,8 +68,11 @@ RA and DEC. SKYMAP LOCKED has its own row (it was drawn over the acquisition
 line). Each tab is measured when it opens (`[VIEW] tab NAME fits, N
 controls`): every control inside the panel, no two with something to show on
 the same pixels, no clipped text. `tests/tab_layout.cpp` holds the table and
-the check; the CI scenario `tabs.scn` opens every tab at 1280x720 and
-1920x1080. The other windows follow next.
+the check; the CI scenario `tabs.scn` opens every tab at a 1280x720 screen's
+preview (760x650) and the owner's (1262x1000). The other windows (phase 238.1): every studio window's regions
+and readings are placed in the same file's `WindowTable()`, and
+`windows.scn` opens GoTo, both maps, Help, AI, Tools, Databases and Mount
+Control together and measures each one with controls the same way.
 
 ---
 

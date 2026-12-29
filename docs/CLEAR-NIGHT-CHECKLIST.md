@@ -3361,3 +3361,11 @@ the bench already showed, so the night only has to confirm it. The plan is
     Lock a target from the sky map and press PLANET LOCK. Pass: SKYMAP
     LOCKED reads on its own row, beside the target's name, and the line
     above it is not drawn over.
+
+204. **The other windows, each reading once, indoors** (phase 238.1,
+    backlog 1.12, added 2026-12-29; in the emulator by `windows.scn`). No
+    sky needed. On StarMachine, open GoTo, the sky map, the Moon map, Help,
+    AI, Tools, Databases and MOUNT CTRL at your usual screens. Pass: in
+    each window nothing sits on top of something else and no label or
+    button is cut off. Mount Control still shows RA, Dec, TRK and ALT/AZ
+    beside its arrows.

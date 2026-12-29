@@ -364,6 +364,11 @@ presenter strip's buttons are clicked, not typed into *(inferred from
 
 ### 4.7 The other studio windows under the contract
 
+*Built as phase 238.1 (2026-12-29): the table below, with each window's
+readings placed, is `core/TabLayout.h`'s `WindowTable()`, printed in
+[the contract](View-Layout-Contract.md); `windows.scn` measures every
+window with controls.*
+
 207.1 also brings the other windows under the contract. The same five
 kinds apply (mark, view state, measurement, device or session state,
 notice), with one rule added per window:
