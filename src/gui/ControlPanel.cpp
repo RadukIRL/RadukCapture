@@ -23,6 +23,7 @@
 #include "core/TextConv.h"
 #include "core/TabLayout.h"     // phase 238.0
 #include "LayoutFit.h"          // phase 238.0: the open tab, measured
+#include "core/CoreLog.h"        // 0.14: a kept AUTO LEVEL is logged
 #include <windowsx.h>
 #include <cmath>
 #include <cstdio>
@@ -3578,7 +3579,6 @@ bool ControlPanel::HandleDewCommand(int id) {
 // A slider sends once, when it is let go (or stepped by a key): a heater
 // is not a preview, and a drag would be a dozen AUX writes.
 bool ControlPanel::HandleDewScroll(HWND slider, int action) {
-    using K = raduk::core::dew::Command::Kind;
     for (int h = 0; h < raduk::core::dew::kHeaters; ++h) {
         const bool power = slider && slider == m_dewPower[h], aggr = slider && slider == m_dewAggr[h];
         if (!power && !aggr) continue;
@@ -3589,10 +3589,16 @@ bool ControlPanel::HandleDewScroll(HWND slider, int action) {
         wchar_t t[32];
         if (power && m_dewPowerLbl[h]) { swprintf(t, 32, L"POWER  %d %%", pos); SetWindowTextW(m_dewPowerLbl[h], t); }
         if (aggr && m_dewAggrLbl[h]) { swprintf(t, 32, L"AUTO LEVEL  %d", pos); SetWindowTextW(m_dewAggrLbl[h], t); }
-        // TB_ENDTRACK follows every drag and every key step: one send.
+        // TB_ENDTRACK follows every drag and every key step: at most one
+        // send. 0.14: AUTO LEVEL sends only to a heater the controller
+        // reports in AUTO; on any other it is kept for the AUTO button
+        // (core/DewView.h SliderRelease).
         if (action == TB_ENDTRACK) {
-            if (power) DewSend({ pos > 0 ? K::Manual : K::Off, h, pos });
-            else DewSend({ K::Auto, h, pos });
+            namespace dew = raduk::core::dew;
+            const dew::SliderAction a = dew::SliderRelease(power ? dew::Slider::Power : dew::Slider::AutoLevel,
+                                                           h, pos, m_dewPic);
+            if (a.send) DewSend(a.cmd);
+            else raduk::core::CoreLog("[DEW] %s\n", a.note.c_str());
         }
         return true;
     }
@@ -3605,6 +3611,16 @@ bool ControlPanel::PressDew(const std::string& what) {
     const int n = sscanf_s(what.c_str(), "%d %15s %d", &h, mode, (unsigned)sizeof mode, &val);
     if (n < 2 || h < 1 || h > raduk::core::dew::kHeaters) return false;
     --h;
+    // 0.14: "1 SLIDE AUTO 3" / "1 SLIDE POWER 30": put that slider there and
+    // let go of it, the same path a drag or a key step takes.
+    if (_stricmp(mode, "SLIDE") == 0) {
+        char which[16] = {}; int pos = -1;
+        if (sscanf_s(what.c_str(), "%*d %*15s %15s %d", which, (unsigned)sizeof which, &pos) != 2) return false;
+        HWND sl = _stricmp(which, "AUTO") == 0 ? m_dewAggr[h] : _stricmp(which, "POWER") == 0 ? m_dewPower[h] : nullptr;
+        if (!sl) return false;
+        SendMessage(sl, TBM_SETPOS, TRUE, pos);
+        return HandleDewScroll(sl, TB_ENDTRACK);
+    }
     if (_stricmp(mode, "OFF") == 0) { HandleDewCommand(ID_DEW_MODE_FIRST + h * 3); return true; }
     if (_stricmp(mode, "MANUAL") == 0) {
         if (n == 3) m_dewPowerPct[h] = std::clamp(val, 0, 100);

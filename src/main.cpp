@@ -255,6 +255,7 @@ inline bool Forget() { return true; }
 #include "core/OllamaTransport.h"
 #include "core/UsbScanWin.h"         // phase 197.0: USB telemetry under CAMERA
 #include "core/DewHeaterLink.h"       // 2026-12-23: the DEW tab
+#include "core/DewTelemetry.h"       // 0.14: the controller's supply and modes to telemetry
 #include "core/DewView.h"
 #include "core/ThreadName.h"         // phase 196.0: the backup thread names itself
 #include "core/RecordingCap.h"
@@ -17222,11 +17223,37 @@ static int RunApp(bool useEmulator) {
                                 tel::Emit(tel::EnvSampleRow("dew_heater_" + n + "_w", hh.watts, "W", t, sid, src));
                                 tel::Emit(tel::EnvSampleRow("dew_heater_" + n + "_pct", hh.Percent(), "%", t, sid, src));
                             }
+                            // 0.14: the supply, the over-current flag and each heater's mode.
+                            for (const auto& smp : dewns::ControllerSamples(ds))
+                                tel::Emit(tel::EnvSampleRow(smp.quantity, smp.value, smp.unit, t, sid, src));
                         }
                     }
                     int fp = 0;
                     if (focuser.IsOpen() && focuser.TryGetPosition(fp))
                         tel::Emit(tel::EnvSampleRow("focuser_pos", (double)fp, "steps", t, sid, "app"));
+                }
+            }
+
+            // 0.14 (2026-12-29): the dew controller's over-current flag and
+            // heater modes, checked once a second. A change is logged at once
+            // with the whole state and written to telemetry at once, so a trip
+            // that lasts seconds is not lost between the minute rows above.
+            {
+                static tel::Every dewEvery(1000);
+                static dewns::ControllerWatch dewWatch;
+                const long long steadyMs = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                    now.time_since_epoch()).count();
+                if (dewEvery.Due(steadyMs)) {
+                    const dewns::Snapshot ds = dewLink.Get();
+                    if (dewWatch.Changed(ds)) {
+                        Log("[DEW] state: %s\n", dewns::StateLine(ds).c_str());
+                        if (telemetryStore) {
+                            const long long t = tel::UtcMsNow();
+                            const long long sid = tel::SessionId();
+                            for (const auto& smp : dewns::ControllerSamples(ds))
+                                tel::Emit(tel::EnvSampleRow(smp.quantity, smp.value, smp.unit, t, sid, "dew_controller"));
+                        }
+                    }
                 }
             }
 

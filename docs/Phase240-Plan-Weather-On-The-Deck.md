@@ -4,7 +4,7 @@ The owner, 2026-12-29: "plan a phase to add the Weather Window to the
 Telemetry deck", then "begin work on 536" and "phase 240". Status: 240.0
 `GATED (bench)` 2026-12-29 (backlog 1.30): built with this plan's picks on
 D1 to D6, each his to overrule; the emulator scenarios and the indoor
-clear-night item 205 are owed on StarMachine. 240.1 not started.
+clear-night item 206 are owed on StarMachine. 240.1 not started.
 
 His earlier words that this builds on, 2026-12-27: "The weather window should
 be part of the telemetry panel", "It should fold into the panel with the

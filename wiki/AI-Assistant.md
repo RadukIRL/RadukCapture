@@ -25,6 +25,10 @@ button opens the chat panel.
 
 Plan: [`Phase152-Plan-AI-Assistant-Revisited.md`](https://github.com/RadukIRL/RadukCapture/blob/master/docs/Phase152-Plan-AI-Assistant-Revisited.md).
 
+**Phases 241 and 242** (planned 2026-12-29, not queued): the assistant is renamed **RadukCaptureAI**; the model becomes a setting in PREFS > RADUKCAPTUREAI (a local Ollama model, any OpenAI-compatible endpoint, or Claude by API key, keys in Windows Credential Manager); and opt-in escalation sends a question the local model fails on, scrubbed and previewed, to the chosen model, which answers only, within a monthly limit, then says how the local model could have answered, as a GitHub issue or a local draft.
+
+Plan: [`Phase241-242-Plan-RadukCaptureAI-Models-And-Escalation.md`](https://github.com/RadukIRL/RadukCapture/blob/master/docs/Phase241-242-Plan-RadukCaptureAI-Models-And-Escalation.md).
+
 ## The client
 
 [`src/core/AIAssistant.h`](https://github.com/RadukIRL/RadukCapture/blob/master/src/core/AIAssistant.h)
