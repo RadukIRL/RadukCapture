@@ -1,4 +1,4 @@
-// vcurve: Phase 238.0. The Focus tab's V-curve (core/VCurve.h): what it
+// vcurve: Phase 239.0. The Focus tab's V-curve (core/VCurve.h): what it
 // draws from a run, never what autofocus decides.
 //
 //   1-3   HFD sweeps: the hyperbola's x0, y0 and wing slope; amber when the

@@ -1,0 +1,72 @@
+# Phase 238.0 (roadmap 207.1, backlog 1.12, OS-4): the panel's tabs under
+# the view layout contract.
+#
+# The owner, 2026-12-19: "be intent driven with the redesign. We have lots
+# of other features that overlap into the UI. Clip. Ghost. the Reticle. and
+# eventually the other tabs too." And: "Tabs after release".
+#
+# Every tab opens at the smallest common screen's size (1280x720: the preview
+# 760x650, as view-roi.scn sets it) and at the owner's (preview 1262x1000),
+# and each logs core/TabLayout.h's verdict when it opens: "[VIEW] tab NAME
+# fits, N controls" when every control is inside the panel, no two with
+# something to show sit on the same pixels and no text is clipped; DOES NOT
+# FIT with one line per problem otherwise. The panel is a fixed width, so
+# the narrowest panel is the same at both sizes; the height moves RECORD's
+# foot. Then the MOUNT tab is RA and Dec's home while it is open: the
+# status strip leaves them out and carries them again when another tab is
+# open. A gate: it checks log lines, not pictures.
+#
+# The site is set, as view-roi.scn sets it: the first two runs of this file
+# (PR 532) set none, so the app stopped at startup to ask for one in a
+# dialog nobody answers on a runner ("[INIT] Site still unknown after all
+# sources - asking", before the render loop), and was killed. The UI tour,
+# which sets no site either, has hung on recent master runs, very likely
+# for the same reason.
+# The sizes are VIEW:SIZE's, as view-roi.scn's: a 1280x720 screen's preview
+# and the owner's.
+name    Tabs: every tab under the layout contract
+timeout 300
+
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
+
+expect 30  [SCENARIO] Tabs
+wait   3
+goto   Jupiter
+expect 120 Slew to 'Jupiter' complete
+wait   2
+press  VIEW:SIZE 760x650
+expect 10  [SCENARIO] preview
+wait   2
+tab    FOCUS
+expect 5   [VIEW] tab FOCUS fits
+shot   focus760
+tab    MOUNT
+expect 5   [VIEW] tab MOUNT fits
+expect 5   [VIEW] strip leaves RA and DEC to the MOUNT tab
+shot   mount760
+tab    OUTPUT
+expect 5   [VIEW] tab OUTPUT fits
+expect 5   [VIEW] strip carries RA and DEC
+shot   output760
+tab    DEW
+expect 5   [VIEW] tab DEW fits
+shot   dew760
+tab    CAMERA
+expect 5   [VIEW] tab CAMERA fits
+shot   camera760
+press  VIEW:SIZE 1262x1000
+expect 10  [SCENARIO] preview
+wait   2
+tab    FOCUS
+expect 5   [VIEW] tab FOCUS fits
+tab    MOUNT
+expect 5   [VIEW] tab MOUNT fits
+tab    OUTPUT
+expect 5   [VIEW] tab OUTPUT fits
+tab    DEW
+expect 5   [VIEW] tab DEW fits
+tab    CAMERA
+expect 5   [VIEW] tab CAMERA fits
+shot   camera1262
+absent 1   DOES NOT FIT

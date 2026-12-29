@@ -31,7 +31,7 @@
 #include "../core/UsbTelemetry.h" // 2026-12-23: the USB block drawn
 #include "../core/DewView.h"      // 2026-12-23: the DEW tab
 #include "../core/StorageView.h"  // 2026-12-23: the storage picture on OUTPUT
-#include "../core/VCurve.h"       // phase 238.0: the Focus tab's V-curve
+#include "../core/VCurve.h"       // phase 239.0: the Focus tab's V-curve
 #include <mutex>
 #include "Tooltips.h"   // phase 181.1
 
@@ -71,6 +71,19 @@ public:
     // Phase 125: a scenario presses panel buttons by name, and opens tabs.
     bool PressByName(const std::string& name);
     bool OpenTabByName(const std::string& name);
+    // Phase 238.0 (roadmap 207.1): the open tab under the view layout
+    // contract. Its name, and core/TabLayout.h's verdict on it as log lines:
+    // "[VIEW] tab FOCUS fits, 27 controls", or DOES NOT FIT and a line for
+    // each control outside the panel, overlapping another or clipped.
+    std::string TabName() const;
+    std::vector<std::string> TabFitLines() const;
+    // The MOUNT tab is open and shows RA, Dec and the tracking rate, so the
+    // status strip leaves them out (dock first, then the open tab, then the
+    // strip: the 207.0 rule, carried to the tabs).
+    bool ShowsMountReadout() const {
+        return m_panelHwnd && IsWindowVisible(m_panelHwnd) && m_tab == 2 &&
+               m_lblMountRA && m_mount && m_mount->IsConnected();
+    }
     // Phase 129: type into one of the six camera boxes and press Enter,
     // or Escape when `escape`, exactly as the keyboard does. Returns what
     // the box shows afterwards, or false when that box is not on screen.
@@ -932,7 +945,7 @@ private:
     bool m_ramRecording = false;
     int m_usbPercent = 80;
 
-    // ── Phase 238.0: the V-curve under AUTO FOCUS ───────────────
+    // ── Phase 239.0: the V-curve under AUTO FOCUS ───────────────
     // The last autofocus run, drawn (gui/VCurvePanel.h). Display only.
     // SetVCurve may come from the autofocus thread: the view is behind a
     // lock and the panel is only asked to repaint.
@@ -1183,7 +1196,7 @@ private:
         ID_DEW_AGGR_1, ID_DEW_AGGR_2,
         ID_DEW_12V,
         ID_STORAGE_PANEL = 1951, // 2026-12-23: the drawn storage picture under NOTES
-        ID_VCURVE_PANEL = 1952,  // phase 238.0: the V-curve on the Focus tab
+        ID_VCURVE_PANEL = 1952,  // phase 239.0: the V-curve on the Focus tab
     };
 
     // ── Callbacks ─────────────────────────────────────────────

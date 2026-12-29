@@ -1,6 +1,6 @@
 #pragma once
 // ============================================================
-// VCurvePanel.h -- draws the Focus tab's V-curve (phase 238.0)
+// VCurvePanel.h -- draws the Focus tab's V-curve (phase 239.0)
 // ============================================================
 //
 // One autofocus run as core/VCurve.h describes it: the points with their

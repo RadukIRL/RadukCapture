@@ -436,7 +436,7 @@ public:
         int mirrorMoved = 0;   // the nudge's estimate of the mirror's move (the count can differ by the slack)
     };
     const RefineRec& LastRefine() const { return m_refineRec; }
-    // Phase 238.0, display only: each edge-metric burst this run took, in
+    // Phase 239.0, display only: each edge-metric burst this run took, in
     // order: where the focuser said it was, every frame's score, and how
     // long the burst ran (first frame to last, batches and gaps included).
     // The Focus tab's V-curve draws from it; nothing here decides focus.
@@ -543,7 +543,7 @@ public:
                        : m_runRefine ? "refine"
                        : m_runTrim ? "trim" : fineOnly ? "fine only" : "sweep";
         m_refineRec = RefineRec{};  // 198.3: likewise, so telemetry never repeats an old run's points
-        { std::lock_guard<std::mutex> lk(m_burstMutex); m_bursts.clear(); }   // 238.0
+        { std::lock_guard<std::mutex> lk(m_burstMutex); m_bursts.clear(); }   // 239.0
         m_lastAt.store(currentPosition);
         m_keepRec = KeepRec{};
         m_approachRec = ApproachRec{};
@@ -627,7 +627,7 @@ public:
         }
         std::lock_guard<std::mutex> lk(m_fastMutex);
         m_fastScores.push_back(score);
-        m_fastTimes.push_back(frameTimeUs ? frameTimeUs : Timestamp::Now());   // 238.0: the burst's length
+        m_fastTimes.push_back(frameTimeUs ? frameTimeUs : Timestamp::Now());   // 239.0: the burst's length
         if (peak >= 0) m_fastPeaks.push_back(peak);
     }
     bool FineOnly() const { return m_fineOnly; }
@@ -3311,7 +3311,7 @@ private:
         Sleep(m_params.settleMs);
         std::vector<float> got;
         std::vector<int> bof;
-        uint64_t firstUs = 0, lastUs = 0;   // 238.0, display only
+        uint64_t firstUs = 0, lastUs = 0;   // 239.0, display only
         int peakMax = -1;
         batches = (std::max)(1, (std::min)(batches, m_params.fineFrames / 3));
         const int per = (m_params.fineFrames + batches - 1) / batches;
@@ -3338,7 +3338,7 @@ private:
             }
             for (float v : part) { got.push_back(v); bof.push_back(b); }
         }
-        {   // 238.0: the burst, for the V-curve's band-mean. A record only.
+        {   // 239.0: the burst, for the V-curve's band-mean. A record only.
             BurstRec br;
             br.pos = m_lastAt.load();   // the last move's own reading: no call to the focuser
             br.scores = got;
@@ -3423,7 +3423,7 @@ private:
             m_moveError = "the focuser's position could not be read after a move";
             return false;
         }
-        m_lastAt.store(at);   // 238.0: where the bursts that follow were taken (a record)
+        m_lastAt.store(at);   // 239.0: where the bursts that follow were taken (a record)
         if (std::abs(at - pos) > kArrivalToleranceSteps) {
             m_focuser->Stop();
             char b[120];
@@ -3677,10 +3677,10 @@ private:
     mutable std::mutex     m_fastMutex;
     std::vector<float>     m_fastScores;
     std::vector<int>       m_fastPeaks;     // 198.1, under m_fastMutex
-    std::vector<uint64_t>  m_fastTimes;     // 238.0, under m_fastMutex: each score's frame time
-    mutable std::mutex     m_burstMutex;    // 238.0
-    std::atomic<int>       m_lastAt{0};     // 238.0: the focuser's reading after the last move
-    std::vector<BurstRec>  m_bursts;        // 238.0, under m_burstMutex
+    std::vector<uint64_t>  m_fastTimes;     // 239.0, under m_fastMutex: each score's frame time
+    mutable std::mutex     m_burstMutex;    // 239.0
+    std::atomic<int>       m_lastAt{0};     // 239.0: the focuser's reading after the last move
+    std::vector<BurstRec>  m_bursts;        // 239.0, under m_burstMutex
 
     mutable std::mutex     m_statusMutex;
     std::string            m_statusText;

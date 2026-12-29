@@ -79,6 +79,7 @@
 #include "gui/ReadinessDialog.h"
 #include "gui/RigSetupDialog.h"
 #include "gui/SiteDialog.h"
+#include "gui/LayoutFit.h"        // phase 238.1: VIEW:WINDOWS
 #include "gui/AlignHelperDialog.h"
 #include "core/Timestamp.h"
 #include "core/SessionLog.h"
@@ -7902,7 +7903,7 @@ static int RunApp(bool useEmulator) {
     }
     // Backlog 1.3 (2026-12-28): the focuser never moves during a recording.
     autofocus.SetRecordingProbe([&capturer]() { return capturer.IsRecording(); });
-    // Phase 238.0: the Focus tab's V-curve (core/VCurve.h, display only).
+    // Phase 239.0: the Focus tab's V-curve (core/VCurve.h, display only).
     // The CFZ from a measured step size when CALIBRATE FOCUS has made one,
     // else the derived 4.06 um, labelled so; the bursts the run took, for
     // each planetary step's band-mean; the newest run on record at start.
@@ -8052,7 +8053,7 @@ static int RunApp(bool useEmulator) {
                 appendFocusLine(swJson);
                 tel::Emit(tel::FocusSweepRow(sw, swJson, tel::SessionId()));   // phase 196.1
             }
-            // Phase 238.0: this run's curve on the Focus tab. Display only.
+            // Phase 239.0: this run's curve on the Focus tab. Display only.
             {
                 const auto& rr = autofocus.LastRefine();
                 const auto& ar = autofocus.LastApproach();
@@ -8213,7 +8214,7 @@ static int RunApp(bool useEmulator) {
         else startAutofocus();
     };
 
-    // Phase 238.0: the newest run on record, until this session runs one.
+    // Phase 239.0: the newest run on record, until this session runs one.
     {
         vcv::View v = vcurveFromRecord();
         Log("[VCURVE] at start: %s\n", v.valid ? (std::string(vcv::KindName(v.kind)) + ", " + v.target + ", " +
@@ -14759,6 +14760,40 @@ static int RunApp(bool useEmulator) {
                 reportDialog.ScenarioSend(raduk::core::ToWide(a.arg.substr(12)));
                 break;
             }
+            // Phase 238.1 (backlog 1.12): every other studio window that is
+            // open, under the view layout contract. Each one with controls
+            // logs "[VIEW] window TITLE fits, N controls" (or DOES NOT FIT and
+            // a line per control past its edge, on another's pixels or
+            // clipped); one that draws itself and holds no controls says so.
+            if (a.arg == "VIEW:WINDOWS") {
+                struct C { HWND main; int checked; int bad; };
+                C c{ window.Handle(), 0, 0 };
+                EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+                    auto* c = reinterpret_cast<C*>(lp);
+                    DWORD pid = 0;
+                    GetWindowThreadProcessId(h, &pid);
+                    if (pid != GetCurrentProcessId() || h == c->main || !IsWindowVisible(h)) return TRUE;
+                    wchar_t cls[64] = {};
+                    GetClassNameW(h, cls, 64);
+                    if (_wcsnicmp(cls, L"tooltips", 8) == 0 || _wcsicmp(cls, L"IME") == 0 ||
+                        _wcsnicmp(cls, L"MSCTF", 5) == 0 || _wcsicmp(cls, L"ConsoleWindowClass") == 0)
+                        return TRUE;
+                    std::string name = raduk::gui::textfit::Utf8(raduk::gui::textfit::TextOf(h));
+                    if (name.empty()) name = raduk::gui::textfit::Utf8(cls);
+                    const auto rep = raduk::gui::layoutfit::Judge(h);
+                    ++c->checked;
+                    if (rep.controls == 0) {
+                        Log("[VIEW] window %s drawn, no controls to measure\n", name.c_str());
+                        return TRUE;
+                    }
+                    if (!rep.Fits()) ++c->bad;
+                    for (const auto& l : raduk::core::tablayout::Lines("window", name, rep)) Log("%s\n", l.c_str());
+                    return TRUE;
+                }, reinterpret_cast<LPARAM>(&c));
+                if (c.bad) Log("[VIEW] windows: %d checked, %d DO NOT FIT\n", c.checked, c.bad);
+                else       Log("[VIEW] windows: %d checked, all fit\n", c.checked);
+                break;
+            }
             // Phase 207.0: the main window at a given size, so the tour can
             // photograph the main view's layout at the common screens.
             // "WINDOW:SIZE 1920x1080" (the outer size, as a screen would hold it).
@@ -14928,8 +14963,14 @@ static int RunApp(bool useEmulator) {
             break;
         case AK::Tab:
             Log("[SCENARIO] tab %s\n", a.arg.c_str());
-            if (!controls.OpenTabByName(a.arg))
+            if (!controls.OpenTabByName(a.arg)) {
                 g_scenario->ActionFailed("no tab called '" + a.arg + "'");
+                break;
+            }
+            // Phase 238.0: the tab just opened, under the view layout
+            // contract (core/TabLayout.h): "[VIEW] tab FOCUS fits, N
+            // controls", or DOES NOT FIT with a line for each problem.
+            for (const auto& l : controls.TabFitLines()) Log("%s\n", l.c_str());
             break;
         case AK::Shot: {
             const std::string dir = g_scenarioDir + "\\shots";
@@ -15574,6 +15615,7 @@ static int RunApp(bool useEmulator) {
                 // focuser and the temperatures that those carry here.
                 auto stripIn = statusBar.Inputs();
                 stripIn.dockFps = false; stripIn.panelFocus = false; stripIn.panelTemps = false;
+                stripIn.panelMount = false;   // 238.0: nor the MOUNT tab
                 const uint32_t toneRgb[6] = { Theme::TEXT, Theme::ACCENT, Theme::TEXT_DIM,
                                               Theme::GREEN, Theme::AMBER, Theme::RED };
                 livePublisher.OfferTelemetry(raduk::net::MakeLiveTelemetryJson(
@@ -17008,6 +17050,18 @@ static int RunApp(bool useEmulator) {
             preview.PanelCarries(carryFocus, carryTemps);
             statusBar.SetPanelCarries(carryFocus, carryTemps);
             statusBar.SetDockCarriesFps(preview.DockCarriesFps());   // 207.0b
+            // Phase 238.0: the MOUNT tab, while it is open, is RA and Dec's
+            // home; the strip carries them again when another tab is.
+            {
+                const bool tabMount = controls.ShowsMountReadout();
+                statusBar.SetPanelMount(tabMount);
+                static int lastTabMount = -1;
+                if ((int)tabMount != lastTabMount) {
+                    lastTabMount = (int)tabMount;
+                    Log(tabMount ? "[VIEW] strip leaves RA and DEC to the MOUNT tab\n"
+                                 : "[VIEW] strip carries RA and DEC\n");
+                }
+            }
             // The layout in the log when it changes (and the tour's evidence).
             static std::string lastMode;
             const std::string mode = std::string(preview.LayoutModeName()) + " " +
@@ -18329,9 +18383,12 @@ static int RunApp(bool useEmulator) {
                         // reads as something to go and adjust, and the
                         // owner asked for all of it to stay dark until
                         // an ADC is in the train.
+                        // Phase 238.0: one home for the figure. While
+                        // the view's ADC box shows it, the FOCUS tab's
+                        // line leaves it out.
                         controls.SetADCStatus(
                             raduk::core::RigConfig::Get().adcFitted
-                                ? adcBuf : L"ADC: not fitted");
+                                ? (preview.ADCVisible() ? L"" : adcBuf) : L"ADC: not fitted");
                         // Log the band with the figure. The same
                         // number means different things through
                         // different filters, and nothing else on

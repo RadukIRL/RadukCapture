@@ -2,7 +2,7 @@
 // vcurve_check.cpp -- the Focus tab's V-curve against every recorded run
 // ============================================================
 //
-// Phase 238.0. The owner: "Check it against all AF telemetry on
+// Phase 239.0. The owner: "Check it against all AF telemetry on
 // StarMachine, not a couple of dates." Reads every source of autofocus
 // points there is, builds each run's View with core/VCurve.h, draws it with
 // gui/VCurvePanel.h (the Focus tab's own code) into a PNG, and prints one

@@ -17,10 +17,12 @@
 #include "../core/CameraEntry.h"
 #include "Theme.h"
 #include "FlatButton.h"
-#include "VCurvePanel.h"    // phase 238.0
+#include "VCurvePanel.h"    // phase 239.0
 #include "core/RigConfig.h"
 #include "core/Paths.h"
 #include "core/TextConv.h"
+#include "core/TabLayout.h"     // phase 238.0
+#include "LayoutFit.h"          // phase 238.0: the open tab, measured
 #include <windowsx.h>
 #include <cmath>
 #include <cstdio>
@@ -169,7 +171,7 @@ LRESULT CALLBACK ControlPanel::PanelWndProc(HWND hwnd, UINT msg,
                 self->DrawStoragePanel(dis);
                 return TRUE;
             }
-            // Phase 238.0: the V-curve under AUTO FOCUS.
+            // Phase 239.0: the V-curve under AUTO FOCUS.
             if (dis->hwndItem && dis->hwndItem == self->m_vcurvePanel) {
                 self->DrawVCurvePanel(dis);
                 return TRUE;
@@ -791,7 +793,7 @@ bool ControlPanel::Create(HWND mainHwnd,
             {ID_USB_PANEL, "panel.usb_telemetry"},
             // 2026-12-23: the DEW tab.
             {ID_DEW_PANEL, "panel.dew"},
-            {ID_VCURVE_PANEL, "panel.vcurve"},   // phase 238.0
+            {ID_VCURVE_PANEL, "panel.vcurve"},   // phase 239.0
             {ID_DEW_MODE_FIRST + 0, "panel.dew_off"}, {ID_DEW_MODE_FIRST + 3, "panel.dew_off"},
             {ID_DEW_MODE_FIRST + 1, "panel.dew_manual"}, {ID_DEW_MODE_FIRST + 4, "panel.dew_manual"},
             {ID_DEW_MODE_FIRST + 2, "panel.dew_auto"}, {ID_DEW_MODE_FIRST + 5, "panel.dew_auto"},
@@ -1573,7 +1575,8 @@ void ControlPanel::UpdateReadouts() {
             SetWindowTextW(m_lblFocusState, (raduk::core::FocusStateLine(
                 true, m_focuser->PositionTrusted(), m_focuser->IsMoving()) +
                 raduk::core::EafLinkSuffix(m_focLink, m_focBattery)).c_str());   // phase 222
-        SetWindowTextW(m_lblFocusTemp, raduk::core::Temp(m_focuser->GetTemperature()).c_str());   // 2026-12-15: the unit in Settings
+        if (m_lblFocusTemp)   // phase 238.0: not on the tab (the dock's TEMP lane carries it)
+            SetWindowTextW(m_lblFocusTemp, raduk::core::Temp(m_focuser->GetTemperature()).c_str());
     }
     // Mount — NexStar returns from cache (instant)
     if (m_mount) {
@@ -2303,7 +2306,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     m_btnAEAuto      = m_lblAEStatus     = nullptr;
     m_usbPanel = nullptr;
     m_dewPanel = nullptr; m_dew12v = nullptr;   // 2026-12-23
-    m_vcurvePanel = nullptr;                    // phase 238.0
+    m_vcurvePanel = nullptr;                    // phase 239.0
     for (int h = 0; h < raduk::core::dew::kHeaters; ++h) {
         for (HWND& b : m_dewMode[h]) b = nullptr;
         m_dewPower[h] = m_dewAggr[h] = m_dewPowerLbl[h] = m_dewAggrLbl[h] = nullptr;
@@ -2425,17 +2428,18 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
         y += BH + 2;
     }
     // RGB Align — Phase 23
+    // Phase 238.0 (the panel's tabs under the view layout contract): the
+    // "ALIGN +2 px" label beside the button repeated the tool row's RGB ALIGN
+    // chip, which shows the same shift while it is on (and the button lights).
+    // It is gone, and the Manual slider takes its place on the button's row.
     {
-        int btnW = 100;
+        const int btnW = 120, lblW = 66;
         m_btnRGBAlign = MakeButton(L"RGB ALIGN", x, y, btnW, BH, ID_BTN_RGB_ALIGN);
-        m_lblRGBAlign = MakeLabel(L"ALIGN  off", x + btnW + 4, y, w - btnW - 4, SH);
-        TagControl(m_lblRGBAlign, Section::Image);
-        y += BH + 2;
-
         // Manual offset slider: range 0-40, center 20 = 0px offset
-        TagControl(MakeLabel(L"Manual:", x, y, 66, SH), Section::Image);
-        m_sliderRGBManual = MakeSlider(x+68, y, w-68, SL, 0, 40, 20, ID_SLIDER_RGB_MANUAL);
-        y += SL + 3;
+        TagControl(MakeLabel(L"Manual:", x + btnW + 6, y + (BH - SH) / 2, lblW, SH), Section::Image);
+        m_sliderRGBManual = MakeSlider(x + btnW + 6 + lblW + 2, y + (BH - SL) / 2,
+                                       w - btnW - 6 - lblW - 2, SL, 0, 40, 20, ID_SLIDER_RGB_MANUAL);
+        y += BH + 3;
     }
     // FX + Night Vision buttons — side by side
     {
@@ -2583,7 +2587,9 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
 
     // Phase 12 — Auto-Exposure row: [AE ADVISORY] label + [AUTO] toggle button
     {
-        int btnW = 52;
+        // Phase 238.0: 64, not 52. "AE AUTO" measures 44 px in the panel's
+        // font and a button's face leaves 40 of 52 for its words.
+        int btnW = 64;
         m_lblAEStatus = MakeValueLabel(m_aeStatus.c_str(), x, y, w - btnW - 2, SH, ID_LBL_AE_STATUS);
         TagControl(m_lblAEStatus, Section::Camera);
         m_btnAEAuto = MakeButton(L"AE OFF", x + w - btnW, y - 2, btnW, BH, ID_BTN_AE_AUTO);
@@ -2657,10 +2663,10 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     }
     m_lblFocusLast = MakeLabel(L"Last: nothing yet", x, y, w, SH, ID_LBL_FOCUS_LAST);
     TagControl(m_lblFocusLast, Section::EAF);
-    y += SH + 2;
-    TagControl(MakeLabel(L"TEMP:", x, y, 46, SH), Section::EAF);
-    m_lblFocusTemp = MakeValueLabel(L"--", x+48, y, 150, SH, ID_LBL_FOCUS_TEMP);   // "62.6°F" (or °C, Settings)
     y += SH + 4;
+    // Phase 238.0: the TEMP row (the focuser's temperature) is gone. The
+    // dock's TEMP lane carries FOC, and the status strip whenever the dock
+    // does not (207.0), so the tab repeated a reading the view shows.
 
     m_btnAutofocus = MakeButton(L"AUTO FOCUS", x, y, w, BH+2, ID_BTN_AUTOFOCUS);
     SetWindowLongW(m_btnAutofocus, GWL_STYLE,
@@ -2687,7 +2693,7 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     RefreshFilterLabel();
     y += SH + 2;
 
-    // Phase 238.0, the owner: "Add a V-curve graph to the Focus tab in the
+    // Phase 239.0, the owner: "Add a V-curve graph to the Focus tab in the
     // empty space under AUTO FOCUS. Display only." The last run's curve
     // (gui/VCurvePanel.h), from under the filter line down to RECORD.
     {
@@ -2788,12 +2794,9 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
 
     // ── Tracking status label + PLANET LOCK / SKYMAP ──────────
     // Row: TRK [status]   [●SKYMAP LOCKED]   [PLANET LOCK btn]
-    const int lockIndW = w - 100 - 124 - 4;
     TagControl(MakeLabel(L"TRK", x, y, 30, SH), Section::Mount);
     m_lblMountTrack = MakeValueLabel(L"OFF", x+32, y, 66, SH, ID_LBL_MOUNT_TRACK);
     TagControl(m_lblMountTrack, Section::Mount);
-    m_lblSkyMapLock = MakeLabel(L"", x+100, y, lockIndW, SH, ID_LBL_SKYMAP_LOCK);
-    TagControl(m_lblSkyMapLock, Section::Mount);
     m_lblMountControl = MakeLabel(L"", x+100, y, w-100-124, SH, ID_LBL_MOUNT_CONTROL);
     TagControl(m_lblMountControl, Section::Mount);
     m_btnSync = CreateWindowExW(0, L"BUTTON", L"PLANET LOCK",
@@ -2803,6 +2806,12 @@ void ControlPanel::RebuildControls(int clientW, bool fromResize) {
     SetWindowTheme(m_btnSync, L"", L"");
     y += BH + 1;
 
+    // Phase 238.0: SKYMAP LOCKED had the same pixels as the acquisition line
+    // above (both at x+100 on the TRK row), so with PLANET LOCK active and
+    // the sky map locked the two were drawn over each other. It is on this
+    // row now, beside the sky map's target, which it describes.
+    m_lblSkyMapLock = MakeLabel(L"", x, y, w - 124 - 4, SH, ID_LBL_SKYMAP_LOCK);
+    TagControl(m_lblSkyMapLock, Section::Mount);
     m_lblSkyMapTarget = MakeValueLabel(L"", x+w-124, y, 124, SH, ID_LBL_SKYMAP_TARGET);
     TagControl(m_lblSkyMapTarget, Section::Mount);
     y += SH + 2;
@@ -3196,6 +3205,7 @@ bool ControlPanel::PressByName(const std::string& name) {
         { "STOP",        ID_BTN_MOUNT_STOP },
         { "TRACKING",    ID_BTN_TRACKING },
         { "FOCUS STOP",  ID_BTN_FOCUS_STOP },
+        { "MOUNT CTRL",  ID_BTN_MOUNT_CTRL },   // phase 238.1: the windows scenario
     };
     for (const N& n : kNames)
         if (_stricmp(n.name, name.c_str()) == 0)
@@ -3204,11 +3214,25 @@ bool ControlPanel::PressByName(const std::string& name) {
     return false;
 }
 
+namespace { const char* const kTabNames[] = { "CAMERA", "FOCUS", "MOUNT", "OUTPUT", "DEW" }; }
+
 bool ControlPanel::OpenTabByName(const std::string& name) {
-    static const char* kTabNames[kTabCount] = { "CAMERA", "FOCUS", "MOUNT", "OUTPUT", "DEW" };
     for (int i = 0; i < kTabCount; ++i)
         if (_stricmp(kTabNames[i], name.c_str()) == 0) { SetTab(i); return true; }
     return false;
+}
+
+std::string ControlPanel::TabName() const {
+    return (m_tab >= 0 && m_tab < kTabCount) ? kTabNames[m_tab] : "?";
+}
+
+// Phase 238.0: every visible control on the open tab, measured
+// (gui/LayoutFit.h) and judged by core/TabLayout.h. Scroll moves every child
+// by the same amount, so overlaps are the same at any scroll position; the
+// width is the client's, which the scroll bar narrows when it shows.
+std::vector<std::string> ControlPanel::TabFitLines() const {
+    if (!m_panelHwnd) return { "[VIEW] tab ? DOES NOT FIT, no panel" };
+    return raduk::core::tablayout::Lines(TabName(), raduk::gui::layoutfit::Judge(m_panelHwnd));
 }
 
 // ── 2026-12-23: the USB block, drawn ─────────────────────────────
@@ -3595,7 +3619,7 @@ bool ControlPanel::PressDew(const std::string& what) {
     return false;
 }
 
-// Phase 238.0: the V-curve, from the view the last run left (SetVCurve).
+// Phase 239.0: the V-curve, from the view the last run left (SetVCurve).
 void ControlPanel::DrawVCurvePanel(const DRAWITEMSTRUCT* dis) {
     const raduk::core::vcurve::View v = VCurve();
     raduk::gui::vcurvepanel::Draw(dis->hDC, dis->rcItem, v);

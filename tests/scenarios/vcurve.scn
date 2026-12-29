@@ -1,4 +1,4 @@
-# Phase 238.0 (the owner, 2026-12-28): "Add a V-curve graph to the Focus
+# Phase 239.0 (the owner, 2026-12-28): "Add a V-curve graph to the Focus
 # tab in the empty space under AUTO FOCUS. Display only: no change to
 # autofocus logic." The graph is there from the start (the newest run on
 # record, or an empty frame saying so), and after a fine-tune it draws the

@@ -144,6 +144,7 @@ $Tests = @(
     @{ Name = "af_run"; Sources = @() }   # phase 174.6
     @{ Name = "focus_hud"; Sources = @() }   # phase 174.7
     @{ Name = "view_layout"; Sources = @() }   # phase 207.0
+    @{ Name = "tab_layout";  Sources = @() }   # phase 238.0: the panel's tabs under the contract
     @{ Name = "telemetry_deck"; Sources = @() }   # phase 212.0
     @{ Name = "telemetry"; Sources = @() }
     @{ Name = "pixel_samples"; Sources = @() }   # phase 196.2
@@ -255,7 +256,7 @@ $Tests = @(
     @{ Name = "rate_fold"; Sources = @() }
     @{ Name = "ae_rebalance"; Sources = @() }
     @{ Name = "ae_frame_rate"; Sources = @() }   # phase 234.0: AE aims for the frame rate
-    @{ Name = "vcurve"; Sources = @() }   # phase 238.0: the Focus tab's V-curve, display only
+    @{ Name = "vcurve"; Sources = @() }   # phase 239.0: the Focus tab's V-curve, display only
     @{ Name = "seeing_display"; Sources = @() }
     @{ Name = "log_archive"; Sources = @() }
     @{ Name = "goto_miss"; Sources = @() }

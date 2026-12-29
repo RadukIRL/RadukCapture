@@ -56,6 +56,7 @@ struct Inputs {
     int eafPos = -1;
     bool eafMoving = false;
     bool panelFocus = false, panelTemps = false;     // the view's panel shows these
+    bool panelMount = false;                         // 238.0: the open MOUNT tab shows RA, Dec, TRK
     std::string eafLink; int eafBattery = -1;
     float sensorTemp = 0.0f, eafTemp = 0.0f;
     std::wstring clock;                              // core/ClockText.h ClockLine
@@ -88,7 +89,7 @@ inline std::vector<Field> Build(const Inputs& in) {
     f.push_back({ buf, (in.drops == 0) ? Tone::Dim : Tone::Amber, in.drops > 0 ? 3 : 6, false, Id::Drops });
     std::swprintf(buf, 64, (in.bitDepth == 16) ? L"%dx%d RAW16" : L"%dx%d RAW8", in.roiW, in.roiH);
     f.push_back({ buf, Tone::Text, 7, false, Id::Format });
-    if (in.mountConn) {
+    if (in.mountConn && !in.panelMount) {   // 238.0: the MOUNT tab, while open
         std::swprintf(buf, 256, L"RA %hs  DEC %hs  %hs", in.ra.c_str(), in.dec.c_str(), in.tracking.c_str());
         f.push_back({ buf, Tone::Text, 3, false, Id::Mount });
     }
