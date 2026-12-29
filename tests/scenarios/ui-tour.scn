@@ -17,6 +17,14 @@
 name    UI tour: every window and tab, day and night
 timeout 360
 
+# The site is set, as every gated scenario sets it (2026-12-29, the owner:
+# "Fix the tour"). With none in rig.ini the app stops at startup to ask for
+# one ("[INIT] Site still unknown after all sources - asking"), a modal
+# nobody answers on a runner, so the tour hung until it was killed on every
+# run; the tabs scenario (phase 238.0) hung the same way until it set one.
+rig     SiteLatDeg=33.86
+rig     SiteLonDeg=-112.15
+
 expect 30  Started -- EMULATOR
 expect 30  [SCENARIO] UI tour
 wait   4
