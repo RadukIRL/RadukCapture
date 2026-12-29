@@ -570,7 +570,7 @@ All sections are collapsible — click the section header to expand/collapse.
 - **Black / White sliders** — Display stretch. See [Display stretch](#display-stretch).
 - **ZOOM: FIT / FULLSCR** — Switch between fit-to-window and fullscreen preview.
 - **RGB ALIGN** — Toggle atmospheric dispersion correction on the display. It works out the colour spread from the mount's altitude (the Edlen refractivity model, over your filter's band) and moves blue and red back onto green, together by exactly that spread (3.3.41; before, it moved them 1.5 times too far, which looked like a double image). It moves them along the zenith's direction in the frame, set by rig.ini `CameraZenithAngleDeg` (default 180: zenith toward the bottom). With `ADCFitted=1`, only the Manual slider applies, because the ADC is doing the correcting. Display only — SER data is unaffected.
-- **Manual slider** — Fine-tune the RGB align offset ±20px on top of the auto value. Center position = 0px offset.
+- **Manual slider** — Fine-tune the RGB align offset ±20px on top of the auto value. Center position = 0px offset. It sits on RGB ALIGN's row; the shift itself is shown once, on the view's tool row (`RGB ALIGN +N px`), and RGB ALIGN lights while it is on (phase 238.0).
 - HUD shows `RGB ALIGN +N px` in amber when active.
 - **[FX] NORMAL** — Cycle Display FX modes (see Display FX section below). Also `B` key.
 - **[N] NIGHT** — Toggle Night Vision Mode (red-tinted preview for dark adaptation). Also `N` key. HUD shows `NIGHT VISION` in red when active.
@@ -660,12 +660,11 @@ recording runs.
 - **Step row** — `−5000 −1000 −100 −10 STOP +10 +100 +1000 +5000`, in order, each labelled with the steps it moves. Minus is IN (lower numbers), plus is OUT (higher numbers). A press while the focuser is still moving adds to that move. Every move ends travelling OUT (`FocuserFinalDirection`), so an IN step goes a little past and comes back: that is the backlash being taken up, not an extra move.
 - **MOVE TO / GO TO** — Type a position in MOVE TO and press GO TO. The box stays as you typed it; it is not the position readout, and an empty box sends nothing. A move past `FocuserMaxTravelSteps` asks for a second press.
 - **Last** — What the last press did: `Last: −10 from 170933 to 170923`, or why it did not move.
-- **TEMP** — Current EAF temperature, in the unit chosen in Settings (°F unless you pick °C).
+- The focuser's temperature is not on this tab (phase 238.0): the view's focus and temperature panel draws it on its TEMP lane (`FOC`), and the status bar carries it whenever that panel is not showing (each reading is on screen once).
 - **`<< < STOP > >>`** — Step buttons: 1K / 10 / manual / 10 / 1K steps.
 - **Input box** — Type a target position and click `GO TO` for a direct move.
-- **TEMP** — Current EAF temperature, in °F, or °C if you chose Celsius in Settings (PREFS on the rail).
 - **AUTO FOCUS** — Runs the built-in V-curve autofocus routine. Steps outward, measures sharpness at each position, fits a parabola, moves to the computed best focus. Abortable mid-run.
-- **ADC: severity (N.N")** — Live atmospheric dispersion measurement. Computed from mount altitude using the Edlen 1966 model, with air pressure derived from your site elevation (T=288K). Shows NONE / MINOR / MODERATE / SIGNIFICANT / SEVERE. Use as a guide for when to apply an ADC or use RGB Align.
+- **ADC: severity (N.N")** — Live atmospheric dispersion measurement. Computed from mount altitude using the Edlen 1966 model, with air pressure derived from your site elevation (T=288K). Shows NONE / MINOR / MODERATE / SIGNIFICANT / SEVERE. Use as a guide for when to apply an ADC or use RGB Align. With an ADC fitted, the line is empty while the view's ADC box shows the same figure (phase 236.0: each reading is on screen once).
 - **Filter: name (low–high nm)** — The filter the line above assumes is on the camera, and the wavelength band it computed the dispersion across. This is **configured, not detected** — the app has no way to see what is screwed onto the camera. If it is wrong, the ADC figure above is wrong with it, by up to 4×. Change it in **SETUP**. See [Filters](#filters).
 
 ### TELESCOPE
@@ -695,6 +694,8 @@ recording runs.
   something.
 - **MOUNT CTRL** — Opens the floating mount controller (always-on-top).
 - **TRK ON/OFF** — Tracking state toggle.
+- **SKYMAP LOCKED** — On its own row beside the sky map's target (phase 238.0; it used to share the acquisition line's place, so the two could be drawn over each other).
+- While this tab is open it is where RA, Dec and the tracking rate are shown, so the status bar leaves its `RA .. DEC ..` out, and carries it again when another tab is open (phase 238.0).
 - **PLANET LOCK** — Engages planetary centroid lock mode.
 - **TGT / GOTO** — Type a target name (e.g. Jupiter) or coordinates and slew.
 - **POINT SOLVE → SYNC** — Takes its own frame, plate-solves it with ASTAP and syncs the mount. A planet exposure shows almost no stars, so the press puts the camera on the full sensor at rig.ini `SolveExposureMs` (2 s) and `SolveGain` (350) for one frame, holds guiding, then puts your frame, crop, exposure, gain and AE back before it solves (a few seconds in all). It answers on the notification bar whether the GoTo window is open or not. It refuses while recording, during AUTO FOCUS, or while a GoTo is still slewing; ESC during the shot stops it and puts everything back. `SolveExposureMs=0` solves the live frame as it is.
@@ -1916,7 +1917,11 @@ TEMP keys) with their readings, the status strip leaves out `EAF
 the frame rate the strip leaves out its FPS; whenever the panel or the
 line is not showing them (`U`, a small window) the strip carries them
 again. `EAF MOVING`
-stays in the strip either way. The UI tour photographs the main view at
+stays in the strip either way. The panel's tabs follow the same rule
+(phase 238.0): no tab repeats a reading the view shows, and while the
+MOUNT tab is open the strip leaves out its `RA .. DEC ..`. Each tab is
+checked at the 1280x720 screen's preview (760x650) and the owner's (1262x1000) by the `tabs` scenario: every control
+inside the panel, none on another's pixels, no text clipped. The UI tour photographs the main view at
 1280x720, 1600x900, 1920x1080 and 2560x1440 (`view1280` to `view2560`).
 
 ### Side panels — histogram and temperature (v1.2.4)
@@ -3299,7 +3304,7 @@ The Status window keeps its one-line WX row, and Browser mode's weather card mir
 **PREFS** on the left rail (the gear, above REPORT) opens **Settings**: choices that hold for the whole app. On the left, the temperature unit, the recording safety stop, the frame after a slew to a planet and the sky map layers; on the right, **LIVE STREAMING**.
 
 - **Fahrenheit (°F)** or **Celsius (°C)**. The one in use has a check mark. **Fahrenheit is the default.**
-- Every temperature on screen follows it, one unit at a time: the status bar (CAM and FOC), the focus and temperature panel at the lower right (its words, the temperature range and each line's reading), the focus panel's TEMP, the `Shift+T` window (its header lines, the TEMP lane's range and the focus-against-temperature line), the weather window, STATUS's AIR row and Browser mode.
+- Every temperature on screen follows it, one unit at a time: the status bar (CAM and FOC), the focus and temperature panel at the lower right (its words, the temperature range and each line's reading), the `Shift+T` window (its header lines, the TEMP lane's range and the focus-against-temperature line), the weather window, STATUS's AIR row and Browser mode.
 - It takes effect at once and is saved in `rig.ini` as `TempUnit` under `[Rig]` (`F` or `C`).
 - Logs, `telemetry.db`, the focus history, sidecars and reports stay in Celsius, so changing it never changes what was recorded.
 - Font, font size and font colour will live here later; they are not here yet.

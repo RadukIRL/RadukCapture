@@ -278,6 +278,13 @@ are today's tabs; Deep Sky's FOCUS and DEW are today's.
 
 ### 4.4 The panel's tabs under the contract (phase 207.1)
 
+*Built in part as phase 238.0 (2026-12-28): every control and readout on
+the five tabs classified with one home (`core/TabLayout.h`, printed in
+[the contract](View-Layout-Contract.md)), the repeats of the view's
+readings dropped, the strip leaving RA and DEC to the open MOUNT tab, and
+the measured check below (`[VIEW] tab NAME fits`, `tabs.scn`). The four
+regions, the header's one state and the folds are not built yet.*
+
 The contract today covers the main view only; the owner put the tabs after
 release 3.4 ("Tabs after release"). This section is the layout 207.1 builds
 to. Each tab gets the same four regions, top to bottom:
@@ -1039,7 +1046,7 @@ for real when its item is built:
 | Check | Kind | Proves | Backlog |
 |---|---|---|---|
 | `view-roi.scn` with the presenter strip on | scenario (exists, extended) | The preview's regions still fit with the strip's 64 px gone, at 1262 x 1000 and at 760 x 650 | 2.5 |
-| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` | 207.1 |
+| A tabs scenario | scenario | Every tab in every mode opens at the narrowest panel and logs `[VIEW] tab <name> fits` *(built as `tabs.scn`, 238.0, Planetary's five tabs at the 1280x720 screen's preview (760x650) and the owner's (1262x1000))* | 207.1 |
 | A mode-switch scenario | scenario | Switching keeps devices, target, record and placement; switching is refused while recording, with its reason | 4.1 |
 | A wall-states scenario | scenario | Each of W-1 to W-11 renders with its badge, at 1920 x 1080 and at 3840 x 2160 | 2.3 |
 | A wall-faults scenario | scenario, 157's fault table | Every injected fault puts its caption-table text on the wall, and no fault text | 2.3 |

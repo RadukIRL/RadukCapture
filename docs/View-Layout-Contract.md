@@ -6,8 +6,8 @@ eventually the other tabs too." And earlier the same day: no telemetry
 repeated, the view field for the image, and "make sure the changes to the
 UI persist."
 
-This is the rule every main-view feature follows, and the one the other
-tabs and windows will follow next (phase 207.1, after release 3.4). The
+This is the rule every main-view feature follows, and (phase 238.0) the
+panel's tabs; the other windows follow next. The
 code is `core/ViewLayout.h` (the regions, pure and bench tested by
 `tests/view_layout.cpp`), `PreviewRenderer::DrawViewReadouts` (the tool
 row and the info lines) and `PreviewRenderer::DrawSidePanels` (the dock).
@@ -94,7 +94,104 @@ has one home in it (the header carries only the clock and REC; FPS and
 WRITE live in its capture panel), and its text is measured, never guessed.
 It is a window of its own, so the main view's regions above are unchanged.
 
+## The panel's tabs (phase 238.0, roadmap 207.1, backlog 1.12)
+
+The owner, 2026-12-19: "Tabs after release". Every control and readout on
+CAMERA, FOCUS, MOUNT, OUTPUT and DEW is classified and has one home. The
+code is `core/TabLayout.h` (the table below and the check, pure and bench
+tested by `tests/tab_layout.cpp`) and `ControlPanel::TabFitLines` (the
+measure).
+
+**The rule for the tabs**, the main view's rule carried over:
+
+1. **A tab never repeats a reading the view shows.** Where one did, the tab
+   now leaves it out: RGB ALIGN's shift (the tool row's chip), the
+   focuser's temperature (the dock's TEMP lane), the ADC figure while the
+   view's ADC box shows it (an ADC fitted).
+2. **Dock first, then the open tab, then the strip.** A reading only an
+   open tab shows has the strip leave it out while that tab is open:
+   RA, Dec and the tracking rate on MOUNT (`[VIEW] strip leaves RA and DEC
+   to the MOUNT tab`, and `carries` again when another tab opens).
+3. **A control's own value stays beside it.** The gain box, the stretch
+   line, the focuser's large position number on FOCUS (the step buttons'
+   readout, kept at the owner's 2026-11-24 request; the dock's FOCUS key is
+   its history).
+4. **A tab's state line may restate a device's state** (READY, MOVING,
+   TRK), because a tab is not always open; the strip keeps the state.
+5. **Measured, never guessed.** When a tab opens, the scenario step `tab
+   NAME` logs `[VIEW] tab NAME fits, N controls`, or `DOES NOT FIT` and a
+   line for each control outside the panel's width, on another control's
+   pixels (both with something to show, more than 2 px each way) or with
+   clipped text (gui/TextFitCheck's measure). `tests/scenarios/tabs.scn`,
+   a CI gate, opens every tab at 1280x720 screen's preview (760x650) and at the owner's (1262x1000).
+
+Reading the tabs for this found one overlap: SKYMAP LOCKED was drawn on
+the acquisition line's pixels (both at the TRK row's middle), so with
+PLANET LOCK active and the sky map locked the two were drawn over each
+other. It has its own row beside the sky map's target now.
+
+| Tab | Item | Kind | Home | Why |
+|---|---|---|---|---|
+| every tab | The five tab buttons | control | this tab |  |
+| every tab | RECORD | control | the panel's foot | the fixed foot (phase 120), found in one place with any tab open |
+| CAMERA | FULL, 1920, 1280, 640, 480 | control | this tab | the lit button is the frame size; the strip names it |
+| CAMERA | 8b, 16b | control | this tab |  |
+| CAMERA | FRAME | control | this tab |  |
+| CAMERA | ZOOM, FULLSCR | control | this tab | the button names the zoom it is on; the tool row's ZOOM chip is the view state |
+| CAMERA | RGB ALIGN, and its Manual slider | control | this tab | one row since 238.0 |
+| CAMERA | RGB ALIGN's shift ("ALIGN +2 px") | view state | left out: the tool row | the tool row's RGB ALIGN chip shows the same shift; the button lights while it is on |
+| CAMERA | FX, NIGHT, CH | control | this tab | each names its choice; the tool row's chips are the view states |
+| CAMERA | DARK, FLAT, CLEAR | control | this tab |  |
+| CAMERA | The calibration line | value | this tab | what DARK and FLAT hold; nowhere else |
+| CAMERA | Black, White | control | this tab |  |
+| CAMERA | The stretch line ("Stretch: auto 12-240") | value | this tab | the sliders' numbers; the chip says only that the view is stretched |
+| CAMERA | Gain, Exposure, Gamma, WB Red, WB Blue, USB % | control | this tab | each with its box (its value) |
+| CAMERA | The auto-exposure line | value | this tab |  |
+| CAMERA | AE | control | this tab |  |
+| CAMERA | The USB picture | measurement | this tab | no instrument on the main view shows it |
+| FOCUS | The focuser's position (the large number) | value | this tab | the step buttons' own readout, kept at the owner's 2026-11-24 request; the dock's FOCUS key is its history |
+| FOCUS | The focuser's state line (READY, MOVING, the link) | device state | this tab | the tab's state; the strip keeps EAF MOVING |
+| FOCUS | The nine step buttons with STOP | control | this tab |  |
+| FOCUS | MOVE TO and GO TO | control | this tab |  |
+| FOCUS | The Last line | value | this tab | what the last press did |
+| FOCUS | The focuser's temperature (TEMP) | measurement | left out: the dock | the dock's TEMP lane carries FOC, the strip when the dock does not |
+| FOCUS | AUTO FOCUS | control | this tab |  |
+| FOCUS | The autofocus line | value | this tab |  |
+| FOCUS | The ADC figure | measurement | this tab | left out while the view's ADC box shows it (an ADC fitted) |
+| FOCUS | The filter the ADC figure assumes | value | this tab |  |
+| MOUNT | CENTROID, LOCK, ROI, FOLLOW, DEROT WARN | control | this tab |  |
+| MOUNT | The mount's name and connection | device state | this tab |  |
+| MOUNT | Az, Alt, Drift | measurement | this tab |  |
+| MOUNT | RA, Dec | measurement | this tab | the strip leaves its RA and DEC out while this tab is open |
+| MOUNT | MOUNT CTRL, CABLES OK, SETUP, READY | control | this tab |  |
+| MOUNT | TRK (the tracking rate) | device state | this tab | the strip leaves its tracking word out with RA and DEC |
+| MOUNT | The acquisition line, or PLANET LOCK ACTIVE | device state | this tab |  |
+| MOUNT | PLANET LOCK | control | this tab |  |
+| MOUNT | SKYMAP LOCKED and its target | device state | this tab | its own row since 238.0 (it was drawn on the acquisition line) |
+| MOUNT | TGT and GOTO | control | this tab |  |
+| MOUNT | POINT SOLVE -> SYNC | control | this tab |  |
+| MOUNT | The GoTo line | notice | this tab |  |
+| OUTPUT | Target, LOAD, SAVE, EDIT | control | this tab |  |
+| OUTPUT | Prefix and the folder button | control | this tab |  |
+| OUTPUT | Type, and the format (SER, FITS, AVI) | control | this tab |  |
+| OUTPUT | The output folder, PLAY, TO SER | control | this tab |  |
+| OUTPUT | Frames or Sec, and the limit | control | this tab |  |
+| OUTPUT | RUNS and RUN | control | this tab |  |
+| OUTPUT | MIN SEEING and GATE | control | this tab |  |
+| OUTPUT | The recording line (REC, time left) | device state | this tab | the recording against its limit; nowhere else |
+| OUTPUT | The recording's frames and drops | measurement | this tab | against the limit; the dock's FRAMES counts the camera's |
+| OUTPUT | Data, TAKE TIFF | control | this tab |  |
+| OUTPUT | The last TIFF | value | this tab |  |
+| OUTPUT | NOTES | control | this tab |  |
+| OUTPUT | The storage picture (disk, RAM) | measurement | this tab |  |
+| DEW | The dew picture | measurement | this tab |  |
+| DEW | OFF, MANUAL, AUTO for each heater | control | this tab |  |
+| DEW | POWER and AUTO LEVEL for each heater | control | this tab |  |
+| DEW | 12 V OUTPUT | control | this tab |  |
+
 ## Not yet under the contract
 
-The panel's tabs (CAMERA, FOCUS, MOUNT, OUTPUT) and the other windows. The
-owner, 2026-12-19: "Tabs after release". Phase 207.1 in the roadmap.
+The other windows (sky map, GoTo, Moon map, Help, AI chat, Tools,
+Databases, Settings): the UI spec's 4.7, next. The tabs' folded SETTINGS
+and ADVANCED sections and each tab header's one state (the UI spec's 4.4)
+are not built.
