@@ -847,6 +847,8 @@ phase 2 ([BD-2](#decisions-this-backlog-asks-for)).
 | 4.4 | FD-4 | The remaining controllers out of `main.cpp`: Jupiter services, tracking | `A3.4`, 153.4, 153.5 | P1 | 1.10 | — | emu | M |
 | 4.5 | OS-5 | The night's lifecycle shown: prepare, check, align, acquire, capture, review, wrap up | 163, 189, 200, 199, 124, 143 | P1 | 4.1 | — | emu | M |
 | 4.6 | FD-11 | The assistant, measured against predicted, never moving hardware | 152 | P2 | last before 4.0 (the owner's word) | — | bench | M |
+| 4.7 | FD-11 | **RadukCaptureAI: the model you choose** *(planned 2026-12-29, phase 241; not queued)*: the rename from RadukScope; one provider layer (Ollama, any OpenAI-compatible endpoint, Claude's Messages API) with every answer ending in a typed outcome, so an empty answer is no longer silent; the model as a setting; PREFS > RADUKCAPTUREAI with keys in Windows Credential Manager; the Claude setup in the Help. Plan in [`Phase241-242-Plan-RadukCaptureAI-Models-And-Escalation.md`](Phase241-242-Plan-RadukCaptureAI-Models-And-Escalation.md) | the owner, 2026-12-29 | P2 *(proposed)* | — | — | bench, emu | M |
+| 4.8 | FD-11 | **RadukCaptureAI: escalation** *(planned 2026-12-29, phase 242; not queued)*: opt-in in PREFS; when the local model fails out, a scrubbed request (no coordinates, keys, paths or addresses), previewed, goes to the chosen model, which answers only and never acts on the rig; a monthly limit and the cost of each answer; the model then judges how the local model could have answered, and that becomes a GitHub issue (opened with a token, a local draft without one); with escalation off, the panel says it can't help and that escalation can be set up | the owner, 2026-12-29 | P2 *(proposed)* | 4.7 | — | bench, emu, rig | L |
 
 ### Acceptance criteria
 
@@ -866,6 +868,12 @@ phase 2 ([BD-2](#decisions-this-backlog-asks-for)).
   what is next, from state that already exists, in every discipline.
 - **FD-11 (4.6).** As phase 152's plan; a bench test that no assistant path
   reaches a hardware command without the operator's confirmation (D8).
+- **4.7 and 4.8, RadukCaptureAI** *(order decided 2026-12-29, AI-5 in the
+  plan)*: in the backlog in its normal order, with no date gate (the
+  owner: "it really just should be in the backlog"). Accepted as the plan's 242.6 says: the bench tests and emulator
+  scenarios with a fake provider, one real escalation and one real issue from
+  StarMachine, and a week of use with nothing sent that the scrub should have
+  removed. 4.6's hardware-path test covers the escalated path too.
 
 ---
 
