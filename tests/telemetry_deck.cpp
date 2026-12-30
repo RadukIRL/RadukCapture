@@ -1,6 +1,6 @@
 // telemetry_deck: phase 212.0. The telemetry deck that takes the place of
 // the four spare-screen windows (Histogram, Sharpness, Focus and
-// temperature, Status): its 3D (core/Raster3D.h), its five scenes
+// temperature, Status): its 3D (core/Raster3D.h), its scenes (six since 240.0)
 // (core/TelemetryScene.h), its layout (core/DeckLayout.h) and what it may
 // spend (core/DeckBudget.h).
 //
@@ -131,6 +131,16 @@ static deckscene::Data Night() {
     d.cap.roiW = 3840; d.cap.roiH = 2160; d.cap.bitDepth = 8;
     for (int i = 0; i < 60; ++i) d.cap.writeHist.push_back(i < 8 ? NAN : 185.0f + 10.0f * std::sin(i * 0.7f));
     d.cap.diskLetter = 'E'; d.cap.diskTotalGB = 1000.2; d.cap.diskFreeGB = 412.6;   // 2026-12-23: the capture drive
+    // Phase 240.0: the weather window's reading, from Leoben, four minutes old.
+    {
+        auto& w = d.weather;
+        w.configured = true; w.fresh = true; w.refreshable = false;
+        w.modeText = "leoben"; w.source = "leoben";
+        w.verdict = "GO"; w.imagingScore = 82; w.dewRisk = "elevated";
+        w.fetchedUnix = d.nowMs / 1000 - 240;
+        w.cloudPct = 20.0; w.tempC = 6.9; w.humidityPct = 52.0; w.windMs = 3.3; w.gustMs = 5.3;
+        w.dewPointC = 1.6; w.pressureMslHpa = 1013.9; w.seeing7Timer = 3.0;
+    }
     return d;
 }
 
@@ -228,7 +238,7 @@ int main(int argc, char** argv) {
         std::fprintf(f, "hint\t%s\n", u8(deckscene::HeaderHint()).c_str());
         for (const auto& l : d.panel.lines)
             std::fprintf(f, "line\t%06X\t%s\n", deckscene::ToneRgb(l.tone), u8(l.text).c_str());
-        const char* names[] = { "ribbons", "sky", "waterfall", "sharpness", "capture" };
+        const char* names[] = { "ribbons", "sky", "waterfall", "sharpness", "capture", "weather" };
         for (int s = 0; s < decklayout::kScenes; ++s) {
             if (L.scene[s].Empty()) continue;
             const auto v = decklayout::ViewOf(L, L.scene[s]);
@@ -237,6 +247,7 @@ int main(int argc, char** argv) {
             r3d::Canvas c;
             c.Resize((int)v.w, (int)v.h);
             deckscene::Style st; st.textH = L.textPx; st.smallH = L.titlePx; st.bigH = decklayout::BigPxFor(L, v.w);
+            st.alone = zoom == s;   // phase 240.0: a scene shown alone carries what the others would
             deckscene::View view;
             const auto o = deckscene::Draw(s, c, d, 20.0, view, st);
             WritePpm(dump + "/" + names[s] + ".ppm", c);
@@ -292,7 +303,7 @@ int main(int argc, char** argv) {
 
     // ── The layout ──
     {
-        const float sizes[][2] = { { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 900, 1200 }, { 1100, 640 } };
+        const float sizes[][2] = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 900, 1200 }, { 900, 700 }, { 1100, 640 } };
         for (const auto& s : sizes) {
             const auto L = decklayout::Decide(s[0], s[1]);
             const decklayout::Box win{ 0, 0, s[0], s[1] };
@@ -320,6 +331,17 @@ int main(int argc, char** argv) {
         const auto Z = decklayout::Decide(1920, 1080, decklayout::Sky);
         CHECK(!Z.scene[decklayout::Sky].Empty() && Z.scene[decklayout::Ribbons].Empty());
         CHECK(Z.scene[decklayout::Sky].w > 1800.0f);
+        // Phase 240.0: WEATHER zoomed takes the body too.
+        const auto ZW = decklayout::Decide(1920, 1080, decklayout::Weather);
+        CHECK(!ZW.scene[decklayout::Weather].Empty() && ZW.scene[decklayout::Capture].Empty() && ZW.scene[decklayout::Weather].w > 1800.0f);
+        CHECK(std::wstring(decklayout::SceneTitle(decklayout::Weather)) == L"WEATHER");
+        // The top row and CAPTURE keep their size; the bottom left holds three.
+        const auto L1 = decklayout::Decide(1280, 720);
+        CHECK(L1.scene[decklayout::Capture].w > 440.0f && L1.scene[decklayout::Weather].w > 260.0f);
+        CHECK(L1.scene[decklayout::Waterfall].y == L1.scene[decklayout::Weather].y && L1.scene[decklayout::Sharpness].R() < L1.scene[decklayout::Weather].x);
+        CHECK(L1.scene[decklayout::Weather].R() < L1.scene[decklayout::Capture].x);
+        const auto LS = decklayout::Decide(900, 700);
+        CHECK(LS.stacked && LS.scene[decklayout::Weather].y == LS.scene[decklayout::Waterfall].y);
     }
 
     // ── The budget ──
@@ -374,7 +396,7 @@ int main(int argc, char** argv) {
         CHECK(d.panel.marks.size() == 3);
 
         const int W = 1180, H = 560;
-        const char* names[] = { "ribbons", "sky", "waterfall", "sharpness", "capture" };
+        const char* names[] = { "ribbons", "sky", "waterfall", "sharpness", "capture", "weather" };
         deckscene::Style st; st.px = 1.0f; st.textH = 17.0f; st.smallH = 13.0f;
         for (int s = 0; s < decklayout::kScenes; ++s) {
             r3d::Canvas c;
@@ -529,6 +551,91 @@ int main(int argc, char** argv) {
             CHECK(keys == 3);
             CHECK(clipR);
         }
+        // ── Phase 240.0: the WEATHER scene ──
+        {
+            auto texts = [](const deckscene::Out& o) {
+                std::vector<std::wstring> v;
+                for (const auto& l : o.labels) v.push_back(l.text);
+                return v;
+            };
+            auto has = [&](const deckscene::Out& o, const wchar_t* w) {
+                for (const auto& t : texts(o)) if (t.find(w) != std::wstring::npos) return true;
+                return false;
+            };
+            // At every deck size, beside the other five and alone: every
+            // label inside its canvas, by the deck's own measure of Space
+            // Mono, and never a REFRESH (the window draws that, so the live
+            // page never has one).
+            const float sizes[][2] = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }, { 900, 700 } };
+            for (const auto& sz : sizes)
+                for (int zoom : { -1, (int)decklayout::Weather }) {
+                    const auto L = decklayout::Decide(sz[0], sz[1], zoom);
+                    const auto v = decklayout::ViewOf(L, L.scene[decklayout::Weather]);
+                    r3d::Canvas c; c.Resize((int)v.w, (int)v.h);
+                    deckscene::Style ws; ws.textH = L.textPx; ws.smallH = L.titlePx; ws.bigH = decklayout::BigPxFor(L, v.w);
+                    ws.alone = zoom >= 0;
+                    const auto o = deckscene::Draw(decklayout::Weather, c, d, 0.0, {}, ws);
+                    CHECK(o.labels.size() >= 4);
+                    for (const auto& l : o.labels) {
+                        const float h = l.size == deckscene::Size::Big ? ws.bigH : l.size == deckscene::Size::Small ? ws.smallH : ws.textH;
+                        const float wpx = 0.612f * h * (float)l.text.size();
+                        const float left = l.align == deckscene::Align::Left ? l.x : l.align == deckscene::Align::Center ? l.x - wpx * 0.5f : l.x - wpx;
+                        CHECK(left >= 0.0f && left + wpx <= v.w + 0.5f);
+                        CHECK(l.y >= 0.0f && l.y + h <= v.h + 0.5f);
+                        CHECK(l.text.find(L"REFRESH") == std::wstring::npos);
+                        CHECK(l.text.find(L"inferred") == std::wstring::npos);
+                    }
+                    // The verdict, the dew risk, the seeing and the age are always there.
+                    CHECK(has(o, L"GO") && has(o, L"elevated") && has(o, L"7Timer") && has(o, L"4 min old"));
+                    // Beside the ribbons: no repeated reading. Alone: all of it.
+                    CHECK(has(o, L"Cloud") == (zoom >= 0));
+                    CHECK(has(o, L"Pressure") == (zoom >= 0));
+                    if (zoom < 0 && sz[0] == 1280) std::printf("  weather at 1280x720: %zu labels in %.0fx%.0f\n", o.labels.size(), v.w, v.h);
+                }
+            // Night vision turns the deck green: the verdict and the dew
+            // risk carry their words, not only their colours.
+            {
+                r3d::Canvas c; c.Resize(400, 240);
+                const auto o = deckscene::Draw(decklayout::Weather, c, d, 0.0, {}, st);
+                bool goWord = false, riskWord = false;
+                for (const auto& l : o.labels) {
+                    goWord |= l.text == L"GO" && l.rgb == deckscene::look::Live;
+                    riskWord |= l.text.find(L"elevated") != std::wstring::npos && l.rgb == deckscene::look::Warn;
+                }
+                CHECK(goWord && riskWord);
+            }
+            // The weather window's other states, in its own words.
+            {
+                deckscene::Data e = d;
+                e.weather = wxlines::Reading{};
+                e.weather.configured = true; e.weather.modeOff = true; e.weather.modeText = "off";
+                r3d::Canvas c; c.Resize(400, 240);
+                CHECK(has(deckscene::Draw(decklayout::Weather, c, e, 0.0, {}, st), L"Weather: off"));
+                e.weather = d.weather; e.weather.fresh = false; e.weather.state = "last reading is stale";
+                e.weather.fetchedUnix = d.nowMs / 1000 - 3 * 3600;
+                const auto os = deckscene::Draw(decklayout::Weather, c, e, 0.0, {}, st);
+                CHECK(has(os, L"no fresh reading") && has(os, L"stale") && has(os, L"3.0 h old"));
+                e.weather.offline = true;
+                CHECK(has(deckscene::Draw(decklayout::Weather, c, e, 0.0, {}, st), L"Offline"));
+                // The app's own source: no verdict, so no big word; the source said.
+                e.weather = d.weather; e.weather.verdict.clear(); e.weather.imagingScore = -1; e.weather.source = "internal";
+                const auto oi = deckscene::Draw(decklayout::Weather, c, e, 0.0, {}, st);
+                CHECK(has(oi, L"this PC") && !has(oi, L"Score"));
+            }
+            // The words are the weather window's (app/WeatherView.h builds
+            // its lines from the same core/WeatherLines.h).
+            {
+                const auto wv = wxlines::Build(d.weather, d.nowMs / 1000, TempUnit::F);
+                CHECK(wv.headline == "WEATHER: GO");
+                bool margin = false;
+                for (const auto& l : wv.lines) margin |= l.text == "Dew margin   10 F (air above dew point)";
+                CHECK(margin);
+                const auto wc = wxlines::Build(d.weather, d.nowMs / 1000, TempUnit::C);
+                bool marginC = false;
+                for (const auto& l : wc.lines) marginC |= l.shortText == "Dew margin 5.3 C";
+                CHECK(marginC);
+            }
+        }
         // 2026-12-23: the capture drive's tank beside the write buffer.
         {
             const auto t = deckscene::DiskTankOf(d.cap);
@@ -627,6 +734,11 @@ int main(int argc, char** argv) {
         CHECK(back.trail.size() == d.trail.size() && back.sharp.size() == d.sharp.size());
         CHECK(back.cap.diskLetter == 'E' && back.cap.recording && back.cap.frames == d.cap.frames);
         CHECK(back.seeingNow == d.seeingNow && back.cap.retroText == d.cap.retroText);
+        // Phase 240.0: the weather travels, every field.
+        CHECK(back.weather.fresh && back.weather.verdict == "GO" && back.weather.imagingScore == 82 &&
+              back.weather.dewRisk == "elevated" && back.weather.source == "leoben" && back.weather.modeText == "leoben" &&
+              back.weather.fetchedUnix == d.weather.fetchedUnix && std::fabs(back.weather.tempC - 6.9) < 1e-6 &&
+              std::fabs(back.weather.pressureMslHpa - 1013.9) < 1e-6 && back.weather.seeing7Timer == 3.0);
         // Every scene draws the same words and the same picture from the feed.
         const auto L = decklayout::Decide(1600.0f, 900.0f);
         for (int s = 0; s < decklayout::kScenes; ++s) {
@@ -715,6 +827,30 @@ int main(int argc, char** argv) {
             CHECK(pd.hist.size() == d.hist.size() && pd.cap.frames == d.cap.frames && pd.sharp.size() == d.sharp.size());
             // The app's own deck keeps its pose (withPose defaults to true).
             CHECK(full.find("\"alt\":null") == std::string::npos);
+        }
+        // Phase 240.0: the weather on the live page never carries an
+        // address. A reason from a failed fetch holds the request's path,
+        // with the site's latitude and longitude; it goes as "no fresh
+        // reading", both ways. Odd words are dropped.
+        {
+            deckscene::Data dw = d;
+            dw.weather.fresh = false;
+            dw.weather.state = "could not reach api.open-meteo.com/v1/forecast?latitude=33.86&longitude=-112.12";
+            dw.weather.source = "http://192.168.1.20:8080";
+            dw.weather.verdict = "GO <script>";
+            deckjson::FeedCursor cw;
+            const std::string pub = deckjson::FeedJson(h, TempUnit::F, dw, 600, 60, {}, cw, 0.0f, false);
+            CHECK(pub.find("latitude") == std::string::npos && pub.find("33.86") == std::string::npos &&
+                  pub.find("192.168") == std::string::npos && pub.find("script") == std::string::npos);
+            deckscene::Data pw;
+            CHECK(deckjson::FeedToData(pub, pw));
+            CHECK(pw.weather.state == "no fresh reading" && pw.weather.source.empty() && pw.weather.verdict.empty());
+            // And a reading made by hand with an address in it is filtered on the way in.
+            deckscene::Data hw;
+            CHECK(deckjson::FeedToData("{\"wx\":{\"configured\":true,\"state\":\"see http://x/?lat=1.5\",\"verdict\":\"GO\"}}", hw));
+            CHECK(hw.weather.state == "no fresh reading" && hw.weather.verdict == "GO");
+            CHECK(wxlines::PublicState("last reading is stale") == "last reading is stale");
+            CHECK(wxlines::PublicState("internal offline, Leoben off") == "internal offline, Leoben off");
         }
         // The header clock from the reading's own time and offset.
         CHECK(deckjson::ClockAt(1797732000000LL, -7 * 60) == L"19:00");

@@ -6,7 +6,7 @@
 # The night: the night plan for stars planned and run to the end (one
 # star, one counted run, as in night-plan-stars.scn but shorter), then the
 # satellite plan made, started and stopped (after the stars: its passes
-# would otherwise take the hour), with the weather window, the sky map,
+# would otherwise take the hour), with the weather (the deck's WEATHER), the sky map,
 # J's lists and the object panel looked at along the way.
 #
 # At 65 N Kochab stays above 45 deg all day, so its visit fits inside the
@@ -42,7 +42,7 @@ expect 60  [NET] skipped
 expect 30  [SKYMAP] Fetched: satellite elements
 shot   offline-skymap
 
-# The weather window: offline, and how old the kept reading is.
+# The weather (the Telemetry deck's WEATHER since 240.0): offline, and how old the kept reading is.
 press  WEATHER:SHOW
 wait   2
 shot   offline-weather

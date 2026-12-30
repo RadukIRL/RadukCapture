@@ -71,7 +71,7 @@ inline const std::vector<Action>& All() {
         {"sharpness",   "Telemetry deck: sharpness and seeing", "seeing quality focus graph telemetry 3d deck", "Shift+Q",      'Q', true,  false, 0, false},
         {"temperature", "Telemetry deck: focus and temperature (A in it: the AF run window)", "sensor focuser heat dew humidity cloud air drift telemetry 3d deck", "Shift+T",      'T', true,  false, 0, false},
         {"status",      "Telemetry deck: capture, sky and mount", "sky altitude airmass weather buffer fps telemetry 3d deck", "Shift+D",      'D', true,  false, 0, false},
-        {"weather",     "Weather window",           "cloud wind dew seeing forecast refresh", "Shift+W", 'W', true, false, 0, false},
+        {"weather",     "Telemetry deck: weather (R in it: refresh)", "cloud wind dew seeing forecast refresh verdict telemetry 3d deck", "Shift+W", 'W', true, false, 0, false},
         {"report",      "Report a problem or a test result", "troubleshoot bug issue feedback send help confirm test", "Ctrl+Shift+R", 'R', true, true, 0, false},
         {"darks",       "Run tonight's darks (press twice: plan, then run)", "dark frames calibration end of night cap", "Ctrl+Shift+D", 'D', true, true, 0, false},
         {"liveview",    "Live view on or off: share this picture online", "live view share online cloud stream relay viewers broadcast public", "Ctrl+Shift+L", 'L', true, true, 0, false},

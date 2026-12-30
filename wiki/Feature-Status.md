@@ -10,7 +10,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | Partly sky-proven | 3 |
 | Failed on the sky | 4 |
 | Rig-tested | 1 |
-| Emulator-tested | 78 |
+| Emulator-tested | 79 |
 | Written, untested | 29 |
 | Planned | 15 |
 
@@ -26,6 +26,7 @@ What has been proven under a real sky, what only in the emulator, and what is wr
 | 176 | GoTo that is still right two hours later (pointing over time) | Failed on the sky | NEW | written 10; failed at the scope 2026-12-11 |
 | 175 | PLANET LOCK through the meridian (feed-forward sky rates) | Failed on the sky | NEW | written 4; failed at the scope 2026-12-12 |
 | 77 | AutoStakkert handoff | Rig-tested |  | measured rig 1 |
+| 240 | The weather window on the Telemetry deck (backlog 1.30) | Emulator-tested | NEW | gated 1 |
 | 238 | The panel's tabs and the other windows under the view layout contract (roadmap 207.1, backlog 1.12, OS-4) | Emulator-tested | NEW | gated 3 |
 | 237 | Sky map layers on or off: Rockets, NEOs, Satellites, Flights (the owner, 2026-12-28) | Emulator-tested | NEW | gated 1 |
 | 235 | Night metrics: tracking and autofocus on each clear night (backlog 1.20) | Emulator-tested | NEW | gated 1 |

@@ -330,7 +330,6 @@ int main() {
         s.statusWindow.emplace();
         s.deck.emplace();
         s.skyRunWindow.emplace();
-        s.weatherWindow.emplace();
         s.serDeleteWindow.emplace();
         s.serDelIo.emplace();
         s.serDelete.emplace(s.serDelIo.get());
@@ -404,7 +403,7 @@ int main() {
                                 "fadeWatch", "afReady", "restoreBeforeRecording", "profileForTarget", "mountCtrl",
                                 "jogGeneration", "invalidateWcs", "warnFastJog", "helpWindow", "aiChat",
                                 "histWindow", "sharpWindow", "tempWindow", "statusWindow", "deck", "skyRunWindow",
-                                "weatherWindow", "serDeleteWindow", "serDelIo", "serDelete", "dbWindow", "dbIni",
+                                "serDeleteWindow", "serDelIo", "serDelete", "dbWindow", "dbIni",
                                 "dbIo", "dbTelemetry", "dbVault", "adcAlignWindow", "adcAlign", "adcHaveFrame",
                                 "skyTracker", "shareView", "objectPanel" };
         size_t mPos = run, hPos = 0;

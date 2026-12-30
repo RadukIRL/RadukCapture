@@ -92,7 +92,7 @@ Each is either taken from the app, which first needs its own score (165.3) and i
 |---|---|---|
 | skyrun_start | SKY RUN window START (Shift+R) | done (156.2c) |
 | skyrun_stop | SKY RUN window STOP (Shift+R) | done (156.2c) |
-| weather_refresh | Weather window REFRESH (Shift+W) | done (166.1) |
+| weather_refresh | Telemetry deck WEATHER's REFRESH (Shift+W, then R or the title row) | done (166.1; on the deck since 240.0) |
 | park | mount window PARK, with its state on the button | done (166.2) |
 | autofocus | AUTO FOCUS | done |
 | autofocus_abort | AUTO FOCUS (second press) | done |

@@ -94,6 +94,20 @@ has one home in it (the header carries only the clock and REC; FPS and
 WRITE live in its capture panel), and its text is measured, never guessed.
 It is a window of its own, so the main view's regions above are unchanged.
 
+**WEATHER (phase 240.0).** The weather window became the deck's sixth
+panel (`Shift+W` opens it alone). Rule 3 holds inside the deck: the air,
+dew point, humidity, cloud, wind with its gust and pressure have their home
+on the FOCUS AND TEMPERATURE ribbons, so beside them WEATHER leaves them out
+and shows only the verdict and score, the dew risk and margin, 7Timer's
+seeing and the source and age; shown alone, with the ribbons out of view,
+it carries them again, as the strip carries a reading the dock stops
+showing. Each line has a short form for a narrow panel (rule 4), chosen by
+the deck's measure of Space Mono, and `tests/telemetry_deck.cpp` holds
+every label inside the panel at 1280x720, 1600x900 (the live page),
+1920x1080, 2560x1440, 3840x2160 and a stacked 900x700, beside the others
+and alone. Its REFRESH, the deck's one control, sits at the right of the
+panel's title row.
+
 ## The panel's tabs (phase 238.0, roadmap 207.1, backlog 1.12)
 
 The owner, 2026-12-19: "Tabs after release". Every control and readout on
@@ -220,7 +234,7 @@ viewer").
 | GoTo | The action bar | GO TO, ADD TO PLAN, the tab's own actions | control |  |
 | Moon map | The map | The Moon, the frame's footprint, feature names | measurement | as the sky map: a name is a mark |
 | Moon map | The header and the feature card | The run's state; the selected feature | device state |  |
-| Telemetry deck | Its panels | As built (212.0): one home per reading | measurement | a window of its own on the spare screen; the main view's regions are unchanged |
+| Telemetry deck | Its panels | As built (212.0): one home per reading; WEATHER the sixth since 240.0, with its REFRESH | measurement | a window of its own on the spare screen; the main view's regions are unchanged; the weather window is no longer a window of its own (240.0) |
 | Mount Control | The readout | RA, Dec, TRK, ALT and AZ | value | the jog's own readout, as the focuser's number is the step buttons' (rule 3); it floats on another screen while you jog, where the MOUNT tab and the strip are not in view |
 | Mount Control | The pad and its rows | The rates, the arrows, STOP, LOCATE, PARK, HOME, SET HOME | control |  |
 | Object panel | The profile | Size, altitude, central meridian, the Red Spot's next transit, moons | measurement | the Red Spot's line is also on the main view, from the same calculation, at the owner's request (215.0: "always telling the viewer") |

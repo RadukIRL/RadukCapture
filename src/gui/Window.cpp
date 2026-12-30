@@ -546,7 +546,7 @@ bool Window::HandleKeyDown(WPARAM wParam, LPARAM lParam) {
             if (firstPress && m_onNightVision) m_onNightVision();
             return true;
         case 'W':   // Watch — Phase 12b advisory loop on/off
-            // Phase 166.1: Shift+W is the weather window.
+            // Phase 166.1: Shift+W is the weather; since 240.0 the Telemetry deck's WEATHER.
             if (shift) { if (firstPress && m_onWeatherToggle) m_onWeatherToggle(); return true; }
             if (firstPress && m_onAdvisoryToggle) m_onAdvisoryToggle();
             return true;

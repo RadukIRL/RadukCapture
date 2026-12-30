@@ -65,8 +65,8 @@ def main():
     dr.text((hx + hw - pad * 1.6 - (bb[2] - bb[0]), hy + (hh - (bb[3] - bb[1])) / 2 - bb[1]), hint, font=label, fill=tint(hexrgb('8E9096')))
 
     names = {'ribbons': 'FOCUS AND TEMPERATURE', 'sky': 'SKY AND MOUNT', 'waterfall': 'HISTOGRAM',
-             'sharpness': 'SHARPNESS AND SEEING', 'capture': 'CAPTURE'}
-    keys = {'ribbons': '1', 'sky': '2', 'waterfall': '3', 'sharpness': '4', 'capture': '5'}
+             'sharpness': 'SHARPNESS AND SEEING', 'capture': 'CAPTURE', 'weather': 'WEATHER'}
+    keys = {'ribbons': '1', 'sky': '2', 'waterfall': '3', 'sharpness': '4', 'capture': '5', 'weather': '6'}
     lines = [(r[1], r[2]) for r in rows if r[0] == 'line']
     for r in rows:
         if r[0] != 'scene':
@@ -88,6 +88,10 @@ def main():
         # Title, its key, and (the ribbons) the dock's lines along the row.
         t = keys[name] + '  ' + names[name]
         dr.text((sx + pad * 1.4, sy + pad * 0.7), t, font=title, fill=tint(hexrgb('8E9096')))
+        if name == 'weather':   # phase 240.0: REFRESH, at the right of its title row (the window's; dim here, Leoben's reading)
+            rt = 'REFRESH'
+            bb = dr.textbbox((0, 0), rt, font=small)
+            dr.text((sx + sw - pad * 1.4 - (bb[2] - bb[0]), sy + pad * 0.7), rt, font=small, fill=tint(hexrgb('5A5C61')))
         if name == 'ribbons' and lines:
             bb = dr.textbbox((0, 0), t, font=title)
             lx = sx + pad * 1.4 + (bb[2] - bb[0]) + pad * 3

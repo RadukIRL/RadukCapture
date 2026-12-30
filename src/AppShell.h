@@ -525,7 +525,6 @@ struct AppShell {
     Slot<gui::StatusWindow>            statusWindow;
     Slot<gui::TelemetryDeck>           deck;
     Slot<gui::LinesWindow>             skyRunWindow;
-    Slot<gui::LinesWindow>             weatherWindow;
     Slot<gui::LinesWindow>             serDeleteWindow;
     Slot<app::SerDeleteController::Io> serDelIo;
     Slot<app::SerDeleteController>     serDelete;
