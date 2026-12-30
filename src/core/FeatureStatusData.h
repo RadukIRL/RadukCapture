@@ -121,6 +121,7 @@ inline constexpr Row kRows[] = {
     {"135", "Recording that survives the disk and the process", "Written, untested", false},
     {"134", "Panels that dock together", "Written, untested", false},
     {"133", "Field proof for the 2026-11-07 night", "Written, untested", false},
+    {"244", "Signed-in comments on gallery pictures, and being found (backlog 2.25)", "Planned", false},
     {"243", "The emulator trained on real SERs, focus first, Jupiter first (backlog 1.31)", "Planned", false},
     {"242", "RadukCaptureAI: escalation to the model you choose (backlog 4.8)", "Planned", false},
     {"241", "RadukCaptureAI: the model you choose (backlog 4.7)", "Planned", false},
