@@ -1,0 +1,1 @@
+Dew heater controller had a number of problems.  I had to use manual mode because auto was keepingthe temp too high.  Evnetually I had to shut down manual because I could not keep the temp low ernough.  We need better manual settings to adjust.  We need auto to function better.  The Controls for the dew heater need to be more intuitive on screen in the appl  
