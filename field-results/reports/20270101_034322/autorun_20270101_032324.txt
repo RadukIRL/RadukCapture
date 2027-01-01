@@ -1,0 +1,13 @@
+# RadukCapture sequence - best run first
+# Ended: stopped by the operator
+# Scores are sharpness with the signal taken out, as a percentage
+# of the best run. They compare runs of this sequence only.
+ 1  run  7  100%    50111 frames  S:\Captures\Jupiter\2027-01-01-1016_0-Jupiter_20270101_031430_Light_480x360_8bit_0001.ser
+ 2  run  9   99%    39061 frames  S:\Captures\Jupiter\2027-01-01-1022_2-Jupiter_20270101_032103_Light_480x360_8bit_0001.ser
+ 3  run  4   99%    50110 frames  S:\Captures\Jupiter\2027-01-01-1006_1-Jupiter_20270101_030438_Light_480x360_8bit_0001.ser
+ 4  run  3   99%    50099 frames  S:\Captures\Jupiter\2027-01-01-1002_8-Jupiter_20270101_030120_Light_480x360_8bit_0001.ser
+ 5  run  6   99%    50111 frames  S:\Captures\Jupiter\2027-01-01-1012_7-Jupiter_20270101_031111_Light_480x360_8bit_0001.ser
+ 6  run  8   99%    50104 frames  S:\Captures\Jupiter\2027-01-01-1019_2-Jupiter_20270101_031746_Light_480x360_8bit_0001.ser
+ 7  run  5   99%    50111 frames  S:\Captures\Jupiter\2027-01-01-1009_4-Jupiter_20270101_030754_Light_480x360_8bit_0001.ser
+ 8  run  2   99%    50112 frames  S:\Captures\Jupiter\2027-01-01-0959_5-Jupiter_20270101_025803_Light_480x360_8bit_0001.ser
+ 9  run  1   99%    50100 frames  S:\Captures\Jupiter\2027-01-01-0956_2-Jupiter_20270101_025445_Light_480x360_8bit_0001.ser
