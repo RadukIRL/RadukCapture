@@ -1,0 +1,1 @@
+need to take advantage of improved and modern charing with the main RadukCaptuire application page.  The main view has too many lines together and is not meaningful.  We should get rid of the noise. Make a plan for this and ask me about the changes. 

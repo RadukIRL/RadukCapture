@@ -1,0 +1,24 @@
+{
+"format":"raduk-problem-report","version":1,
+"stamp":"20270101_030011","night":"20261231","app":"3.4.110","stage":"alpha","emulator":false,
+"description":"need to take advantage of improved and modern charing with the main RadukCaptuire application page.  The main view has too many lines together and is not meaningful.  We should get rid of the noise. Make a plan for this and ask me about the changes. ",
+"state":{
+ "target":"Jupiter",
+ "profile":"Jupiter",
+ "camera":"open",
+ "exposure":"3.07 ms, gain 269",
+ "frame":"480x360 8-bit",
+ "capture":"276.9 fps, 0 dropped",
+ "seeing":"planet: seeing about 1.74\" (r0 6.4 cm, jitter 0.60\" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it; this run's median 1.90\" over 25 figure(s)",
+ "recording":"yes",
+ "auto exposure":"manual",
+ "focuser":"171312",
+ "autofocus":"idle",
+ "mount":"connected",
+ "tracker":"LOCKED",
+ "sky run":"idle",
+ "park":"idle",
+ "screenshots":"6"
+},
+"files":["log_tail.txt","rig_redacted.ini","sequence.txt","runs_quality.md","rig_model.md","night_metrics.md","autorun_20270101_000251.txt","autorun_20270101_004630.txt","autorun_20270101_010507.txt","autorun_20270101_012156.txt","autorun_20270101_014126.txt","autorun_20270101_020550.txt","autorun_20270101_024621.txt","autorun_20270101_025302.txt"]
+}

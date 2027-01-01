@@ -1,0 +1,8 @@
+# RadukCapture sequence - best run first
+# Ended: stopped by the operator
+# Scores are sharpness with the signal taken out, as a percentage
+# of the best run. They compare runs of this sequence only.
+ 1  run  1  100%    50124 frames  S:\Captures\Jupiter\2027-01-01-0748_0-Jupiter_20270101_004633_Light_480x360_8bit_0001.ser  [Red Spot 4 min past the meridian]
+ 2  run  4   99%    50122 frames  S:\Captures\Jupiter\2027-01-01-0803_5-Jupiter_20270101_010202_Light_480x360_8bit_0001.ser  [Red Spot 20 min past the meridian]
+ 3  run  2   90%    50118 frames  S:\Captures\Jupiter\2027-01-01-0751_5-Jupiter_20270101_005004_Light_480x360_8bit_0001.ser  [Red Spot 8 min past the meridian]
+ 4  run  3   75%    50122 frames  S:\Captures\Jupiter\2027-01-01-0757_8-Jupiter_20270101_005621_Light_480x360_8bit_0001.ser  [Red Spot 14 min past the meridian]
