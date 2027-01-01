@@ -1,0 +1,1 @@
+V-Curve should be tracking both what Autofocus doees and what I then adjust.  The current model seems to only be tracking autofocus so we are missing tuning opportunitieis.  

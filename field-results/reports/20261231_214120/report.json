@@ -1,0 +1,24 @@
+{
+"format":"raduk-problem-report","version":1,
+"stamp":"20261231_214120","night":"20261231","app":"3.4.110","stage":"alpha","emulator":false,
+"description":"V-Curve should be tracking both what Autofocus doees and what I then adjust.  The current model seems to only be tracking autofocus so we are missing tuning opportunitieis.  ",
+"state":{
+ "target":"Saturn",
+ "profile":"Saturn",
+ "camera":"open",
+ "exposure":"4.04 ms, gain 371",
+ "frame":"480x360 8-bit",
+ "capture":"243.7 fps, 0 dropped",
+ "seeing":"planet: seeing about 3.36\" (r0 3.3 cm, jitter 1.04\" rms); measured on a disc: rough, the disc averages the air out but any mount motion left in adds to it",
+ "recording":"no",
+ "auto exposure":"manual",
+ "focuser":"166599",
+ "autofocus":"idle",
+ "mount":"connected",
+ "tracker":"CENTERING",
+ "sky run":"idle",
+ "park":"idle",
+ "screenshots":"6"
+},
+"files":["log_tail.txt","rig_redacted.ini","sequence.txt","runs_quality.md","rig_model.md","night_metrics.md","autorun_20261231_210149.txt","autorun_20261231_213134.txt"]
+}

@@ -1,0 +1,8 @@
+# RadukCapture sequence - best run first
+# Ended: stopped by the operator
+# Scores are sharpness with the signal taken out, as a percentage
+# of the best run. They compare runs of this sequence only.
+ 1  run  4  100%    33783 frames  E:\Captures_E\Saturn\2027-01-01-0430_4-Saturn_20261231_212916_Light_480x360_8bit_0001.ser
+ 2  run  3   85%   100000 frames  E:\Captures_E\Saturn\2027-01-01-0425_5-Saturn_20261231_212208_Light_480x360_8bit_0001.ser
+ 3  run  2   82%   100000 frames  E:\Captures_E\Saturn\2027-01-01-0418_4-Saturn_20261231_211503_Light_480x360_8bit_0001.ser
+ 4  run  1   81%   100000 frames  E:\Captures_E\Saturn\2027-01-01-0411_3-Saturn_20261231_210756_Light_480x360_8bit_0001.ser
