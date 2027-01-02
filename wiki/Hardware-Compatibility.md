@@ -43,6 +43,16 @@ little with it. The size of that shift on this rig has not been measured: a
 plate solve on a star field is the way to measure it (see
 [Configuration Reference](Configuration-Reference#the-imaging-train-phase-1490)).
 
+Since 2026-12-31 an **atmospheric dispersion corrector (ADC)** is in the
+imaging train (manual; RadukCapture does not drive it). `ADCFitted=1` in rig.ini turns on the ADC advisor, the preview
+arrow, the FOCUSER readout and the Shift+A alignment window, and makes a new
+train key, so the focal length is set again from the next Jupiter session.
+The ADC adds light path: on its first night focus sat about 15,000 EAF steps
+further out (Jupiter about 166,000 to 171,000, against about 150,000 to
+155,000 on earlier nights), so focus positions from before it are not
+comparable with those after. A wrongly set ADC shows as a red fringe on one limb of Jupiter and blue
+on the other, along the vertical. The prism setting is not logged yet.
+
 ## Focusers
 
 | Hardware | Status | Notes |
