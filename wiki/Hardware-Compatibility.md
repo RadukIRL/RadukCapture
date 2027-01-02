@@ -51,7 +51,7 @@ The ADC adds light path: on its first night focus sat about 15,000 EAF steps
 further out (Jupiter about 166,000 to 171,000, against about 150,000 to
 155,000 on earlier nights), so focus positions from before it are not
 comparable with those after. A wrongly set ADC shows as a red fringe on one limb of Jupiter and blue
-on the other, along the vertical. The prism setting is not logged yet.
+on the other, along the line to the zenith. The prism setting is not logged yet.
 
 ## Focusers
 
